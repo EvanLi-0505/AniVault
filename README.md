@@ -5,14 +5,14 @@ SQLite storage, no web components, no telemetry, no automatic network access.
 
 > Status: 2.1 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
-> "rating to update" list, always-editable category, searchable tags with drag-to-reorder, anime
-> seasons, artwork with an explicit opt-in compression tool), paged poster grids that always
-> end on a full row with jump-to-page and a collapsible filter panel, optional online metadata
-> search (Bangumi / AniList / Jikan / Kitsu / TMDB / one custom provider) with duplicate
-> detection and multi-select batch import, ZIP backup/restore (older backups are upgraded
-> automatically), Markdown export, single-instance guard, portable packaging + installer,
-> light/dark themes, and full English / 中文 localization. See
-> [docs/STATUS.md](docs/STATUS.md) for the authoritative feature list and
+> "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
+> anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
+> always end on a full row with jump-to-page and a collapsible filter panel (incl. tag search
+> and a rating-tier filter), optional online metadata search (Bangumi / AniList / Jikan / Kitsu
+> / TMDB / one custom provider) with duplicate detection and multi-select batch import, ZIP
+> backup/restore (older backups are upgraded automatically), Markdown export, single-instance
+> guard, portable packaging + installer, light/dark themes, and full English / 中文 localization.
+> See [docs/STATUS.md](docs/STATUS.md) for the authoritative feature list and
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component conventions.
 
 ## Download & use

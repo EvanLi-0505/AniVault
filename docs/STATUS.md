@@ -527,18 +527,25 @@ explicit button, never automatic — same rule `Metadata/` already follows).
   title again clears the flag automatically — the detail rating box, the questionnaire (even when
   it lands on the same score) or a changed score saved from the editor; saving the editor with
   the same score keeps it. Toggling it does not bump `UpdatedAt`.
+- **Filter panel — tag search + tier filter** (every browse page): a small search box in the tag
+  row narrows the chips (and their pages) by bare tag name; it is not a filter itself — typing
+  never changes `BuildFilter`, tags already picked stay picked while hidden, and Reset clears it.
+  A new 评级 dropdown keeps only titles in one tier (`MediaFilter.Tier`): a coarse score range in
+  SQL, then the exact `RatingTiers.For` rule, so the filter can never disagree with a card's label.
+  The search box is now a shared `Controls/SearchBox` (🔍, placeholder, ✕ / Esc) used by the
+  Tags page and the filter panel.
 - Empty-state fix: on pages that cannot add a title (status pages, favourites, the new list…)
   the empty state no longer shows a "+ Add" button that did nothing (`EmptyActionText`).
 - Backups: `BackupServiceTests` now restores-and-upgrades from both earlier schemas (1.8.0 and
   1.9.0–2.0.0). Also checked on a copy of the user's real 2.0.0 backup (512 titles / 504 tags):
   migrated on first start, counts match the manifest, hidden episode lists kept.
-- Verified end to end through UI Automation on that copy: tag search + no-match message, tier
-  badges, flagging a rating from the detail page → it shows in 评分待更新, switching to 二刷中 →
+- Verified end to end through UI Automation on that copy: tag search + no-match message (Tags page and
+  filter panel), tier badges, the 神作 / 佳作 filters (12 / 18 titles, matching the database), flagging a rating from the detail page → it shows in 评分待更新, switching to 二刷中 →
   it shows on its page and in Continue watching, smoke log warning-free.
 
 ## Verified
 - `dotnet build AniVault.slnx -c Release` — 0 warnings, 0 errors.
-- `dotnet test AniVault.slnx` — 185 passing (schema/migrations, cascade delete, unique
+- `dotnet test AniVault.slnx` — 189 passing (schema/migrations, cascade delete, unique
   constraints, media CRUD, editor category override + save + Anime-field clearing on switch +
   artwork relocation on category switch, `ShowOnHome` default/persist/recently-added-exclusion, episode
   sync/watched/rating clamp/completed-stamp, backup round-trip + progress reporting +

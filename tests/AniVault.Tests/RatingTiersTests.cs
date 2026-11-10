@@ -39,4 +39,19 @@ public class RatingTiersTests
             Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Label(tier)));
         }
     }
+
+    [Fact]
+    public void Bounds_Agree_With_For()
+    {
+        foreach (var tier in System.Enum.GetValues<RatingTier>())
+        {
+            var lower = RatingTiers.LowerBound(tier);
+            Assert.Equal(tier, RatingTiers.For(lower == 0 ? 0.1 : lower));
+            if (RatingTiers.UpperBound(tier) is { } upper)
+            {
+                Assert.Equal(tier, RatingTiers.For(upper - 0.1));
+                Assert.NotEqual(tier, RatingTiers.For(upper));
+            }
+        }
+    }
 }

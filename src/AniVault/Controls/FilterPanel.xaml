@@ -67,6 +67,12 @@
                         <TextBlock Text="{loc:Loc Filter.MinRating}" Style="{StaticResource Text.Muted}" />
                         <TextBox Width="70" Text="{Binding MinRating, TargetNullValue='', UpdateSourceTrigger=LostFocus}" />
                     </StackPanel>
+
+                    <StackPanel Margin="0,0,12,8">
+                        <TextBlock Text="{loc:Loc Filter.Tier}" Style="{StaticResource Text.Muted}" />
+                        <ComboBox Width="110" SelectedItem="{Binding TierChoice}" ItemsSource="{Binding TierOptions}"
+                                  DisplayMemberPath="Label" ToolTip="{loc:Loc Filter.TierTooltip}" />
+                    </StackPanel>
                 </WrapPanel>
 
                 <!-- Row 3: toggles -->
@@ -83,16 +89,28 @@
                 <!-- Row 4: tags -->
                 <StackPanel Margin="0,8,0,0" Visibility="{Binding Tags.Count, Converter={StaticResource PositiveToVisible}}">
                     <Grid>
-                        <StackPanel Orientation="Horizontal">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
                             <TextBlock Text="{loc:Loc Filter.Tags}" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" />
                             <TextBlock Style="{StaticResource Text.Muted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
                                        Text="{Binding SelectedTagCount, StringFormat=' · {0}'}"
                                        Visibility="{Binding SelectedTagCount, Converter={StaticResource PositiveToVisible}}" />
                         </StackPanel>
-                        <CheckBox Content="{loc:Loc Filter.MatchAll}" IsChecked="{Binding MatchAllTags}"
-                                  HorizontalAlignment="Right" FontSize="11" />
+                        <!-- Narrows the chips below by name; picked tags stay picked while hidden. -->
+                        <controls:SearchBox Grid.Column="1" Width="220" HorizontalAlignment="Left" Margin="12,0,12,0"
+                                            BoxHeight="28" FontSize="12" Text="{Binding TagSearchText}"
+                                            Placeholder="{loc:Loc Tags.SearchPlaceholder}"
+                                            ClearTooltip="{loc:Loc Tags.ClearSearchTooltip}" />
+                        <CheckBox Grid.Column="2" Content="{loc:Loc Filter.MatchAll}" IsChecked="{Binding MatchAllTags}"
+                                  VerticalAlignment="Center" FontSize="11" />
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding VisibleTags}" Margin="0,4,0,0">
+                    <TextBlock Text="{loc:Loc Filter.TagNoMatch}" Style="{StaticResource Text.Muted}" Margin="0,6,0,0"
+                               Visibility="{Binding TagSearchHasNoMatches, Converter={StaticResource BoolToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding VisibleTags}" Margin="0,6,0,0">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>

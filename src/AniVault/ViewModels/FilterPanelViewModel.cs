@@ -20,14 +20,24 @@ public sealed partial class TagFilterOption : ObservableObject
     private bool _isSelected;
 
     public TagFilterOption(int id, string name, Action onChanged)
+        : this(id, name, name, onChanged)
+    {
+    }
+
+    public TagFilterOption(int id, string tagName, string name, Action onChanged)
     {
         Id = id;
+        TagName = tagName;
         Name = name;
         _onChanged = onChanged;
     }
 
     public int Id { get; }
 
+    /// <summary>The bare tag name (what the tag search matches against).</summary>
+    public string TagName { get; }
+
+    /// <summary>The chip label: name plus usage count.</summary>
     public string Name { get; }
 
     partial void OnIsSelectedChanged(bool value) => _onChanged();
@@ -72,6 +82,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     [ObservableProperty] private FilterChoice<WatchStatus> _statusChoice = null!;
     [ObservableProperty] private FilterChoice<int> _yearChoice = null!;
     [ObservableProperty] private FilterChoice<AnimeSeason> _seasonChoice = null!;
+    [ObservableProperty] private FilterChoice<RatingTier> _tierChoice = null!;
     [ObservableProperty] private string _monthText = string.Empty;
     [ObservableProperty] private bool _favoriteOnly;
     [ObservableProperty] private bool _likedOnly;
@@ -83,6 +94,14 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     [ObservableProperty] private int _tagPage = 1;
     [ObservableProperty] private int _tagTotalPages = 1;
     [ObservableProperty] private bool _tagPagingVisible;
+    [ObservableProperty] private bool _tagSearchHasNoMatches;
+
+    /// <summary>
+    /// Narrows the tag chips shown (and their pages) by name. Not a filter itself: typing here
+    /// never changes <see cref="BuildFilter"/>, and tags already picked stay picked even while
+    /// the search hides them.
+    /// </summary>
+    [ObservableProperty] private string _tagSearchText = string.Empty;
 
     // Host-controlled visibility. These only hide UI rows whose value the surface already
     // fixes; BuildFilter still emits the underlying value.
@@ -116,6 +135,10 @@ public sealed partial class FilterPanelViewModel : ObservableObject
             new[] { new FilterChoice<AnimeSeason>(null, _loc.Text("Common.None")) }
                 .Concat(Enum.GetValues<AnimeSeason>().Select(s => new FilterChoice<AnimeSeason>(s, EnumDisplay.Label(s)))));
 
+        TierOptions = new ObservableCollection<FilterChoice<RatingTier>>(
+            new[] { new FilterChoice<RatingTier>(null, _loc.Text("Common.Any")) }
+                .Concat(Enum.GetValues<RatingTier>().Select(t => new FilterChoice<RatingTier>(t, EnumDisplay.Label(t)))));
+
         YearOptions = new ObservableCollection<FilterChoice<int>> { new(null, _loc.Text("Common.Any")) };
 
         MonthOptions = new ObservableCollection<string>(
@@ -124,6 +147,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
         StatusChoice = StatusOptions[0];
         SeasonChoice = SeasonOptions[0];
+        TierChoice = TierOptions[0];
         YearChoice = YearOptions[0];
         MonthText = MonthOptions[0];
 
@@ -158,6 +182,9 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
     public ObservableCollection<FilterChoice<int>> YearOptions { get; }
 
+    /// <summary>"Any" plus every rating tier (神作 … 烂作).</summary>
+    public ObservableCollection<FilterChoice<RatingTier>> TierOptions { get; }
+
     /// <summary>Preset choices for the editable month box (quarterly anime premiere months).</summary>
     public ObservableCollection<string> MonthOptions { get; }
 
@@ -188,6 +215,12 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         set => SeasonChoice = SeasonOptions.FirstOrDefault(c => Nullable.Equals(c.Value, value)) ?? SeasonOptions[0];
     }
 
+    public RatingTier? Tier
+    {
+        get => TierChoice?.Value;
+        set => TierChoice = TierOptions.FirstOrDefault(c => Nullable.Equals(c.Value, value)) ?? TierOptions[0];
+    }
+
     /// <summary>The broadcast/release month (1-12) typed or picked in <see cref="MonthText"/>, or null.</summary>
     public int? Month
     {
@@ -201,7 +234,10 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
     public bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(Text) || Status is not null || Year is not null || Season is not null
-        || Month is not null || FavoriteOnly || LikedOnly || MinRating is not null || Tags.Any(t => t.IsSelected);
+        || Month is not null || FavoriteOnly || LikedOnly || MinRating is not null || Tier is not null
+        || Tags.Any(t => t.IsSelected);
+
+    public bool IsTagSearching => !string.IsNullOrWhiteSpace(TagSearchText);
 
     /// <summary>Pulls the first 1-12 number out of free-typed text ("4月", "Month 4", "4" all work).</summary>
     private static int? ParseMonth(string? text)
@@ -235,7 +271,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         Tags.Clear();
         foreach (var tag in await _tagService.GetAllWithUsageAsync())
         {
-            Tags.Add(new TagFilterOption(tag.Id, $"{tag.Name} ({tag.MediaCount})", RaiseChanged)
+            Tags.Add(new TagFilterOption(tag.Id, tag.Name, $"{tag.Name} ({tag.MediaCount})", RaiseChanged)
             {
                 IsSelected = selectedTagIds.Contains(tag.Id),
             });
@@ -258,6 +294,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         IsFavorite = FavoriteOnly ? true : null,
         IsLiked = LikedOnly ? true : null,
         MinRating = MinRating,
+        Tier = Tier,
         TagIds = Tags.Where(t => t.IsSelected).Select(t => t.Id).ToList(),
         MatchAllTags = MatchAllTags,
     };
@@ -278,7 +315,9 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         FavoriteOnly = false;
         LikedOnly = false;
         MinRating = null;
+        TierChoice = TierOptions[0];
         MatchAllTags = true;
+        TagSearchText = string.Empty;
         foreach (var tag in Tags)
         {
             tag.IsSelected = false;
@@ -313,14 +352,28 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
     private bool CanNextTagPage() => TagPage < TagTotalPages;
 
+    /// <summary>The tags the tag search lets through (all of them when not searching).</summary>
+    private List<TagFilterOption> MatchingTags()
+    {
+        if (!IsTagSearching)
+        {
+            return Tags.ToList();
+        }
+
+        var term = TagSearchText.Trim();
+        return Tags.Where(t => t.TagName.Contains(term, StringComparison.CurrentCultureIgnoreCase)).ToList();
+    }
+
     private void ApplyTagPage()
     {
-        TagTotalPages = Math.Max(1, (int)Math.Ceiling(Tags.Count / (double)TagsPerPage));
+        var matching = MatchingTags();
+        TagTotalPages = Math.Max(1, (int)Math.Ceiling(matching.Count / (double)TagsPerPage));
         TagPage = Math.Clamp(TagPage, 1, TagTotalPages);
         TagPagingVisible = TagTotalPages > 1;
+        TagSearchHasNoMatches = IsTagSearching && matching.Count == 0;
 
         VisibleTags.Clear();
-        foreach (var tag in Tags.Skip((TagPage - 1) * TagsPerPage).Take(TagsPerPage))
+        foreach (var tag in matching.Skip((TagPage - 1) * TagsPerPage).Take(TagsPerPage))
         {
             VisibleTags.Add(tag);
         }
@@ -350,6 +403,19 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Season));
         RaiseChanged();
+    }
+
+    partial void OnTierChoiceChanged(FilterChoice<RatingTier> value)
+    {
+        OnPropertyChanged(nameof(Tier));
+        RaiseChanged();
+    }
+
+    partial void OnTagSearchTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsTagSearching));
+        TagPage = 1;
+        ApplyTagPage();
     }
 
     partial void OnMonthTextChanged(string value)

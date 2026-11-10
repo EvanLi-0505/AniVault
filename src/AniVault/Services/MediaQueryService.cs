@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AniVault.Data;
 using AniVault.Models;
+using AniVault.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AniVault.Services;
@@ -122,9 +123,21 @@ public sealed class MediaQueryService : IMediaQueryService
                 : query.Where(m => m.MediaTags.Any(mt => tagIds.Contains(mt.TagId)));
         }
 
+        if (filter.Tier is { } tier)
+        {
+            // Coarse range in SQL (widened by the 0.05 that rounding to one decimal can add),
+            // then the exact same rule the tier label uses, so a filter never disagrees with a card.
+            var lower = RatingTiers.LowerBound(tier) - 0.051;
+            var upper = RatingTiers.UpperBound(tier) is { } u ? u - 0.049 : double.MaxValue;
+            query = query.Where(m => m.MyRating > 0 && m.MyRating >= lower && m.MyRating < upper);
+        }
+
         query = ApplySort(query, sort);
 
-        return await query.ToListAsync(cancellationToken);
+        var results = await query.ToListAsync(cancellationToken);
+        return filter.Tier is { } wanted
+            ? results.Where(m => RatingTiers.For(m.MyRating) == wanted).ToList()
+            : results;
     }
 
     public async Task<IReadOnlyList<int>> GetBroadcastYearsAsync(

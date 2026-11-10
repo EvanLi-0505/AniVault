@@ -135,6 +135,9 @@
   "Filter.Tags": "标签",
   "Filter.MatchAll": "匹配所有选中项",
   "Filter.PageFormat": "{0} / {1}",
+  "Filter.Tier": "评级",
+  "Filter.TierTooltip": "只看该评级的作品（神作 = 10，佳作 = 9 以上，优秀 = 8 以上……）",
+  "Filter.TagNoMatch": "没有匹配的标签。",
 
   "Card.NoPoster": "无海报",
   "Card.NotRated": "未评分",

@@ -182,4 +182,73 @@ public class FilterPanelViewModelTests
         vm.NextTagPageCommand.Execute(null);
         Assert.Equal(10, vm.VisibleTags.Count);      // last page remainder
     }
+
+    [Fact]
+    public async Task Tier_Is_A_Filter_That_Reset_Clears()
+    {
+        using var db = new TestDatabase();
+        var vm = Create(db);
+        await vm.LoadOptionsAsync(null);
+
+        Assert.Equal(1 + System.Enum.GetValues<RatingTier>().Length, vm.TierOptions.Count);
+        var changes = 0;
+        vm.Changed += (_, _) => changes++;
+
+        vm.TierChoice = System.Linq.Enumerable.First(vm.TierOptions, c => c.Value == RatingTier.Superb);
+        Assert.Equal(RatingTier.Superb, vm.BuildFilter(null).Tier);
+        Assert.True(vm.HasActiveFilters);
+        Assert.Equal(1, changes);
+
+        vm.Reset();
+        Assert.Null(vm.Tier);
+        Assert.Null(vm.BuildFilter(null).Tier);
+        Assert.False(vm.HasActiveFilters);
+    }
+
+    [Fact]
+    public async Task Tag_Search_Narrows_The_Chips_Without_Touching_The_Filter()
+    {
+        using var db = new TestDatabase();
+        await using (var ctx = db.CreateDbContext())
+        {
+            for (var i = 0; i < 40; i++)
+            {
+                ctx.Tags.Add(new Tag { Name = $"Tag{i:00}", NormalizedName = $"tag{i:00}" });
+            }
+
+            ctx.Tags.Add(new Tag { Name = "Mecha", NormalizedName = "mecha" });
+            ctx.Tags.Add(new Tag { Name = "Super Mecha", NormalizedName = "super mecha" });
+            await ctx.SaveChangesAsync();
+        }
+
+        var vm = Create(db);
+        await vm.LoadOptionsAsync(null);
+        Assert.True(vm.TagPagingVisible);
+
+        var picked = System.Linq.Enumerable.First(vm.Tags, t => t.TagName == "Tag05");
+        picked.IsSelected = true;
+
+        var changes = 0;
+        vm.Changed += (_, _) => changes++;
+
+        vm.TagSearchText = "mecha";   // case-insensitive, matched on the bare name
+        Assert.Equal(new[] { "Mecha", "Super Mecha" },
+            System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(vm.VisibleTags, t => t.TagName)));
+        Assert.False(vm.TagPagingVisible);
+        Assert.False(vm.TagSearchHasNoMatches);
+        Assert.Equal(0, changes);
+
+        // the hidden pick still filters
+        Assert.Equal(new[] { picked.Id }, vm.BuildFilter(null).TagIds);
+        Assert.Equal(1, vm.SelectedTagCount);
+
+        vm.TagSearchText = "nothing like this";
+        Assert.Empty(vm.VisibleTags);
+        Assert.True(vm.TagSearchHasNoMatches);
+
+        vm.Reset();
+        Assert.Equal(string.Empty, vm.TagSearchText);
+        Assert.Equal(30, vm.VisibleTags.Count);
+        Assert.False(vm.TagSearchHasNoMatches);
+    }
 }

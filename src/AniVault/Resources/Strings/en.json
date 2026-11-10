@@ -135,6 +135,9 @@
   "Filter.Tags": "Tags",
   "Filter.MatchAll": "Match all selected",
   "Filter.PageFormat": "{0} / {1}",
+  "Filter.Tier": "Rating tier",
+  "Filter.TierTooltip": "Only titles in this tier (Masterpiece = 10, Superb = 9+, Great = 8+ …)",
+  "Filter.TagNoMatch": "No tags match the search.",
 
   "Card.NoPoster": "No poster",
   "Card.NotRated": "Not rated",

@@ -35,7 +35,7 @@ docs/STATUS.md         what's implemented, verified, and outstanding
 
 ```bash
 dotnet build AniVault.slnx -c Release        # must stay 0 warnings / 0 errors
-dotnet test  AniVault.slnx                    # ~185 tests, run serially
+dotnet test  AniVault.slnx                    # ~189 tests, run serially
 dotnet run --project src/AniVault             # first run asks for a data folder
 
 # packaging (PowerShell)
@@ -76,7 +76,7 @@ tags, a rating questionnaire (`Resources/rating-guide.md` rubric → `RatingCalc
 `RatingGuideWindow`), single-instance enforcement (`SingleInstanceGuard`), online-search
 multi-select batch import, an always-editable editor category override, an explicit opt-in
 "compress oversized artwork" tool, a collapsible filter panel, a per-title hideable episode list,
-poster-card loading skeletons, tag search, automatic rating tiers (神作 … 烂作), a 二刷中
+poster-card loading skeletons, tag search (Tags page + filter panel), automatic rating tiers (神作 … 烂作) with a tier filter, a 二刷中
 (rewatching) status and a "rating to update" list, portable packaging + installer, light/dark themes, and full
 English / 中文 localization (runtime toggle in Settings → Appearance). Shipped as **2.1.0**. See
 `docs/STATUS.md` for the authoritative list and what remains.

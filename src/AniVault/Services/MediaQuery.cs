@@ -38,6 +38,10 @@ public sealed record MediaFilter
     /// <summary>Minimum personal rating (inclusive).</summary>
     public double? MinRating { get; init; }
 
+    /// <summary>Restrict to one rating tier (神作 / 佳作 …), judged exactly as the tier label shown on
+    /// the card (see <see cref="AniVault.Utilities.RatingTiers"/>). Unrated items are never in a tier.</summary>
+    public RatingTier? Tier { get; init; }
+
     /// <summary>Tag ids the item must carry. Combined per <see cref="MatchAllTags"/>.</summary>
     public IReadOnlyList<int> TagIds { get; init; } = [];
 

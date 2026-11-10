@@ -77,7 +77,7 @@ To add a page:
 
 Prefer a small `UserControl` with `DependencyProperty` inputs over copy-pasting XAML.
 Current components: `MediaCard`, `MediaRow`, `StatusBadge`, `RatingBadge`, `RatingStars`,
-`EmptyState`, `TagChip`, `FilterPanel`.
+`EmptyState`, `TagChip`, `FilterPanel`, `SearchBox`.
 Rule of thumb: if a visual pattern appears on two screens, promote it to `Controls/`.
 
 ## Theming

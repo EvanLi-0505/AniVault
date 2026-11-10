@@ -183,4 +183,33 @@ public class MediaQueryServiceTests
         var rewatching = await service.QueryAsync(new MediaFilter { Status = WatchStatus.Rewatching }, sort);
         Assert.Equal(new[] { "Flagged" }, rewatching.Select(m => m.Title).ToArray());
     }
+
+    [Fact]
+    public async Task Tier_Filter_Matches_The_Tier_Label_Exactly()
+    {
+        using var db = new TestDatabase();
+        await using (var ctx = db.CreateDbContext())
+        {
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "Ten", MyRating = 10 });
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "NineHalf", MyRating = 9.5 });
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "RoundsUp", MyRating = 8.96 }); // shown as 9.0
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "EightNine", MyRating = 8.9 });
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "Low", MyRating = 1 });
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "Unrated" });
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "Zero", MyRating = 0 });
+            await ctx.SaveChangesAsync();
+        }
+
+        var service = new MediaQueryService(db);
+        var sort = new MediaSortOption(MediaSortField.Title, Descending: false);
+
+        async Task<string[]> TitlesIn(RatingTier tier)
+            => (await service.QueryAsync(new MediaFilter { Tier = tier }, sort)).Select(m => m.Title).ToArray();
+
+        Assert.Equal(new[] { "Ten" }, await TitlesIn(RatingTier.Masterpiece));
+        Assert.Equal(new[] { "NineHalf", "RoundsUp" }, await TitlesIn(RatingTier.Superb));
+        Assert.Equal(new[] { "EightNine" }, await TitlesIn(RatingTier.Great));
+        Assert.Equal(new[] { "Low" }, await TitlesIn(RatingTier.Bad)); // unrated / 0 are in no tier
+        Assert.Empty(await TitlesIn(RatingTier.Good));
+    }
 }
