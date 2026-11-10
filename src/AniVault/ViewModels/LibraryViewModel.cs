@@ -28,7 +28,8 @@ public sealed record LibraryPreset(
     int? TagId = null,
     MediaSortField SortField = MediaSortField.UpdatedDate,
     bool SortDescending = true,
-    bool ShowRatingGuide = false);
+    bool ShowRatingGuide = false,
+    bool RatingOutdatedOnly = false);
 
 /// <summary>
 /// A browsable list of media with the shared filter + sort panel. Configured by a
@@ -118,7 +119,15 @@ public sealed partial class LibraryViewModel : ViewModelBase
         ? _loc.Text("Library.EmptyFiltered")
         : _preset.MediaType is { } t
             ? _loc.Format("Library.EmptyMediaTypeFormat", EnumDisplay.Label(t))
-            : _loc.Text("Library.EmptyGeneric");
+            : _preset.RatingOutdatedOnly
+                ? _loc.Text("Library.EmptyRatingOutdated")
+                : _loc.Text("Library.EmptyGeneric");
+
+    /// <summary>
+    /// The empty state's "+ Add" button. Only the three library pages can add (they know which
+    /// kind of title to create); on a status / favourites / … page it would do nothing.
+    /// </summary>
+    public string EmptyActionText => CanAdd ? AddButtonText : string.Empty;
 
     /// <summary>Applies a preset. Call before navigating; the page reloads in LoadAsync.</summary>
     public void Configure(LibraryPreset preset)
@@ -133,6 +142,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
             : _loc.Text("Library.AddGeneric");
 
         RatingGuideVisible = preset.ShowRatingGuide;
+        OnPropertyChanged(nameof(EmptyActionText));
 
         UpdateHeaderCount();
 
@@ -354,7 +364,9 @@ public sealed partial class LibraryViewModel : ViewModelBase
         try
         {
             var results = await _queryService.QueryAsync(
-                Filters.BuildFilter(_preset.MediaType),
+                // Not a filter-panel field (there is nothing to toggle): the "rating to update"
+                // page always shows flagged titles only, whatever the panel is reset to.
+                Filters.BuildFilter(_preset.MediaType) with { RatingOutdated = _preset.RatingOutdatedOnly ? true : null },
                 Filters.BuildSort(),
                 cancellationToken);
 

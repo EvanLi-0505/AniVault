@@ -9,8 +9,8 @@ namespace AniVault.Models;
 /// Fields are grouped into two conceptual categories:
 ///   * Provider-owned metadata (Title, Description, air dates, EpisodeCount, poster paths, ...)
 ///     — these may be overwritten by a future "Refresh Metadata" action.
-///   * Personal data (MyRating, IsFavorite, IsLiked, ShowOnHome, EpisodeListHidden, Status,
-///     Notes, watched episodes, tags) — these must NEVER be overwritten by an online provider.
+///   * Personal data (MyRating, RatingOutdated, IsFavorite, IsLiked, ShowOnHome, EpisodeListHidden,
+///     Status, Notes, watched episodes, tags) — these must NEVER be overwritten by an online provider.
 /// </summary>
 public class Media
 {
@@ -92,6 +92,12 @@ public class Media
     /// untouched, and a provider refresh never changes it.
     /// </summary>
     public bool EpisodeListHidden { get; set; }
+
+    /// <summary>
+    /// The user flagged <see cref="MyRating"/> as out of date (e.g. after a rewatch) and wants to
+    /// re-rate it. Cleared automatically whenever the title is rated again. Personal data.
+    /// </summary>
+    public bool RatingOutdated { get; set; }
 
     /// <summary>Local-only personal notes. Never sent to any online API.</summary>
     public string? Notes { get; set; }

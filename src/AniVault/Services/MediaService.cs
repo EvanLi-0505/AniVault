@@ -40,7 +40,14 @@ public interface IMediaService
 
     Task SetShowOnHomeAsync(int mediaId, bool showOnHome, CancellationToken cancellationToken = default);
 
+    /// <summary>Sets the personal rating. Rating a title counts as re-rating it: clears <see cref="Media.RatingOutdated"/>.</summary>
     Task SetRatingAsync(int mediaId, double? rating, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Flags (or unflags) the rating as needing a fresh look. Does not bump
+    /// <see cref="Media.UpdatedAt"/>: it is a note to self, not an edit of the title.
+    /// </summary>
+    Task SetRatingOutdatedAsync(int mediaId, bool outdated, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Shows or hides the item's episode checklist on the detail page. Deliberately does not bump
@@ -138,7 +145,14 @@ public sealed class MediaService : IMediaService
             return;
         }
 
+        // Saving the editor with a different score is re-rating the title.
+        var ratingChanged = !Nullable.Equals(tracked.MyRating, media.MyRating);
         db.Entry(tracked).CurrentValues.SetValues(media);
+        if (ratingChanged)
+        {
+            tracked.RatingOutdated = false;
+        }
+
         tracked.CreatedAt = tracked.CreatedAt == default ? DateTime.UtcNow : tracked.CreatedAt;
         tracked.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
@@ -179,7 +193,19 @@ public sealed class MediaService : IMediaService
         => MutateMediaAsync(mediaId, m => m.ShowOnHome = showOnHome, cancellationToken);
 
     public Task SetRatingAsync(int mediaId, double? rating, CancellationToken cancellationToken = default)
-        => MutateMediaAsync(mediaId, m => m.MyRating = rating is null ? null : Math.Clamp(rating.Value, 0d, 10d), cancellationToken);
+        => MutateMediaAsync(mediaId, m =>
+        {
+            m.MyRating = rating is null ? null : Math.Clamp(rating.Value, 0d, 10d);
+            m.RatingOutdated = false;
+        }, cancellationToken);
+
+    public async Task SetRatingOutdatedAsync(int mediaId, bool outdated, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        await db.Media
+            .Where(m => m.Id == mediaId)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.RatingOutdated, outdated), cancellationToken);
+    }
 
     public async Task SetEpisodeListHiddenAsync(int mediaId, bool hidden, CancellationToken cancellationToken = default)
     {

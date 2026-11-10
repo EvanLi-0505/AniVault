@@ -3,8 +3,9 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry, no automatic network access.
 
-> Status: 2.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
-> with a guided questionnaire, always-editable category, tags with drag-to-reorder, anime
+> Status: 2.1 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
+> "rating to update" list, always-editable category, searchable tags with drag-to-reorder, anime
 > seasons, artwork with an explicit opt-in compression tool), paged poster grids that always
 > end on a full row with jump-to-page and a collapsible filter panel, optional online metadata
 > search (Bangumi / AniList / Jikan / Kitsu / TMDB / one custom provider) with duplicate

@@ -47,7 +47,7 @@ public class MarkdownExportTests
         Assert.Contains("## Movies (1)", md);
         Assert.Contains("### ✓ Completed (1)", md);   // one completed anime
         Assert.Contains("### ▶ Watching (1)", md);
-        Assert.Contains("- **Frieren** — 2023 Fall  ·  ★9.5  ·  28 eps", md);
+        Assert.Contains("- **Frieren** — 2023 Fall  ·  ★9.5 Superb  ·  28 eps", md);
         Assert.Contains("- **Vinland Saga** — 2023 Fall  ·  8/24 eps", md);
         Assert.Contains("- **Your Name** — 2016", md);
     }
@@ -85,5 +85,20 @@ public class MarkdownExportTests
         Assert.Contains("# AniVault Library", md);
         Assert.Contains("0 items", md);
         Assert.DoesNotContain("## Anime", md);
+    }
+
+    [Fact]
+    public void Rewatching_Titles_Get_Their_Own_Group_And_Summary_Column()
+    {
+        var md = new MarkdownLibraryWriter().Write(new List<Media>
+        {
+            Anime("Frieren", WatchStatus.Rewatching, 28, 28, 10),
+            Anime("Vinland Saga", WatchStatus.Completed, 24, 24, 8),
+        });
+
+        Assert.Contains("### ↻ Rewatching (1)", md);
+        Assert.Contains("★10 Masterpiece", md);
+        Assert.Contains("| Rewatching |", md);
+        Assert.Contains("|---|---:|---:|---:|---:|---:|---:|---:|", md); // type + total + six statuses
     }
 }

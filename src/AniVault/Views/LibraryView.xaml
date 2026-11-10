@@ -67,7 +67,7 @@
         <Grid Grid.Row="3" SizeChanged="OnCardAreaSizeChanged">
             <controls:EmptyState Title="{loc:Loc Library.EmptyTitle}"
                                  Message="{Binding EmptyStateText}"
-                                 ActionText="{Binding AddButtonText}"
+                                 ActionText="{Binding EmptyActionText}"
                                  ActionCommand="{Binding AddMediaCommand}"
                                  Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
 

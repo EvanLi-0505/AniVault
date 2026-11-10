@@ -162,4 +162,25 @@ public class MediaQueryServiceTests
         var years = await service.GetBroadcastYearsAsync(MediaType.Anime);
         Assert.Equal(new[] { 2023, 2019 }, years.ToArray());
     }
+
+    [Fact]
+    public async Task RatingOutdated_And_Rewatching_Filters()
+    {
+        using var db = new TestDatabase();
+        await using (var ctx = db.CreateDbContext())
+        {
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "Flagged", MyRating = 7, RatingOutdated = true, Status = WatchStatus.Rewatching });
+            ctx.Media.Add(new Media { MediaType = MediaType.Anime, Title = "Fine", MyRating = 9, Status = WatchStatus.Completed });
+            await ctx.SaveChangesAsync();
+        }
+
+        var service = new MediaQueryService(db);
+        var sort = new MediaSortOption(MediaSortField.Title, Descending: false);
+
+        var outdated = await service.QueryAsync(new MediaFilter { RatingOutdated = true }, sort);
+        Assert.Equal(new[] { "Flagged" }, outdated.Select(m => m.Title).ToArray());
+
+        var rewatching = await service.QueryAsync(new MediaFilter { Status = WatchStatus.Rewatching }, sort);
+        Assert.Equal(new[] { "Flagged" }, rewatching.Select(m => m.Title).ToArray());
+    }
 }

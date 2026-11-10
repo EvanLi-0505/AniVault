@@ -52,6 +52,13 @@ public sealed partial class TagsViewModel : ViewModelBase
     [ObservableProperty] private bool _pagingVisible;
     [ObservableProperty] private string _pageJumpText = string.Empty;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearching))]
+    private string _searchText = string.Empty;
+
+    [ObservableProperty] private string _searchSummary = string.Empty;
+    [ObservableProperty] private bool _hasNoMatches;
+
     public TagsViewModel(
         ITagService tagService,
         IDialogService dialogService,
@@ -69,7 +76,9 @@ public sealed partial class TagsViewModel : ViewModelBase
     /// <summary>Every tag, in the user's arranged order. Drag-and-drop reorders this list.</summary>
     public ObservableCollection<TagRowViewModel> Tags { get; } = new();
 
-    /// <summary>The current page of <see cref="Tags"/> shown on screen.</summary>
+    public bool IsSearching => !string.IsNullOrWhiteSpace(SearchText);
+
+    /// <summary>The current page of <see cref="Tags"/> (or of the search matches) shown on screen.</summary>
     public ObservableCollection<TagRowViewModel> VisibleTags { get; } = new();
 
     public string PageLabel => _loc.Format("Tags.PageFormat", Page, TotalPages);
@@ -137,6 +146,31 @@ public sealed partial class TagsViewModel : ViewModelBase
         }
     }
 
+    partial void OnSearchTextChanged(string value)
+    {
+        Page = 1;
+        ApplyPage();
+    }
+
+    [RelayCommand]
+    private void ClearSearch() => SearchText = string.Empty;
+
+    /// <summary>
+    /// The tags the page shows, in the user's order: all of them, or the ones whose name contains
+    /// the search text. Dragging still works on a filtered page — a drop moves the tag next to
+    /// its target in the full order, which is exactly what the user sees happen.
+    /// </summary>
+    private System.Collections.Generic.List<TagRowViewModel> Matching()
+    {
+        if (!IsSearching)
+        {
+            return Tags.ToList();
+        }
+
+        var term = SearchText.Trim();
+        return Tags.Where(t => t.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)).ToList();
+    }
+
     [RelayCommand(CanExecute = nameof(CanPrevPage))]
     private void PrevPage()
     {
@@ -170,15 +204,23 @@ public sealed partial class TagsViewModel : ViewModelBase
 
     private void ApplyPage()
     {
-        TotalPages = Math.Max(1, (int)Math.Ceiling(Tags.Count / (double)PageSize));
+        var matching = Matching();
+        TotalPages = Math.Max(1, (int)Math.Ceiling(matching.Count / (double)PageSize));
         Page = Math.Clamp(Page, 1, TotalPages);
         PagingVisible = TotalPages > 1;
 
         VisibleTags.Clear();
-        foreach (var tag in Tags.Skip((Page - 1) * PageSize).Take(PageSize))
+        foreach (var tag in matching.Skip((Page - 1) * PageSize).Take(PageSize))
         {
             VisibleTags.Add(tag);
         }
+
+        HasNoMatches = IsSearching && matching.Count == 0 && Tags.Count > 0;
+        SearchSummary = !IsSearching
+            ? string.Empty
+            : HasNoMatches
+                ? _loc.Format("Tags.NoMatchFormat", SearchText.Trim())
+                : _loc.Format("Tags.MatchCountFormat", matching.Count);
 
         OnPropertyChanged(nameof(PageLabel));
         PrevPageCommand.NotifyCanExecuteChanged();

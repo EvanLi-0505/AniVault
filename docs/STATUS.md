@@ -1,6 +1,6 @@
 # Implementation status
 
-**Shipped as 2.0.0.** Everything below this line has landed, been build/test-verified (0
+**Shipped as 2.1.0.** Everything below this line has landed, been build/test-verified (0
 warnings, 0 errors), and smoke-tested on both the dev build and the packaged portable exe /
 installer. See `CLAUDE.md` for the short version and the hard constraints.
 
@@ -502,9 +502,43 @@ explicit button, never automatic — same rule `Metadata/` already follows).
   tables in parity with no unreferenced or missing keys, no hard-coded colours in views.
   `ProviderHttp.SendAsync` now disposes the request it is handed.
 
+### 2.1.0 — tag search, rating tiers, rewatching, "rating to update" — *requested*
+- **Tag search** (Tags page): a search box under the create box filters the list by name as you
+  type (case-insensitive, substring), pages the matches, shows "N matching tag(s)" / "No tag
+  matches …", and clears with ✕ or Esc. Drag-to-reorder keeps working on a filtered page: a drop
+  moves the tag next to its target in the full order (`TagsViewModel.Matching`).
+- **Rating tiers** (the user's scale): 10 神作 · ≥9 佳作 · ≥8 优秀 · ≥7 良好 · ≥6 合格 · ≥5 一般 ·
+  ≥3 较差 · below 3 烂作 (`RatingTier` + `Utilities/RatingTiers`). Derived from `MyRating`, never
+  stored. The score is rounded to one decimal first — exactly as it is displayed — so a card that
+  reads "★ 9.0" is never labelled with the tier below (8.96 → 佳作). 0 / unrated has no tier.
+  Shown on the card rating badge ("★ 10.0 神作"), next to the stars on the detail page, under the
+  rating field in the editor, and in the Markdown export ("★9.5 佳作").
+- **二刷中 (Rewatching)** is a new watch status (`WatchStatus.Rewatching = 5`, appended so stored
+  values never shift; stored as an int, so no migration). It has its own sidebar page, purple
+  status colour in both themes, filter/dropdown entry, export group and summary column, and
+  appears in Home's "Continue watching" next to Watching. Switching to it keeps `CompletedAt`.
+  The "all episodes watched — mark completed?" suggestion is not shown while rewatching (the
+  episodes are usually still ticked from the first watch). UI order everywhere:
+  `WatchStatusOrder.All` (计划观看 · 观看中 · 已看完 · 二刷中 · 搁置 · 弃番).
+- **评分待更新 (rating to update)**: a per-title flag the user sets with a toggle on the detail
+  page (only shown once the title is rated); new column `Media.RatingOutdated` (migration
+  `AddRatingOutdated`, default false), personal data. A sidebar page under the status section
+  lists flagged titles (sorted by rating; the filter panel's Reset cannot widen it). Rating the
+  title again clears the flag automatically — the detail rating box, the questionnaire (even when
+  it lands on the same score) or a changed score saved from the editor; saving the editor with
+  the same score keeps it. Toggling it does not bump `UpdatedAt`.
+- Empty-state fix: on pages that cannot add a title (status pages, favourites, the new list…)
+  the empty state no longer shows a "+ Add" button that did nothing (`EmptyActionText`).
+- Backups: `BackupServiceTests` now restores-and-upgrades from both earlier schemas (1.8.0 and
+  1.9.0–2.0.0). Also checked on a copy of the user's real 2.0.0 backup (512 titles / 504 tags):
+  migrated on first start, counts match the manifest, hidden episode lists kept.
+- Verified end to end through UI Automation on that copy: tag search + no-match message, tier
+  badges, flagging a rating from the detail page → it shows in 评分待更新, switching to 二刷中 →
+  it shows on its page and in Continue watching, smoke log warning-free.
+
 ## Verified
 - `dotnet build AniVault.slnx -c Release` — 0 warnings, 0 errors.
-- `dotnet test AniVault.slnx` — 157 passing (schema/migrations, cascade delete, unique
+- `dotnet test AniVault.slnx` — 185 passing (schema/migrations, cascade delete, unique
   constraints, media CRUD, editor category override + save + Anime-field clearing on switch +
   artwork relocation on category switch, `ShowOnHome` default/persist/recently-added-exclusion, episode
   sync/watched/rating clamp/completed-stamp, backup round-trip + progress reporting +

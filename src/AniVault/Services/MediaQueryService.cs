@@ -94,6 +94,11 @@ public sealed class MediaQueryService : IMediaQueryService
             query = query.Where(m => m.IsFavorite == fav);
         }
 
+        if (filter.RatingOutdated is { } outdated)
+        {
+            query = query.Where(m => m.RatingOutdated == outdated);
+        }
+
         if (filter.ShowOnHome is { } showOnHome)
         {
             query = query.Where(m => m.ShowOnHome == showOnHome);

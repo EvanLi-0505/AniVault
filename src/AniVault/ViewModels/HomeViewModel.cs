@@ -67,10 +67,13 @@ public sealed partial class HomeViewModel : ViewModelBase
 
             Fill(RecentlyAdded, await _mediaService.GetRecentlyAddedAsync(RowSize));
 
+            // "Continue watching" covers a rewatch in progress too.
+            var byRecency = new MediaSortOption(MediaSortField.UpdatedDate, Descending: true);
             var watching = await _queryService.QueryAsync(
-                new MediaFilter { Status = WatchStatus.Watching, ShowOnHome = true },
-                new MediaSortOption(MediaSortField.UpdatedDate, Descending: true));
-            Fill(ContinueWatching, watching.Take(RowSize));
+                new MediaFilter { Status = WatchStatus.Watching, ShowOnHome = true }, byRecency);
+            var rewatching = await _queryService.QueryAsync(
+                new MediaFilter { Status = WatchStatus.Rewatching, ShowOnHome = true }, byRecency);
+            Fill(ContinueWatching, watching.Concat(rewatching).OrderByDescending(m => m.UpdatedAt).Take(RowSize));
             HasContinueWatching = ContinueWatching.Count > 0;
 
             var rated = await _queryService.QueryAsync(

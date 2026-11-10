@@ -149,6 +149,8 @@
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="{loc:Loc Editor.MyRating}" Style="{StaticResource FieldLabel}" />
                         <TextBox Text="{Binding MyRating, TargetNullValue='', UpdateSourceTrigger=LostFocus}" />
+                        <TextBlock Text="{Binding MyRating, Converter={StaticResource RatingTierLabel}}"
+                                   Style="{StaticResource Text.Muted}" Margin="0,4,0,0" />
                     </StackPanel>
                 </Grid>
 

@@ -124,8 +124,7 @@ public sealed partial class MediaEditorViewModel : ObservableValidator
     /// <summary>Tag editor component.</summary>
     public TagPickerViewModel Tags { get; }
 
-    public IReadOnlyList<WatchStatus> WatchStatusOptions { get; } =
-        Enum.GetValues<WatchStatus>();
+    public IReadOnlyList<WatchStatus> WatchStatusOptions { get; } = WatchStatusOrder.All;
 
     /// <summary>
     /// Every category, always editable. A metadata provider's own category guess can be wrong

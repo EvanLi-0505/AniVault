@@ -72,6 +72,11 @@
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <controls:StatusBadge Status="{Binding Status}" VerticalAlignment="Center" />
                         <controls:RatingStars Value="{Binding MyRating}" Margin="14,0,0,0" />
+                        <TextBlock Text="{Binding MyRating, Converter={StaticResource RatingTierLabel}}" Margin="10,0,0,0"
+                                   VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Star}" />
+                        <TextBlock Text="{loc:Loc Detail.RatingOutdatedBadge}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   FontSize="12" Foreground="{DynamicResource Brush.StatusOnHold}"
+                                   Visibility="{Binding RatingOutdated, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
 
                     <!-- Quick personal-data controls -->
@@ -105,6 +110,10 @@
                             <ToggleButton IsChecked="{Binding ShowOnHome, Mode=OneWay}" Padding="12,7"
                                           Command="{Binding ToggleShowOnHomeCommand}" Content="{loc:Loc Detail.ShowOnHome}"
                                           ToolTip="{loc:Loc Detail.ShowOnHomeTooltip}" />
+                            <ToggleButton IsChecked="{Binding RatingOutdated, Mode=OneWay}" Margin="8,0,0,0" Padding="12,7"
+                                          Command="{Binding ToggleRatingOutdatedCommand}" Content="{loc:Loc Detail.RatingOutdated}"
+                                          ToolTip="{loc:Loc Detail.RatingOutdatedTooltip}"
+                                          Visibility="{Binding HasRating, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                     </WrapPanel>
 

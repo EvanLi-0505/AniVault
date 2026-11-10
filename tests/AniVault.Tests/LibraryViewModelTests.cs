@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using AniVault.Models;
 using AniVault.Services;
@@ -250,5 +251,35 @@ public class LibraryViewModelTests
 
         Assert.Equal(1, vm.CurrentPage);
         Assert.Single(vm.Items);
+    }
+
+    [Fact]
+    public async Task Rating_To_Update_Page_Lists_Only_Flagged_Titles()
+    {
+        using var lib = new TestLibrary();
+        var vm = await CreateWithAnimeAsync(lib, 3);
+        var mediaService = new MediaService(lib);
+        var flagged = vm.Items[1].Id;
+        await mediaService.SetRatingOutdatedAsync(flagged, true);
+
+        vm.Configure(new LibraryPreset("Rating to update", string.Empty, RatingOutdatedOnly: true));
+        await vm.LoadAsync();
+        Assert.Equal(new[] { flagged }, vm.Items.Select(c => c.Id).ToArray());
+
+        // Resetting the filter panel does not widen it back to everything.
+        vm.Filters.Reset();
+        await Task.Delay(500);
+        Assert.Equal(new[] { flagged }, vm.Items.Select(c => c.Id).ToArray());
+    }
+
+    [Fact]
+    public async Task Only_The_Library_Pages_Offer_An_Add_Button_When_Empty()
+    {
+        using var lib = new TestLibrary();
+        var vm = await CreateWithAnimeAsync(lib, 0);
+        Assert.NotEqual(string.Empty, vm.EmptyActionText); // Anime library: "+ Add anime"
+
+        vm.Configure(new LibraryPreset("Favorites", string.Empty, FavoriteOnly: true));
+        Assert.Equal(string.Empty, vm.EmptyActionText);
     }
 }

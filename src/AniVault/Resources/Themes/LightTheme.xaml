@@ -26,6 +26,7 @@
     <Color x:Key="Color.StatusCompleted">#2E9E44</Color>
     <Color x:Key="Color.StatusOnHold">#B27A15</Color>
     <Color x:Key="Color.StatusDropped">#D5342B</Color>
+    <Color x:Key="Color.StatusRewatching">#8250DF</Color>
 
     <SolidColorBrush x:Key="Brush.Background" Color="{StaticResource Color.Background}" />
     <SolidColorBrush x:Key="Brush.Surface" Color="{StaticResource Color.Surface}" />
@@ -49,6 +50,7 @@
     <SolidColorBrush x:Key="Brush.StatusCompleted" Color="{StaticResource Color.StatusCompleted}" />
     <SolidColorBrush x:Key="Brush.StatusOnHold" Color="{StaticResource Color.StatusOnHold}" />
     <SolidColorBrush x:Key="Brush.StatusDropped" Color="{StaticResource Color.StatusDropped}" />
+    <SolidColorBrush x:Key="Brush.StatusRewatching" Color="{StaticResource Color.StatusRewatching}" />
 
     <CornerRadius x:Key="Radius.Card">10</CornerRadius>
     <CornerRadius x:Key="Radius.Control">6</CornerRadius>

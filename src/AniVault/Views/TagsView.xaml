@@ -61,9 +61,52 @@
             <Button Grid.Column="2" Content="{loc:Loc Tags.RemoveUnused}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Command="{Binding DeleteUnusedCommand}" />
         </Grid>
 
-        <TextBlock Grid.Row="2" Text="{loc:Loc Tags.DragHint}" Style="{StaticResource Text.Muted}"
-                   Margin="0,0,0,8" TextWrapping="Wrap"
-                   Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVisibility}}" />
+        <!-- Search: filters the list (and its pages) by name as you type. -->
+        <Grid Grid.Row="2" Margin="0,0,0,8"
+              Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVisibility}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{DynamicResource Brush.SurfaceAlt}"
+                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Control}" Height="34"
+                    MouseDown="OnSearchBoxMouseDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="🔍" FontSize="13" Opacity="0.7"
+                               Margin="10,0,4,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    <Grid Grid.Column="1">
+                        <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 BorderThickness="0" Background="Transparent" FontSize="13"
+                                 VerticalContentAlignment="Center" ToolTip="{loc:Loc Tags.SearchPlaceholder}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="{loc:Loc Tags.SearchPlaceholder}" Style="{StaticResource Text.Muted}"
+                                   VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Visibility="{Binding SearchText, Converter={StaticResource EmptyToVisible}}" />
+                    </Grid>
+                    <Button Grid.Column="2" Content="✕" Style="{StaticResource Button.Ghost}" BorderThickness="0"
+                            Padding="8,0" MinWidth="0" Margin="0,0,2,0" VerticalAlignment="Stretch"
+                            Command="{Binding ClearSearchCommand}" ToolTip="{loc:Loc Tags.ClearSearchTooltip}"
+                            Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="{loc:Loc Tags.DragHint}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                           Visibility="{Binding IsSearching, Converter={StaticResource InverseBoolToVisibility}}" />
+                <TextBlock Text="{Binding SearchSummary}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                           Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
+        </Grid>
 
         <controls:EmptyState Grid.Row="3" Title="{loc:Loc Tags.EmptyTitle}"
                              Message="{loc:Loc Tags.EmptyMessage}"

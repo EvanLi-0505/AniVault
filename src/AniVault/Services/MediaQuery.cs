@@ -28,6 +28,9 @@ public sealed record MediaFilter
 
     public bool? IsLiked { get; init; }
 
+    /// <summary>Restrict to items whose rating the user flagged as out of date.</summary>
+    public bool? RatingOutdated { get; init; }
+
     /// <summary>Restrict to items the user allows on the Home page. Used only by <c>HomeViewModel</c> —
     /// there is no filter-panel UI for this.</summary>
     public bool? ShowOnHome { get; init; }

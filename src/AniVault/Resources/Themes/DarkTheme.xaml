@@ -30,6 +30,7 @@
     <Color x:Key="Color.StatusCompleted">#3FB950</Color>
     <Color x:Key="Color.StatusOnHold">#D29922</Color>
     <Color x:Key="Color.StatusDropped">#E5484D</Color>
+    <Color x:Key="Color.StatusRewatching">#A371F7</Color>
 
     <SolidColorBrush x:Key="Brush.Background" Color="{StaticResource Color.Background}" />
     <SolidColorBrush x:Key="Brush.Surface" Color="{StaticResource Color.Surface}" />
@@ -53,6 +54,7 @@
     <SolidColorBrush x:Key="Brush.StatusCompleted" Color="{StaticResource Color.StatusCompleted}" />
     <SolidColorBrush x:Key="Brush.StatusOnHold" Color="{StaticResource Color.StatusOnHold}" />
     <SolidColorBrush x:Key="Brush.StatusDropped" Color="{StaticResource Color.StatusDropped}" />
+    <SolidColorBrush x:Key="Brush.StatusRewatching" Color="{StaticResource Color.StatusRewatching}" />
 
     <!-- Shared metrics (kept in every theme dictionary so a swap never loses them) -->
     <CornerRadius x:Key="Radius.Card">10</CornerRadius>

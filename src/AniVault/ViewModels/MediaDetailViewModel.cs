@@ -50,7 +50,11 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
     [ObservableProperty] private string? _countryLabel;
     [ObservableProperty] private string? _website;
     [ObservableProperty] private bool _hasTags;
-    [ObservableProperty] private double? _myRating;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRating))]
+    private double? _myRating;
+
+    [ObservableProperty] private bool _ratingOutdated;
     [ObservableProperty] private WatchStatus _status;
     [ObservableProperty] private bool _isFavorite;
     [ObservableProperty] private bool _isLiked;
@@ -105,7 +109,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
     /// <summary>Tag chips; clicking one opens a filtered view.</summary>
     public ObservableCollection<TagLink> Tags { get; } = new();
 
-    public WatchStatus[] StatusOptions { get; } = Enum.GetValues<WatchStatus>();
+    public WatchStatus[] StatusOptions { get; } = WatchStatusOrder.All;
 
     public bool HasWebsite => !string.IsNullOrWhiteSpace(Website);
 
@@ -168,6 +172,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
 
         HasTags = Tags.Count > 0;
         MyRating = media.MyRating;
+        RatingOutdated = media.RatingOutdated;
         Status = media.Status;
         IsFavorite = media.IsFavorite;
         IsLiked = media.IsLiked;
@@ -191,7 +196,9 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         EpisodeProgressLabel = total > 0
             ? _loc.Format("Detail.EpisodeProgressFormat", watched, total)
             : _loc.Text("Detail.NoEpisodeList");
-        ShowCompleteSuggestion = HasEpisodes && watched == media.Episodes.Count && media.Status != WatchStatus.Completed;
+        // Not while rewatching: the episodes are usually all still ticked from the first watch.
+        ShowCompleteSuggestion = HasEpisodes && watched == media.Episodes.Count
+            && media.Status is not (WatchStatus.Completed or WatchStatus.Rewatching);
 
         _ = RefreshCanRefreshAsync(media);
         _ = LoadArtworkAsync(media);
@@ -229,7 +236,25 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
             return;
         }
 
+        // Rating again is what the "rating to update" flag is waiting for.
+        RatingOutdated = false;
+        _media.RatingOutdated = false;
         _ = RunAsync(() => _mediaService.SetRatingAsync(_media.Id, value));
+    }
+
+    public bool HasRating => MyRating is > 0;
+
+    [RelayCommand]
+    private Task ToggleRatingOutdated()
+    {
+        if (_media is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        RatingOutdated = !RatingOutdated;
+        _media.RatingOutdated = RatingOutdated;
+        return RunAsync(() => _mediaService.SetRatingOutdatedAsync(_media.Id, RatingOutdated));
     }
 
     [RelayCommand]
@@ -241,7 +266,19 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         }
 
         var score = await _ratingCalculator.RunAsync();
-        if (score is { } value)
+        if (score is not { } value)
+        {
+            return;
+        }
+
+        if (Nullable.Equals(MyRating, value))
+        {
+            // Same score as before: the setter would not fire, but this is still a re-rating.
+            RatingOutdated = false;
+            _media.RatingOutdated = false;
+            await RunAsync(() => _mediaService.SetRatingAsync(_media.Id, value));
+        }
+        else
         {
             MyRating = value;
         }

@@ -97,8 +97,12 @@ public sealed partial class ShellViewModel : ObservableObject
             StatusPage("Planned", L("Status.Short.Planned"), "\U0001F4E5", WatchStatus.Planned),
             StatusPage("Watching", L("Status.Short.Watching"), "▶", WatchStatus.Watching),
             StatusPage("Completed", L("Status.Short.Completed"), "✓", WatchStatus.Completed),
+            StatusPage("Rewatching", L("Status.Short.Rewatching"), "↻", WatchStatus.Rewatching),
             StatusPage("OnHold", L("Status.Short.OnHold"), "⏸", WatchStatus.OnHold),
             StatusPage("Dropped", L("Status.Short.Dropped"), "✕", WatchStatus.Dropped),
+            NavItem.Page("RatingOutdated", L("Nav.RatingOutdated"), "⏳", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
+                new LibraryPreset(L("Library.Preset.RatingOutdated"), L("Library.Preset.RatingOutdatedSub"),
+                    RatingOutdatedOnly: true, SortField: MediaSortField.MyRating, SortDescending: true)))),
 
             NavItem.Header(L("Nav.Section.Personal")),
             NavItem.Page("Favorites", L("Nav.Favorites"), "❤", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(

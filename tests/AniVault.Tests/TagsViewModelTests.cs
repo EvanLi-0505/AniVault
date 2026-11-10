@@ -181,4 +181,63 @@ public class TagsViewModelTests
         Assert.Equal("T25", vm.VisibleTags[0].Name);
         Assert.Equal(1, vm.Page);
     }
+
+    [Fact]
+    public async Task Search_Filters_By_Name_Ignoring_Case_And_Pages_The_Matches()
+    {
+        using var db = new TestDatabase();
+        var (vm, tagService) = await CreateAsync(db, 30, "Tag");
+        await tagService.GetOrCreateAsync("Fantasy");
+        await vm.LoadAsync();
+
+        vm.SearchText = "FANTA";
+        Assert.True(vm.IsSearching);
+        Assert.Equal(new[] { "Fantasy" }, vm.VisibleTags.Select(t => t.Name).ToArray());
+        Assert.False(vm.PagingVisible);
+
+        vm.SearchText = "tag2"; // Tag2, Tag20..Tag29
+        Assert.Equal(11, vm.VisibleTags.Count);
+        Assert.All(vm.VisibleTags, t => Assert.StartsWith("Tag2", t.Name));
+        Assert.False(vm.HasNoMatches);
+
+        vm.SearchText = "tag"; // 30 matches -> two pages
+        Assert.Equal(2, vm.TotalPages);
+        Assert.Equal(20, vm.VisibleTags.Count);
+    }
+
+    [Fact]
+    public async Task Search_With_No_Match_Says_So_And_Clearing_Restores_Everything()
+    {
+        using var db = new TestDatabase();
+        var (vm, _) = await CreateAsync(db, 25);
+        vm.NextPageCommand.Execute(null);
+
+        vm.SearchText = "nothing like this";
+        Assert.True(vm.HasNoMatches);
+        Assert.Empty(vm.VisibleTags);
+        Assert.Equal(1, vm.Page);
+
+        vm.ClearSearchCommand.Execute(null);
+        Assert.False(vm.IsSearching);
+        Assert.False(vm.HasNoMatches);
+        Assert.Equal(20, vm.VisibleTags.Count);
+        Assert.Equal(2, vm.TotalPages);
+    }
+
+    [Fact]
+    public async Task Dragging_Within_Search_Results_Reorders_The_Full_List()
+    {
+        using var db = new TestDatabase();
+        var (vm, tagService) = await CreateAsync(db, 12); // T1..T12
+
+        vm.SearchText = "T1"; // T1, T10, T11, T12
+        Assert.Equal(new[] { "T1", "T10", "T11", "T12" }, vm.VisibleTags.Select(t => t.Name).ToArray());
+
+        await vm.ReorderTagAsync(vm.VisibleTags[3], vm.VisibleTags[0]); // T12 before T1
+
+        Assert.Equal(new[] { "T12", "T1", "T10", "T11" }, vm.VisibleTags.Select(t => t.Name).ToArray());
+        var persisted = (await tagService.GetAllWithUsageAsync()).Select(t => t.Name).ToArray();
+        Assert.Equal("T12", persisted[0]);
+        Assert.Equal(12, persisted.Length);
+    }
 }

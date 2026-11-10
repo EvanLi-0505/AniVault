@@ -37,6 +37,11 @@ public partial class TagsView : UserControl
         NewTagBox.Focus();
     }
 
+    private void OnSearchBoxMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        SearchBox.Focus();
+    }
+
     // ---- Row drag-to-reorder -------------------------------------------------
     // Standard WPF "click vs. drag" pattern: record the press point, and only start an OLE
     // drag once the mouse has actually moved past the system drag threshold while still down.

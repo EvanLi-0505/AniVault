@@ -136,11 +136,11 @@ public class BackupServiceTests
         }
     }
 
-    [Fact]
-    public async Task A_Backup_Made_Before_The_Latest_Migration_Restores_And_Upgrades_With_Nothing_Lost()
+    [Theory]
+    [InlineData("20260911145403_AddTagSortOrder")]       // what 1.8.0 shipped
+    [InlineData("20261003155331_AddEpisodeListHidden")]  // what 1.9.0 - 2.0.0 shipped
+    public async Task A_Backup_Made_Before_The_Latest_Migration_Restores_And_Upgrades_With_Nothing_Lost(string previousSchema)
     {
-        // The schema AniVault 1.8.0 shipped: everything up to AddTagSortOrder, no EpisodeListHidden.
-        const string previousSchema = "20260911145403_AddTagSortOrder";
 
         var workDir = Path.Combine(Path.GetTempPath(), $"anivault-oldbackup-{Guid.NewGuid():N}");
         Directory.CreateDirectory(workDir);
@@ -213,7 +213,8 @@ public class BackupServiceTests
             Assert.True(media.IsLiked);
             Assert.False(media.ShowOnHome);
             Assert.Equal("rewatch someday", media.Notes);
-            Assert.False(media.EpisodeListHidden); // the new column: existing lists stay visible
+            Assert.False(media.EpisodeListHidden); // added in 1.9.0: existing lists stay visible
+            Assert.False(media.RatingOutdated);    // added in 2.1.0: no rating starts out flagged
             Assert.Equal(new[] { true, false }, media.Episodes.OrderBy(e => e.EpisodeNumber).Select(e => e.IsWatched));
             Assert.Equal("Fantasy", media.MediaTags.Single().Tag!.Name);
             Assert.True(File.Exists(library.Paths.ToAbsolutePath(media.PosterPath!)));

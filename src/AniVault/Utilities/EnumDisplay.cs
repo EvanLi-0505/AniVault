@@ -5,7 +5,7 @@ namespace AniVault.Utilities;
 
 /// <summary>
 /// Turns domain enums into localized user-facing labels. The label text comes from
-/// <see cref="LocalizationService"/> (keys "Status.*", "Type.*", "Season.*", "Sort.*"),
+/// <see cref="LocalizationService"/> (keys "Status.*", "Type.*", "Season.*", "Sort.*", "RatingTier.*"),
 /// falling back to English if the service isn't ready.
 /// </summary>
 public static class EnumDisplay
@@ -17,6 +17,7 @@ public static class EnumDisplay
         WatchStatus.Completed => "✓ Completed",
         WatchStatus.OnHold => "⏸ On Hold",
         WatchStatus.Dropped => "✕ Dropped",
+        WatchStatus.Rewatching => "↻ Rewatching",
         _ => status.ToString(),
     });
 
@@ -35,6 +36,19 @@ public static class EnumDisplay
         MediaType.Movie => "Movies",
         MediaType.TvSeries => "TV Series",
         _ => "Anime",
+    });
+
+    public static string Label(RatingTier tier) => Get($"RatingTier.{tier}", tier switch
+    {
+        RatingTier.Masterpiece => "Masterpiece",
+        RatingTier.Superb => "Superb",
+        RatingTier.Great => "Great",
+        RatingTier.Good => "Good",
+        RatingTier.Decent => "Decent",
+        RatingTier.Mediocre => "Mediocre",
+        RatingTier.Poor => "Poor",
+        RatingTier.Bad => "Bad",
+        _ => tier.ToString(),
     });
 
     public static string Label(AnimeSeason season) => Get($"Season.{season}", season.ToString());

@@ -84,6 +84,16 @@ public sealed class ApiKeyStatusConverter : IValueConverter
         => throw new NotSupportedException();
 }
 
+/// <summary>A rating (double?) → its tier label ("佳作"), or an empty string when unrated.</summary>
+public sealed class RatingTierLabelConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => RatingTiers.LabelFor(value as double?);
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
 /// <summary>Maps the "sort descending" bool to an up/down arrow glyph.</summary>
 public sealed class SortDirectionGlyphConverter : IValueConverter
 {

@@ -8,6 +8,8 @@
             <TextBlock Text="★ " Foreground="{DynamicResource Brush.Star}" FontSize="12" FontWeight="SemiBold" />
             <TextBlock Text="{Binding Rating, ElementName=Root, StringFormat={}{0:0.0}}"
                        Foreground="{DynamicResource Brush.TextPrimary}" FontSize="12" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Rating, ElementName=Root, Converter={StaticResource RatingTierLabel}}"
+                       Foreground="{DynamicResource Brush.TextPrimary}" FontSize="12" Margin="5,0,0,0" />
         </StackPanel>
     </Border>
 </UserControl>

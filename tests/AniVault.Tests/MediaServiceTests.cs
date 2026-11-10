@@ -136,4 +136,76 @@ public class MediaServiceTests
         Assert.Equal(originalCreatedAt, reloaded.CreatedAt);
         Assert.True(reloaded.UpdatedAt >= originalCreatedAt);
     }
+
+    [Fact]
+    public async Task SetRatingOutdatedAsync_Persists_Without_Touching_UpdatedAt()
+    {
+        using var database = new TestDatabase();
+        var service = new MediaService(database);
+        var media = await SeedAsync(service, MediaType.Anime, "Frieren");
+        await service.SetRatingAsync(media.Id, 8.5);
+        var before = await service.GetByIdAsync(media.Id);
+
+        await service.SetRatingOutdatedAsync(media.Id, true);
+
+        var after = await service.GetByIdAsync(media.Id);
+        Assert.True(after!.RatingOutdated);
+        Assert.Equal(before!.UpdatedAt, after.UpdatedAt);
+        Assert.Equal(8.5, after.MyRating);
+    }
+
+    [Fact]
+    public async Task Rating_Again_Clears_The_Outdated_Flag()
+    {
+        using var database = new TestDatabase();
+        var service = new MediaService(database);
+        var media = await SeedAsync(service, MediaType.Anime, "Frieren");
+        await service.SetRatingAsync(media.Id, 8.5);
+        await service.SetRatingOutdatedAsync(media.Id, true);
+
+        await service.SetRatingAsync(media.Id, 8.5); // same score still counts as re-rating
+
+        Assert.False((await service.GetByIdAsync(media.Id))!.RatingOutdated);
+    }
+
+    [Fact]
+    public async Task Editor_Save_Clears_The_Flag_Only_When_The_Score_Changed()
+    {
+        using var database = new TestDatabase();
+        var service = new MediaService(database);
+        var media = await SeedAsync(service, MediaType.Anime, "Frieren");
+        await service.SetRatingAsync(media.Id, 8.5);
+        await service.SetRatingOutdatedAsync(media.Id, true);
+
+        // Saving other fields keeps the flag.
+        var edited = (await service.GetByIdAsync(media.Id))!;
+        edited.Notes = "rewatched";
+        await service.UpdateAsync(edited);
+        Assert.True((await service.GetByIdAsync(media.Id))!.RatingOutdated);
+
+        // A new score is a re-rating.
+        edited = (await service.GetByIdAsync(media.Id))!;
+        edited.MyRating = 9.2;
+        await service.UpdateAsync(edited);
+        var after = (await service.GetByIdAsync(media.Id))!;
+        Assert.False(after.RatingOutdated);
+        Assert.Equal(9.2, after.MyRating);
+    }
+
+    [Fact]
+    public async Task Rewatching_Keeps_The_Completion_Date()
+    {
+        using var database = new TestDatabase();
+        var service = new MediaService(database);
+        var media = await SeedAsync(service, MediaType.Anime, "Frieren");
+        await service.SetStatusAsync(media.Id, WatchStatus.Completed);
+        var completedAt = (await service.GetByIdAsync(media.Id))!.CompletedAt;
+        Assert.NotNull(completedAt);
+
+        await service.SetStatusAsync(media.Id, WatchStatus.Rewatching);
+
+        var after = (await service.GetByIdAsync(media.Id))!;
+        Assert.Equal(WatchStatus.Rewatching, after.Status);
+        Assert.Equal(completedAt, after.CompletedAt);
+    }
 }

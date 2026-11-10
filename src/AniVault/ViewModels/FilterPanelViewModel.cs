@@ -110,7 +110,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
         StatusOptions = new ObservableCollection<FilterChoice<WatchStatus>>(
             new[] { new FilterChoice<WatchStatus>(null, _loc.Text("Common.Any")) }
-                .Concat(Enum.GetValues<WatchStatus>().Select(s => new FilterChoice<WatchStatus>(s, EnumDisplay.Label(s)))));
+                .Concat(WatchStatusOrder.All.Select(s => new FilterChoice<WatchStatus>(s, EnumDisplay.Label(s)))));
 
         SeasonOptions = new ObservableCollection<FilterChoice<AnimeSeason>>(
             new[] { new FilterChoice<AnimeSeason>(null, _loc.Text("Common.None")) }

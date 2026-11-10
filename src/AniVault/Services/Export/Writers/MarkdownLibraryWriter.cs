@@ -22,6 +22,7 @@ public sealed class MarkdownLibraryWriter
     private static readonly WatchStatus[] StatusOrder =
     {
         WatchStatus.Completed,
+        WatchStatus.Rewatching,
         WatchStatus.Watching,
         WatchStatus.OnHold,
         WatchStatus.Planned,
@@ -91,26 +92,26 @@ public sealed class MarkdownLibraryWriter
     {
         sb.Append("## ").AppendLine(L("Export.SummaryHeading", "Summary")).AppendLine();
         sb.Append("| ").Append(L("Export.ColType", "Type"))
-          .Append(" | ").Append(L("Export.ColTotal", "Total"))
-          .Append(" | ").Append(EnumDisplay.ShortLabel(WatchStatus.Completed))
-          .Append(" | ").Append(EnumDisplay.ShortLabel(WatchStatus.Watching))
-          .Append(" | ").Append(EnumDisplay.ShortLabel(WatchStatus.OnHold))
-          .Append(" | ").Append(EnumDisplay.ShortLabel(WatchStatus.Planned))
-          .Append(" | ").Append(EnumDisplay.ShortLabel(WatchStatus.Dropped))
-          .AppendLine(" |");
-        sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|");
+          .Append(" | ").Append(L("Export.ColTotal", "Total"));
+        foreach (var status in StatusOrder)
+        {
+            sb.Append(" | ").Append(EnumDisplay.ShortLabel(status));
+        }
+
+        sb.AppendLine(" |");
+        sb.Append("|---|---:").Append(string.Concat(Enumerable.Repeat("|---:", StatusOrder.Length))).AppendLine("|");
 
         foreach (var type in Enum.GetValues<MediaType>())
         {
             var items = allMedia.Where(m => m.MediaType == type).ToList();
             sb.Append("| ").Append(EnumDisplay.PluralLabel(type))
-              .Append(" | ").Append(items.Count)
-              .Append(" | ").Append(items.Count(m => m.Status == WatchStatus.Completed))
-              .Append(" | ").Append(items.Count(m => m.Status == WatchStatus.Watching))
-              .Append(" | ").Append(items.Count(m => m.Status == WatchStatus.OnHold))
-              .Append(" | ").Append(items.Count(m => m.Status == WatchStatus.Planned))
-              .Append(" | ").Append(items.Count(m => m.Status == WatchStatus.Dropped))
-              .AppendLine(" |");
+              .Append(" | ").Append(items.Count);
+            foreach (var status in StatusOrder)
+            {
+                sb.Append(" | ").Append(items.Count(m => m.Status == status));
+            }
+
+            sb.AppendLine(" |");
         }
 
         sb.AppendLine();
@@ -128,7 +129,8 @@ public sealed class MarkdownLibraryWriter
 
         if (media.MyRating is { } rating)
         {
-            facts.Add("★" + rating.ToString("0.#", CultureInfo.InvariantCulture));
+            var tier = RatingTiers.LabelFor(rating);
+            facts.Add("★" + rating.ToString("0.#", CultureInfo.InvariantCulture) + (tier.Length > 0 ? " " + tier : string.Empty));
         }
 
         var progress = FormatEpisodeProgress(media);

@@ -25,6 +25,54 @@ public enum WatchStatus
     Completed = 2,
     OnHold = 3,
     Dropped = 4,
+
+    /// <summary>Watching it again after finishing it once (二刷). Appended, so stored values never shift.</summary>
+    Rewatching = 5,
+}
+
+/// <summary>The order watch statuses are listed in everywhere in the UI (sidebar, dropdowns).</summary>
+public static class WatchStatusOrder
+{
+    public static readonly WatchStatus[] All =
+    {
+        WatchStatus.Planned,
+        WatchStatus.Watching,
+        WatchStatus.Completed,
+        WatchStatus.Rewatching,
+        WatchStatus.OnHold,
+        WatchStatus.Dropped,
+    };
+}
+
+/// <summary>
+/// The tier a personal rating falls into (see <c>Utilities/RatingTiers</c>). Derived from the
+/// score, never stored. Labels live in the string tables ("RatingTier.*").
+/// </summary>
+public enum RatingTier
+{
+    /// <summary>10 — 神作</summary>
+    Masterpiece,
+
+    /// <summary>9 and up — 佳作</summary>
+    Superb,
+
+    /// <summary>8 and up — 优秀</summary>
+    Great,
+
+    /// <summary>7 and up — 良好</summary>
+    Good,
+
+    /// <summary>6 and up — 合格</summary>
+    Decent,
+
+    /// <summary>5 and up — 一般</summary>
+    Mediocre,
+
+    /// <summary>3 and up — 较差</summary>
+    Poor,
+
+    /// <summary>Below 3 — 烂作</summary>
+    Bad,
 }
 
 /// <summary>

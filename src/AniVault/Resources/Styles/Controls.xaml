@@ -11,6 +11,7 @@
     <conv:PositiveNumberToVisibilityConverter x:Key="PositiveToVisible" />
     <conv:SortDirectionGlyphConverter x:Key="SortDirectionGlyph" />
     <conv:ApiKeyStatusConverter x:Key="ApiKeyStatus" />
+    <conv:RatingTierLabelConverter x:Key="RatingTierLabel" />
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
     <!-- Typography -->
