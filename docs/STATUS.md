@@ -5,7 +5,8 @@
 ## 2.2.0
 
 - Shows the AniVault startup logo and loading indicator while preparing the local library.
-  The splash closes as the shell opens and respects the Windows animation setting.
+  The splash uses the 256 px logo with high-quality scaling, closes as the shell opens,
+  and respects the Windows animation setting.
 - Detail titles and original titles are selectable and copyable.
 - Home shows Watching and Rewatching in separate rows, with up to 20 titles in each row.
 - The questionnaire and full rubric can be moved while using the main window.

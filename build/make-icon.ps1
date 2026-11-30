@@ -1,5 +1,5 @@
 <#
-    Generates src/AniVault/Resources/Icons/AniVault.ico from scratch (no external tools).
+    Generates the AniVault ICO and full-size PNG in src/AniVault/Resources/Icons.
 
     The icon is an original mark: rounded-square badge in the app accent colour with a
     stylised "A" / vault slot. Multiple PNG-compressed sizes are packed into one .ico.
@@ -72,6 +72,10 @@ $sizes = 16, 24, 32, 48, 64, 128, 256
 $pngs = @{}
 foreach ($s in $sizes) { $pngs[$s] = New-IconPng $s }
 
+# Use the full-size frame directly for the startup window and README.
+$logoFile = Join-Path $outDir 'anivault-logo.png'
+[System.IO.File]::WriteAllBytes($logoFile, $pngs[256])
+
 $fs = [System.IO.File]::Create($outFile)
 $bw = New-Object System.IO.BinaryWriter($fs)
 
@@ -98,3 +102,4 @@ foreach ($s in $sizes) { $bw.Write($pngs[$s]) }
 
 $bw.Flush(); $bw.Dispose(); $fs.Dispose()
 Write-Host "Wrote $outFile ($([Math]::Round((Get-Item $outFile).Length / 1kb, 1)) KB)"
+Write-Host "Wrote $logoFile"

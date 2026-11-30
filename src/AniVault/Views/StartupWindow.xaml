@@ -7,8 +7,9 @@
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Brush.Background}">
     <Border BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Image x:Name="Logo" Source="/Resources/Icons/AniVault.ico"
-                   Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
+            <Image x:Name="Logo" Source="pack://application:,,,/AniVault;component/Resources/Icons/anivault-logo.png"
+                   Width="76" Height="76" RenderTransformOrigin="0.5,0.5"
+                   RenderOptions.BitmapScalingMode="HighQuality">
                 <Image.RenderTransform><ScaleTransform /></Image.RenderTransform>
             </Image>
             <TextBlock Text="{loc:Loc App.Name}" Style="{StaticResource Text.Heading}"

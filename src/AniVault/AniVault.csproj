@@ -57,6 +57,7 @@
     <EmbeddedResource Include="Resources/rating-guide.md" />
     <!-- Window / taskbar icon, loaded via a pack URI in App.TaskbarIdentity.cs. -->
     <Resource Include="Resources/Icons/AniVault.ico" />
+    <Resource Include="Resources/Icons/anivault-logo.png" />
   </ItemGroup>
 
 </Project>

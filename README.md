@@ -1,6 +1,6 @@
 # AniVault
 
-<img src="docs/images/anivault-logo.png" alt="AniVault logo" width="96">
+<img src="src/AniVault/Resources/Icons/anivault-logo.png" alt="AniVault logo" width="96">
 
 **English** · [简体中文](README.zh-CN.md)
 
