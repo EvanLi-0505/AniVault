@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using AniVault.Composition;
 using AniVault.Data;
 using AniVault.Services;
@@ -76,12 +77,17 @@ public partial class App : Application
         // so awaits inside it resume correctly (no blocking .GetResult()).
         _ = Dispatcher.InvokeAsync(async () =>
         {
+            StartupWindow? startupWindow = null;
             try
             {
-                await StartAsync();
+                startupWindow = new StartupWindow();
+                startupWindow.Show();
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                await StartAsync(startupWindow);
             }
             catch (Exception ex)
             {
+                startupWindow?.Dismiss();
                 _logger.LogCritical(ex, "Startup failed.");
                 ReportFatalStartupError(ex);
                 Shutdown(-1);
@@ -123,7 +129,7 @@ public partial class App : Application
             "AniVault", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    private async Task StartAsync()
+    private async Task StartAsync(StartupWindow startupWindow)
     {
         ArgumentNullException.ThrowIfNull(_services);
         var paths = _services.GetRequiredService<IAppPathService>();
@@ -142,6 +148,7 @@ public partial class App : Application
             }
             else
             {
+                startupWindow.Hide();
                 var completed = ShowFirstRun();
                 if (!completed)
                 {
@@ -149,13 +156,21 @@ public partial class App : Application
                     Shutdown();
                     return;
                 }
+
+                startupWindow.Show();
+                await Dispatcher.Yield(DispatcherPriority.Background);
             }
         }
 
         // Whether configured just now or on a previous run, make sure the layout and
         // schema are current. Migrations are idempotent and never drop user data.
-        paths.EnsureDirectoryStructure();
-        await _services.GetRequiredService<DatabaseInitializer>().InitializeAsync();
+        var database = _services.GetRequiredService<DatabaseInitializer>();
+        // SQLite's async methods can run synchronously. Keep the splash responsive during setup.
+        await Task.Run(async () =>
+        {
+            paths.EnsureDirectoryStructure();
+            await database.InitializeAsync();
+        });
         await _services.GetRequiredService<LocalizationService>().InitializeAsync();
         await _services.GetRequiredService<Metadata.ICustomProviderStore>().LoadAsync();
         await _services.GetRequiredService<IThemeService>().InitializeAsync();
@@ -164,6 +179,7 @@ public partial class App : Application
         MainWindow = shell;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         shell.Show();
+        startupWindow.Dismiss();
 
         _logger!.LogInformation("Main window shown.");
 
@@ -179,7 +195,6 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Shows the modal first-run window. Returns true when setup completed successfully.</summary>
     /// <summary>
     /// Deletes the native-library folders other builds unpacked into the temp folder (see
     /// <see cref="ExtractionCacheCleaner"/>). Local files only, in the background, never fatal.
@@ -209,6 +224,7 @@ public partial class App : Application
         });
     }
 
+    /// <summary>Shows first-run setup and returns true when the user completes it.</summary>
     private bool ShowFirstRun()
     {
         var viewModel = _services!.GetRequiredService<FirstRunViewModel>();

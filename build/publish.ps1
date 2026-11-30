@@ -90,6 +90,9 @@ Removing AniVault
   only if you really want to erase your library.
 "@ | Set-Content -Encoding UTF8 $readme
 
+Add-Content -LiteralPath $readme -Encoding UTF8 -Value (
+    [Environment]::NewLine + (Get-Content -LiteralPath (Join-Path $repoRoot 'LICENSE') -Raw))
+
 Copy-Item $exe (Join-Path $portableDir 'AniVault.exe')
 Copy-Item $readme (Join-Path $portableDir 'README.txt')
 

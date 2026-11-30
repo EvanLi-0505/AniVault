@@ -90,7 +90,7 @@ public sealed class MetadataService : IMetadataService
         => _settings.SetAsync(SettingKeys.MetadataProvider, source.ToString(), cancellationToken);
 
     public Task<bool> IsOnlineSearchEnabledAsync(CancellationToken cancellationToken = default)
-        => _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, false, cancellationToken);
+        => _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled, cancellationToken);
 
     public Task<string?> GetApiKeyAsync(ExternalSource source, CancellationToken cancellationToken = default)
         => _secureSettings.GetAsync(ApiKeySettingKey(source), cancellationToken);

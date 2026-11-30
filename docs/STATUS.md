@@ -1,8 +1,25 @@
 # Implementation status
 
-**Shipped as 2.1.0.** Everything below this line has landed, been build/test-verified (0
-warnings, 0 errors), and smoke-tested on both the dev build and the packaged portable exe /
-installer. See `CLAUDE.md` for the short version and the hard constraints.
+**2.2.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.2.0
+
+- Shows the AniVault startup logo and loading indicator while preparing the local library.
+  The splash closes as the shell opens and respects the Windows animation setting.
+- Detail titles and original titles are selectable and copyable.
+- Home shows Watching and Rewatching in separate rows, with up to 20 titles in each row.
+- The questionnaire and full rubric can be moved while using the main window.
+  An open questionnaire names the title it will rate and saves to that title if the user navigates away.
+- Unset network preferences now default to allowing metadata search and artwork downloads.
+  Previously saved preferences are honored. Online actions still require user interaction.
+- Added English and Simplified Chinese READMEs, an app logo, a Home screenshot, and the MIT license.
+- Verification: Release build with 0 warnings and 0 errors, 189 tests, and portable executable
+  smoke test. Restored a 2.1.0 backup into an isolated library and checked 524 titles, 510 tags,
+  and all 524 referenced posters. Desktop checks covered the separate Home rows, title copying,
+  moving all three rating windows, assigning a score to the original title after navigation,
+  and both network options defaulting to checked in an empty library.
+
+The sections below record the earlier releases and their verification.
 
 ## Done — Milestone 1 (Phase 1 + Phase 2)
 

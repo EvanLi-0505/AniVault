@@ -20,9 +20,9 @@ Controls (reusable       Models (entities + enums, shared by every layer)
   an interface and is registered in `Composition/ServiceCollectionExtensions.cs`. Services
   never touch WPF types (except `DialogService` and the modal-window *launcher* services —
   `MediaEditorService`, `OnlineSearchService`, `CustomProviderService`,
-  `RatingCalculatorService`, `RatingGuideService` — whose only WPF-facing job is
-  `new SomeWindow { DataContext = vm }.ShowDialog()`, kept in the composition root so
-  ViewModels never reference a View type directly).
+  `RatingCalculatorService`, `RatingGuideService` — which create and show their windows
+  so ViewModels never reference a View type directly. The rating windows are modeless so
+  they can be used alongside the main window).
 * **Data** — `AppDbContext`, one `IEntityTypeConfiguration` per entity, EF migrations.
   Access it only through a service, never from a ViewModel.
 * **Models** — POCO entities and enums. No behaviour.

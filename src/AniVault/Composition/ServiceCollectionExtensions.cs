@@ -65,7 +65,6 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IMediaQueryService, MediaQueryService>();
         services.AddSingleton<ITagService, TagService>();
         services.AddSingleton<IArtworkService, ArtworkService>();
-        services.AddSingleton<IImageDownloadService, ImageDownloadService>();
         services.AddSingleton<IMediaCardFactory, MediaCardFactory>();
         services.AddSingleton<IBackupService, BackupService>();
         services.AddSingleton<ILibraryExportService, LibraryExportService>();
@@ -96,6 +95,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IMetadataProvider, TmdbProvider>();
         services.AddSingleton<IMetadataProvider, CustomMetadataProvider>();
         services.AddSingleton<IMetadataService, MetadataService>();
+        services.AddSingleton<IImageDownloadService, ImageDownloadService>();
         services.AddSingleton<IMetadataImporter, MetadataImporter>();
         services.AddSingleton<IOnlineSearchService, OnlineSearchService>();
         services.AddSingleton<ICustomProviderService, CustomProviderService>();

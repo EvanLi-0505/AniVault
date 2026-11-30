@@ -42,18 +42,20 @@ public class MetadataServiceTests
     }
 
     [Fact]
-    public async Task Search_Is_Blocked_Until_Online_Search_Is_Enabled()
+    public async Task Search_Defaults_To_Enabled_But_Honors_An_Explicit_Opt_Out()
     {
         using var db = new TestDatabase();
         var service = Create(db, new StubProvider(ExternalSource.AniList));
 
-        await Assert.ThrowsAsync<MetadataProviderException>(
-            () => service.SearchAsync(ExternalSource.AniList, "frieren", MediaType.Anime, CancellationToken.None));
-
-        await new SettingsService(db).SetAsync(SettingKeys.OnlineSearchEnabled, "true");
-
         var results = await service.SearchAsync(ExternalSource.AniList, "frieren", MediaType.Anime, CancellationToken.None);
         Assert.Single(results);
+
+        await new SettingsService(db).SetAsync(SettingKeys.OnlineSearchEnabled, "false");
+
+        await Assert.ThrowsAsync<MetadataProviderException>(
+            () => service.SearchAsync(ExternalSource.AniList, "frieren", MediaType.Anime, CancellationToken.None));
+        await Assert.ThrowsAsync<MetadataProviderException>(
+            () => service.GetDetailsAsync(ExternalSource.AniList, "1", CancellationToken.None));
     }
 
     [Fact]

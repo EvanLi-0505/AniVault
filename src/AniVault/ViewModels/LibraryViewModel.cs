@@ -175,7 +175,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
 
     public override async Task LoadAsync()
     {
-        OnlineSearchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, false);
+        OnlineSearchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled);
 
         await Filters.LoadOptionsAsync(_preset.MediaType);
 

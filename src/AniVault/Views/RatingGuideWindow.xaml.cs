@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 using AniVault.Utilities;
 
 namespace AniVault.Views;
@@ -11,4 +12,6 @@ public partial class RatingGuideWindow : Window
         InitializeComponent();
         GuideViewer.Document = MarkdownFlow.Build(RatingGuide.Text);
     }
+
+    private void CloseGuide(object sender, ExecutedRoutedEventArgs e) => Close();
 }

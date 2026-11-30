@@ -90,8 +90,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         Theme = _themeService.Current;
         Language = _loc.Current;
-        OnlineSearchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, false);
-        PosterDownloadEnabled = await _settings.GetBoolAsync(SettingKeys.PosterDownloadEnabled, false);
+        OnlineSearchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled);
+        PosterDownloadEnabled = await _settings.GetBoolAsync(SettingKeys.PosterDownloadEnabled, SettingKeys.DefaultPosterDownloadEnabled);
 
         var total = await _mediaService.CountAsync(MediaType.Anime)
                     + await _mediaService.CountAsync(MediaType.Movie)

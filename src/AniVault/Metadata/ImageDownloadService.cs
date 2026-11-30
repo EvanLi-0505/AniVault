@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using AniVault.Metadata.Providers;
 using Microsoft.Extensions.Logging;
 
-namespace AniVault.Services.Artwork;
+namespace AniVault.Metadata;
 
 /// <summary>
 /// Downloads a remote image to a temporary file. Only ever called for a URL the user

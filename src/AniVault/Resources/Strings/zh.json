@@ -1,5 +1,6 @@
 {
   "App.Name": "AniVault",
+  "Startup.Loading": "正在打开片库…",
   "App.Tagline": "个人影视库",
 
   "Common.Save": "保存",
@@ -86,6 +87,7 @@
   "Home.EmptyTitle": "你的库还是空的",
   "Home.EmptyMessage": "从左侧打开 番剧 / 电影 / 剧集，添加你的第一部作品。",
   "Home.ContinueWatching": "继续观看",
+  "Home.Rewatching": "二刷中",
   "Home.RecentlyAdded": "最近添加",
   "Home.HighestRated": "评分最高",
 

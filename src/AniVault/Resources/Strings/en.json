@@ -1,5 +1,6 @@
 {
   "App.Name": "AniVault",
+  "Startup.Loading": "Opening your library…",
   "App.Tagline": "Personal media library",
 
   "Common.Save": "Save",
@@ -86,6 +87,7 @@
   "Home.EmptyTitle": "Your library is empty",
   "Home.EmptyMessage": "Open Anime, Movies or TV Series from the sidebar and add your first item.",
   "Home.ContinueWatching": "Continue watching",
+  "Home.Rewatching": "Rewatching",
   "Home.RecentlyAdded": "Recently added",
   "Home.HighestRated": "Highest rated",
 

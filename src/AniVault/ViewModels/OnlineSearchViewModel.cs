@@ -36,10 +36,11 @@ public sealed partial class OnlineResultViewModel : ObservableObject
 
     [ObservableProperty] private bool _isSelected;
 
-    public OnlineResultViewModel(MetadataSearchResult result, Action onSelectionChanged)
+    public OnlineResultViewModel(MetadataSearchResult result, bool showPoster, Action onSelectionChanged)
     {
         Result = result;
         TypeLabel = EnumDisplay.Label(result.MediaType);
+        PosterUrl = showPoster ? result.PosterUrl : null;
         _onSelectionChanged = onSelectionChanged;
     }
 
@@ -53,7 +54,7 @@ public sealed partial class OnlineResultViewModel : ObservableObject
 
     public string TypeLabel { get; }
 
-    public string? PosterUrl => Result.PosterUrl;
+    public string? PosterUrl { get; }
 
     public string? Summary => Result.Summary;
 
@@ -124,7 +125,7 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
     public string? PreviewTitle => Preview?.Title;
     public string? PreviewOriginalTitle => Preview?.OriginalTitle;
     public string? PreviewDescription => Preview?.Description;
-    public string? PreviewPosterUrl => Preview?.PosterUrl;
+    public string? PreviewPosterUrl => PosterDownloadAllowed ? Preview?.PosterUrl : null;
 
     public string? PreviewFacts
     {
@@ -176,7 +177,7 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
         PreferredMediaType = preferredMediaType;
         OnPropertyChanged(nameof(HeaderText));
 
-        PosterDownloadAllowed = await _settings.GetBoolAsync(SettingKeys.PosterDownloadEnabled, false);
+        PosterDownloadAllowed = await _settings.GetBoolAsync(SettingKeys.PosterDownloadEnabled, SettingKeys.DefaultPosterDownloadEnabled);
         DownloadPoster = PosterDownloadAllowed;
         DownloadBackdrop = PosterDownloadAllowed;
 
@@ -243,7 +244,7 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
             var found = await _metadata.SearchAsync(provider.Source, Query, PreferredMediaType, _cts.Token);
             foreach (var result in found)
             {
-                Results.Add(new OnlineResultViewModel(result, RaiseSelectionChanged));
+                Results.Add(new OnlineResultViewModel(result, PosterDownloadAllowed, RaiseSelectionChanged));
             }
 
             StatusMessage = Results.Count == 0 ? _loc.Text("Online.NoResults") : null;

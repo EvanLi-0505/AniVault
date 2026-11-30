@@ -24,5 +24,7 @@ public static class SettingKeys
     public const string CustomProvider = "metadata.customProvider";
     public const string OnlineSearchEnabled = "network.onlineSearchEnabled";
     public const string PosterDownloadEnabled = "network.posterDownloadEnabled";
+    public const bool DefaultOnlineSearchEnabled = true;
+    public const bool DefaultPosterDownloadEnabled = true;
     public const string FilterPanelCollapsed = "ui.filterPanelCollapsed";
 }

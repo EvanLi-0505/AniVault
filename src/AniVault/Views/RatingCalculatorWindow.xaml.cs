@@ -2,7 +2,7 @@ using System.Windows;
 
 namespace AniVault.Views;
 
-/// <summary>Modal rating questionnaire. DataContext is a RatingCalculatorViewModel.</summary>
+/// <summary>Rating questionnaire. DataContext is a RatingCalculatorViewModel.</summary>
 public partial class RatingCalculatorWindow : Window
 {
     public RatingCalculatorWindow()

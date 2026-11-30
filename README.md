@@ -1,9 +1,13 @@
 # AniVault
 
+<img src="docs/images/anivault-logo.png" alt="AniVault logo" width="96">
+
+**English** · [简体中文](README.zh-CN.md)
+
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry, no automatic network access.
 
-> Status: 2.1 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.2.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -15,6 +19,12 @@ SQLite storage, no web components, no telemetry, no automatic network access.
 > See [docs/STATUS.md](docs/STATUS.md) for the authoritative feature list and
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component conventions.
 
+![AniVault Home showing separate Continue Watching and Rewatching carousels](docs/images/home-2.2.jpg)
+
+AniVault shows its logo and a loading indicator while opening the library. Select
+a title on its detail page to copy it. Use the rating questionnaire and full rubric
+in separate windows alongside the main app.
+
 ## Download & use
 
 Grab the latest build from the [Releases](../../releases) page — no .NET install needed:
@@ -23,8 +33,13 @@ Grab the latest build from the [Releases](../../releases) page — no .NET insta
 - **`AniVault-<version>-Setup.exe`** — per-user installer (no admin prompt) that adds a
   Start-menu shortcut. It installs the same two files as the ZIP and no uninstaller.
 
-On first launch you choose a data folder; the database, artwork, logs and backups all live
-there. To update, replace `AniVault.exe` with the new one — your data folder is untouched.
+On first launch, choose a data folder for the database, artwork, logs and backups.
+To update, close AniVault and replace `AniVault.exe` in the same app folder. If you
+move to another folder, select your existing data folder when prompted.
+
+Online metadata search and artwork downloads default to enabled. Change either
+in **Settings → Network / online access**. Online requests start only when you use
+an online feature, such as **Search online** or **Refresh metadata**.
 
 **Removing AniVault** — delete the app folder (plus the shortcut if you used the installer)
 and, if you want the library gone too, your data folder. The only other thing left on the PC is
@@ -80,7 +95,7 @@ src/AniVault/          WPF application (net10.0-windows)
   ViewModels/          MVVM view models (CommunityToolkit.Mvvm)
   Views/               XAML views and dialog windows
   Controls/            Reusable UserControls (MediaCard, MediaRow, StatusBadge, RatingBadge,
-                       RatingStars, EmptyState, TagChip, FilterPanel)
+                       RatingStars, EmptyState, TagChip, FilterPanel, SearchBox)
   Resources/           Light/dark themes, control styles, en/zh string tables, rating rubric
   Utilities/           Converters, enum display labels, image loading, markdown rendering
 tests/AniVault.Tests/  xUnit tests for the offline business logic
@@ -89,3 +104,8 @@ dist/                  Build artifacts (git-ignored; go to GitHub Releases)
 docs/                  Architecture & status notes
 .github/workflows/     CI (build+test) and Release (tag v* -> artifacts)
 ```
+
+## License
+
+AniVault is released under the [MIT License](LICENSE). Posters shown in the screenshot
+belong to their respective rights holders.

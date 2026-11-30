@@ -260,28 +260,27 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
     [RelayCommand]
     private async Task OpenRatingCalculator()
     {
-        if (_media is null)
+        if (_media is not { } media)
         {
             return;
         }
 
-        var score = await _ratingCalculator.RunAsync();
+        var score = await _ratingCalculator.RunAsync(media.Title);
         if (score is not { } value)
         {
             return;
         }
 
-        if (Nullable.Equals(MyRating, value))
+        await RunAsync(async () =>
         {
-            // Same score as before: the setter would not fire, but this is still a re-rating.
-            RatingOutdated = false;
-            _media.RatingOutdated = false;
-            await RunAsync(() => _mediaService.SetRatingAsync(_media.Id, value));
-        }
-        else
-        {
-            MyRating = value;
-        }
+            // The shell can navigate while the questionnaire is open. Save to its original title,
+            // including when the score is the same and only the "rating to update" flag changes.
+            await _mediaService.SetRatingAsync(media.Id, value);
+            if (_navigation.CurrentViewModel is MediaDetailViewModel detail && detail.MediaId == media.Id)
+            {
+                await detail.ReloadAsync();
+            }
+        });
     }
 
     [RelayCommand]
@@ -303,7 +302,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
     private async Task RefreshCanRefreshAsync(Media media)
     {
         var hasExternalId = media.ExternalIds.Count > 0;
-        var onlineEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, false);
+        var onlineEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled);
         CanRefreshMetadata = hasExternalId && onlineEnabled;
     }
 

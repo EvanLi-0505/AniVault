@@ -50,6 +50,10 @@
                                    OpenCommand="{Binding OpenMediaCommand}" Margin="0,0,0,20"
                                    Visibility="{Binding HasContinueWatching, Converter={StaticResource BoolToVisibility}}" />
 
+                <controls:MediaRow Header="{loc:Loc Home.Rewatching}" ItemsSource="{Binding Rewatching}"
+                                   OpenCommand="{Binding OpenMediaCommand}" Margin="0,0,0,20"
+                                   Visibility="{Binding HasRewatching, Converter={StaticResource BoolToVisibility}}" />
+
                 <controls:MediaRow Header="{loc:Loc Home.HighestRated}" ItemsSource="{Binding HighestRated}"
                                    OpenCommand="{Binding OpenMediaCommand}" Margin="0,0,0,20"
                                    Visibility="{Binding HasHighestRated, Converter={StaticResource BoolToVisibility}}" />

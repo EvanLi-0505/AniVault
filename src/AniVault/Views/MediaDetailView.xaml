@@ -64,9 +64,14 @@
                 </Border>
 
                 <StackPanel Grid.Column="1" Margin="22,0,0,0">
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Heading}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding OriginalTitle}" Style="{StaticResource Text.Secondary}" Margin="0,2,0,0"
-                               Visibility="{Binding OriginalTitle, Converter={StaticResource NotEmptyToVisible}}" />
+                    <TextBox Text="{Binding Title, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             HorizontalAlignment="Left" FontSize="22" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding OriginalTitle, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             HorizontalAlignment="Left" Margin="0,2,0,0"
+                             Foreground="{DynamicResource Brush.TextSecondary}"
+                             Visibility="{Binding OriginalTitle, Converter={StaticResource NotEmptyToVisible}}" />
 
                     <!-- Badges -->
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">

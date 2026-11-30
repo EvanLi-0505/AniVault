@@ -14,18 +14,24 @@ public interface IRatingGuideService
 
 public sealed class RatingGuideService : IRatingGuideService
 {
+    private RatingGuideWindow? _guide;
+
     public void Show()
     {
-        Window? owner = null;
-        foreach (Window window in Application.Current.Windows)
+        if (_guide is not null)
         {
-            if (window.IsActive)
+            if (_guide.WindowState == WindowState.Minimized)
             {
-                owner = window;
+                _guide.WindowState = WindowState.Normal;
             }
+
+            _guide.Activate();
+            return;
         }
 
-        var guide = new RatingGuideWindow { Owner = owner ?? Application.Current.MainWindow };
-        guide.ShowDialog();
+        var guide = new RatingGuideWindow { Owner = Application.Current.MainWindow };
+        guide.Closed += (_, _) => _guide = null;
+        guide.Show();
+        _guide = guide;
     }
 }
