@@ -1,6 +1,22 @@
 # Implementation status
 
-**2.2.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.3.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.3.0
+
+- Online episodes now appear below the local checklist. Choose a source or explicitly
+  search across sources. AniVault selects the first source that returns a usable episode list.
+- Muse Asia and Ani-One Asia use the YouTube Data API when configured. Bilibili Anime
+  and the YouTube channels can also be opened in the default browser without a key.
+- Settings holds an independent, enabled-by-default viewing switch, optional encrypted
+  key, and up to eight editable HTTPS websites or JSON episode endpoints.
+- Episode pages and video links open in the default browser. The WPF media control's public
+  network credential policy stays enabled.
+- Source settings use existing SQLite settings rows. No database migration is needed.
+  Online viewing has no write path to personal watch status or episode state.
+- Verification: Release build with 0 warnings and 0 errors, 197 tests, and desktop
+  checks for the default switch, panel placement, and handoff of a public video URL.
+  YouTube matching was tested using simulated Data API responses.
 
 ## 2.2.0
 

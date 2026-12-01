@@ -83,6 +83,38 @@
                                Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,10" />
                     <CheckBox Content="{loc:Loc Settings.AllowOnlineSearch}" IsChecked="{Binding OnlineSearchEnabled}" />
                     <CheckBox Content="{loc:Loc Settings.AllowPosterDownload}" IsChecked="{Binding PosterDownloadEnabled}" />
+                    <CheckBox Content="{loc:Loc Playback.Allow}" IsChecked="{Binding OnlineWatchEnabled}" />
+                    <Expander Header="{loc:Loc Playback.SourceSettings}" Margin="0,10,0,0"
+                              Foreground="{DynamicResource Brush.TextPrimary}" DataContext="{Binding Playback}">
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBlock Text="{loc:Loc Playback.KeyHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                            <TextBlock Text="{loc:Loc Playback.KeySaved}" Style="{StaticResource Text.Secondary}" Margin="0,4,0,0"
+                                       Visibility="{Binding HasYouTubeKey, Converter={StaticResource BoolToVisibility}}" />
+                            <DockPanel Margin="0,6,0,0">
+                                <Button DockPanel.Dock="Right" Content="{loc:Loc Playback.ClearKey}" Command="{Binding ClearYouTubeKeyCommand}"
+                                        Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
+                                <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Save}" Click="SavePlaybackKey"
+                                        Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
+                                <PasswordBox x:Name="PlaybackKey" Padding="8,5" MaxLength="256"
+                                             AutomationProperties.Name="{loc:Loc Playback.YouTubeKey}"
+                                             Background="{DynamicResource Brush.SurfaceAlt}" Foreground="{DynamicResource Brush.TextPrimary}"
+                                             CaretBrush="{DynamicResource Brush.TextPrimary}" BorderBrush="{DynamicResource Brush.Border}" />
+                            </DockPanel>
+                            <TextBlock Text="{loc:Loc Playback.TemplateHint}" Style="{StaticResource Text.Secondary}"
+                                       TextWrapping="Wrap" Margin="0,12,0,0" />
+                            <ComboBox ItemsSource="{Binding CustomSources}" SelectedItem="{Binding SelectedSource}"
+                                      DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.SourceName}" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding SelectedSource.UrlTemplate, TargetNullValue=''}" TextWrapping="Wrap"
+                                       Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="{loc:Loc Playback.AddSource}" Style="{StaticResource Button.Ghost}" Command="{Binding AddSourceCommand}" />
+                                <Button Content="{loc:Loc Playback.AddWebsite}" Style="{StaticResource Button.Ghost}" Command="{Binding AddWebsiteCommand}" Margin="8,0,0,0" />
+                                <Button Content="{loc:Loc Common.Edit}" Style="{StaticResource Button.Ghost}" Command="{Binding EditSourceCommand}" Margin="8,0,0,0" />
+                                <Button Content="{loc:Loc Common.Delete}" Style="{StaticResource Button.Ghost}" Command="{Binding RemoveSourceCommand}" Margin="8,0,0,0" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </Border>
 

@@ -1,0 +1,200 @@
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using AniVault.Models;
+using AniVault.Services;
+
+namespace AniVault.Playback;
+
+public sealed record CustomPlaybackSource(string Name, string UrlTemplate, bool BrowserOnly = false)
+{
+    public override string ToString() => Name;
+}
+public sealed record PlaybackSource(
+    string Name, string? ChannelId, string? UrlTemplate, string? BrowserTemplate = null, string? NameKey = null)
+{
+    public override string ToString() => Name;
+
+    public Uri? BuildBrowserLink(string title)
+    {
+        var escapedTitle = Uri.EscapeDataString(title);
+        return ChannelId is { } channel
+            ? new Uri($"https://www.youtube.com/channel/{channel}/search?query={escapedTitle}")
+            : PlaybackCatalog.TryHttpsUrl(BrowserTemplate?.Replace("{title}", escapedTitle, StringComparison.Ordinal));
+    }
+}
+public sealed record PlaybackEpisode(string Title, Uri Url, int? Number = null);
+public sealed record PlaybackPlaylist(string Id, string Title)
+{
+    public override string ToString() => Title;
+}
+public sealed record PlaybackResult(
+    PlaybackSource Source, IReadOnlyList<PlaybackEpisode> Episodes,
+    IReadOnlyList<PlaybackPlaylist> Playlists, bool Failed = false, PlaybackPlaylist? LoadedPlaylist = null);
+
+public interface IPlaybackCatalog
+{
+    Task<bool> IsEnabledAsync();
+    Task<IReadOnlyList<PlaybackSource>> GetSourcesAsync();
+    Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync();
+    Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources);
+    Task<bool> HasYouTubeKeyAsync();
+    Task SaveYouTubeKeyAsync(string? key);
+    Task<IReadOnlyList<PlaybackResult>> SearchAsync(IReadOnlyList<PlaybackSource> sources, string title, CancellationToken ct);
+    Task<IReadOnlyList<PlaybackEpisode>> GetPlaylistAsync(PlaybackPlaylist playlist, CancellationToken ct);
+}
+
+public sealed class PlaybackCatalog(
+    IHttpClientFactory clients, ISettingsService settings, ISecureSettingsService secrets) : IPlaybackCatalog
+{
+    internal const string ClientName = "playback";
+    private const string SourcesKey = "playback.customSources";
+    private const string YouTubeKey = "playback.youtubeKey";
+
+    private static readonly PlaybackSource[] BuiltInSources =
+    [
+        new("Bilibili", null, null, "https://www.bilibili.com/anime/", "Playback.Bilibili"),
+        new("Muse Asia", "UCGbshtvS9t-8CW11W7TooQg", null),
+        new("Ani-One Asia", "UC0wNSTMWIL3qaorLx0jie6A", null),
+    ];
+
+    public Task<bool> IsEnabledAsync()
+        => settings.GetBoolAsync(SettingKeys.OnlineWatchEnabled, SettingKeys.DefaultOnlineWatchEnabled);
+
+    public async Task<IReadOnlyList<PlaybackSource>> GetSourcesAsync()
+    {
+        var custom = await GetCustomSourcesAsync();
+        return [.. custom.Select(s => s.BrowserOnly
+            ? new PlaybackSource(s.Name, null, null, s.UrlTemplate)
+            : new PlaybackSource(s.Name, null, s.UrlTemplate)), .. BuiltInSources];
+    }
+
+    public async Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync()
+    {
+        var json = await settings.GetAsync(SourcesKey);
+        if (json is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            return (JsonSerializer.Deserialize<CustomPlaybackSource[]>(json) ?? [])
+                .Where(s => s is not null && IsValidSource(s)).Take(8).ToArray();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    public static bool IsValidSource(CustomPlaybackSource source)
+    {
+        const string marker = "anivault-title-placeholder";
+        return !string.IsNullOrWhiteSpace(source.Name) && source.Name.Length <= 80
+            && source.UrlTemplate is { Length: <= 2048 } template
+            && TryHttpsUrl(template.Replace("{title}", marker, StringComparison.Ordinal)) is { } uri
+            && uri.Fragment.Length == 0
+            && !uri.Host.Contains(marker, StringComparison.OrdinalIgnoreCase)
+            && (uri.PathAndQuery.Contains(marker, StringComparison.Ordinal)
+                || (source.BrowserOnly && !template.Contains("{title}", StringComparison.Ordinal)));
+    }
+
+    public static Uri? TryHttpsUrl(string? value)
+        => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+           && uri.Host.Length != 0 && uri.UserInfo.Length == 0 ? uri : null;
+
+    public Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources)
+    {
+        if (sources.Count > 8 || sources.Any(s => !IsValidSource(s)))
+        {
+            throw new ArgumentException("Invalid playback sources.", nameof(sources));
+        }
+
+        return settings.SetAsync(SourcesKey, JsonSerializer.Serialize(sources));
+    }
+
+    public async Task<bool> HasYouTubeKeyAsync() => !string.IsNullOrWhiteSpace(await secrets.GetAsync(YouTubeKey));
+
+    public Task SaveYouTubeKeyAsync(string? key) => secrets.SetAsync(YouTubeKey, key);
+
+    public static bool IsValidYouTubeKey(string key)
+        => key is { Length: > 0 and <= 256 } && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    public async Task<IReadOnlyList<PlaybackResult>> SearchAsync(
+        IReadOnlyList<PlaybackSource> sources, string title, CancellationToken ct)
+    {
+        if (!await IsEnabledAsync() || string.IsNullOrWhiteSpace(title) || title.Length > 250)
+        {
+            return [];
+        }
+
+        var key = sources.Any(s => s.ChannelId is not null) ? await secrets.GetAsync(YouTubeKey, ct) : null;
+        using var client = clients.CreateClient(ClientName);
+        return await Task.WhenAll(sources.Select(s => SearchSourceAsync(client, s, title.Trim(), key, ct)));
+    }
+
+    public async Task<IReadOnlyList<PlaybackEpisode>> GetPlaylistAsync(PlaybackPlaylist playlist, CancellationToken ct)
+    {
+        if (!await IsEnabledAsync() || await secrets.GetAsync(YouTubeKey, ct) is not { } key || !IsValidYouTubeKey(key))
+        {
+            return [];
+        }
+
+        using var client = clients.CreateClient(ClientName);
+        return await YouTubePlayback.GetEpisodesAsync(client, playlist.Id, key, ct);
+    }
+
+    private static async Task<PlaybackResult> SearchSourceAsync(
+        HttpClient client, PlaybackSource source, string title, string? key, CancellationToken ct)
+    {
+        try
+        {
+            if (source.UrlTemplate is { } template &&
+                TryHttpsUrl(template.Replace("{title}", Uri.EscapeDataString(title), StringComparison.Ordinal)) is { } endpoint)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+                using var document = await ReadJsonAsync(client, request, ct);
+                if (document.RootElement.ValueKind != JsonValueKind.Object
+                    || !document.RootElement.TryGetProperty("episodes", out var array) || array.ValueKind != JsonValueKind.Array)
+                {
+                    throw new JsonException("Playback source must return an episodes array.");
+                }
+
+                var episodes = array.EnumerateArray()
+                    .Where(item => item.ValueKind == JsonValueKind.Object)
+                    .Select(item => (Title: StringProperty(item, "title"), Url: TryHttpsUrl(StringProperty(item, "url")),
+                        Number: item.TryGetProperty("number", out var number) && number.ValueKind == JsonValueKind.Number
+                            && number.TryGetInt32(out var n) && n > 0 ? (int?)n : null))
+                    .Where(item => item is { Title.Length: > 0, Url: not null })
+                    .DistinctBy(item => item.Url)
+                    .Take(150)
+                    .Select(item => new PlaybackEpisode(item.Title!, item.Url!, item.Number))
+                    .OrderBy(item => item.Number ?? int.MaxValue)
+                    .ToArray();
+                return new PlaybackResult(source, episodes, []);
+            }
+
+            return source.ChannelId is not null && key is not null && IsValidYouTubeKey(key)
+                ? await YouTubePlayback.SearchAsync(client, source, title, key, ct)
+                : new PlaybackResult(source, [], []);
+        }
+        catch (Exception ex) when ((ex is HttpRequestException or IOException or JsonException or InvalidOperationException
+                                    or OperationCanceledException) && !ct.IsCancellationRequested)
+        {
+            // Report a failed provider independently. Request URLs and secrets stay out of logs.
+            return new PlaybackResult(source, [], [], Failed: true);
+        }
+    }
+
+    internal static string? StringProperty(JsonElement item, string name)
+        => item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var field)
+           && field.ValueKind == JsonValueKind.String ? field.GetString()?.Trim() : null;
+
+    internal static async Task<JsonDocument> ReadJsonAsync(HttpClient client, HttpRequestMessage request, CancellationToken ct)
+    {
+        using var response = await client.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
+    }
+}

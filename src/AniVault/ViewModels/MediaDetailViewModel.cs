@@ -86,7 +86,8 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         ISettingsService settings,
         IRatingCalculatorService ratingCalculator,
         ILocalizationService loc,
-        ILogger<MediaDetailViewModel> logger)
+        ILogger<MediaDetailViewModel> logger,
+        PlaybackViewModel playback)
     {
         _mediaService = mediaService;
         _editorService = editorService;
@@ -99,7 +100,10 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         _settings = settings;
         _ratingCalculator = ratingCalculator;
         _logger = logger;
+        Playback = playback;
     }
+
+    public PlaybackViewModel Playback { get; }
 
     public ObservableCollection<EpisodeRowViewModel> Episodes { get; } = new();
 
@@ -131,6 +135,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
             }
 
             ApplyModel(_media);
+            await Playback.LoadAsync(Title);
         }
         catch (Exception ex)
         {

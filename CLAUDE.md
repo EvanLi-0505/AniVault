@@ -8,10 +8,10 @@ permanent source of truth.
 
 1. **.NET 10 · WPF · MVVM (CommunityToolkit.Mvvm) · EF Core · SQLite.** No WebView/WebView2,
    Electron, Node, Python, ASP.NET, or any local server. Native XAML only.
-2. **Offline-first.** The app must fully work with no internet. The *only* network code is
-   under `src/AniVault/Metadata/`, it runs *only* from an explicit button press, only when
-   `network.onlineSearchEnabled` is on, and **never** on startup / on a timer / in the
-   background. No telemetry, no auto-update, no analytics.
+2. **Offline-first.** The local library works without internet. Online code is scoped to
+   `src/AniVault/Metadata/` and `src/AniVault/Playback/`. Only explicit user actions can
+   start online requests, with the relevant network preference enabled, never on startup,
+   on a timer, or in the background. No telemetry, auto-update, or analytics.
 3. **Personal data is sacred.** Rating, tags, notes, favorite/liked, watch status and
    watched-episode state must never be overwritten by a metadata provider. "Refresh
    metadata" touches provider-owned fields only.
@@ -78,5 +78,6 @@ multi-select batch import, an always-editable editor category override, an expli
 "compress oversized artwork" tool, a collapsible filter panel, a per-title hideable episode list,
 poster-card loading skeletons, tag search (Tags page + filter panel), automatic rating tiers (神作 … 烂作) with a tier filter, a 二刷中
 (rewatching) status and a "rating to update" list, portable packaging + installer, light/dark themes, and full
-English / 中文 localization (runtime toggle in Settings → Appearance). Version **2.2.0** is prepared for release. See
+English / 中文 localization (runtime toggle in Settings → Appearance). Version **2.3.0** adds
+an online episode panel, source switching, and browser playback. See
 `docs/STATUS.md` for the authoritative list and what remains.

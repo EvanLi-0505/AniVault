@@ -221,6 +221,8 @@
                 </StackPanel>
             </Border>
 
+            <controls:PlaybackPanel DataContext="{Binding Playback}" Margin="0,16,0,0" />
+
             <!-- Notes -->
             <Border Style="{StaticResource Card}" Padding="18" Margin="0,16,0,24"
                     Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibility}}">

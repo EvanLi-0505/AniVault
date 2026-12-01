@@ -2,6 +2,7 @@ using System;
 using AniVault.Data;
 using AniVault.Metadata;
 using AniVault.Metadata.Providers;
+using AniVault.Playback;
 using AniVault.Services;
 using AniVault.Services.Artwork;
 using AniVault.Services.Backup;
@@ -20,11 +21,8 @@ namespace AniVault.Composition;
 /// This is also the template for adding a future pluggable subsystem (see
 /// <c>Metadata/</c> + <see cref="AddMetadataServices"/> for the reference shape — provider
 /// interface, isolated HTTP client, a service that gates network calls behind an explicit
-/// setting, and its own launcher service for the UI). A hypothetical online-watch feature
-/// would follow the same pattern as its own top-level folder (e.g. <c>Playback/</c>) with its
-/// own <c>network.onlineWatchEnabled</c> setting and its own explicit "▶ Watch online" button —
-/// never automatic, per the offline-first rule in CLAUDE.md. See docs/ARCHITECTURE.md →
-/// "Adding a pluggable subsystem".
+/// setting, and its own launcher service for the UI). <c>Playback/</c> applies the same
+/// pattern with the separate <c>network.onlineWatchEnabled</c> setting.
 /// </summary>
 internal static class ServiceCollectionExtensions
 {
@@ -73,7 +71,7 @@ internal static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// The only subsystem allowed to touch the network — and only from an explicit user action
+    /// Metadata networking runs only from an explicit user action
     /// while <c>network.onlineSearchEnabled</c> is on (enforced in <see cref="MetadataService"/>,
     /// never here). One shared, capped, identified <see cref="System.Net.Http.HttpClient"/> for
     /// every provider.
@@ -114,6 +112,27 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IRatingGuideService, RatingGuideService>();
         services.AddSingleton<ICompressArtworkService, CompressArtworkService>();
 
+        return services;
+    }
+
+    public static IServiceCollection AddPlaybackServices(this IServiceCollection services)
+    {
+        services.AddHttpClient(PlaybackCatalog.ClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(12);
+            client.MaxResponseContentBufferSize = 1024 * 1024;
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        })
+        .RemoveAllLoggers();
+        services.AddSingleton<IPlaybackCatalog, PlaybackCatalog>();
+        services.AddSingleton<IPlaybackLauncher, PlaybackLauncher>();
+        services.AddTransient<PlaybackViewModel>();
+        services.AddTransient<PlaybackSettingsViewModel>();
         return services;
     }
 

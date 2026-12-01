@@ -32,7 +32,7 @@ Controls (reusable       Models (entities + enums, shared by every layer)
 `App.xaml.cs` (`BuildServiceProvider`) is intentionally thin — one call per subsystem, each
 implemented as its own extension method in `Composition/ServiceCollectionExtensions.cs`
 (`AddCoreInfrastructure`, `AddDatabase`, `AddDomainServices`, `AddMetadataServices`,
-`AddFeatureServices`, `AddViewModels`). Adding a self-contained subsystem is meant to be:
+`AddFeatureServices`, `AddPlaybackServices`, `AddViewModels`). Adding a self-contained subsystem is meant to be:
 
 1. A new top-level folder for its models/services (`Metadata/` is the reference shape:
    a provider interface + isolated implementations + one service that owns the gating rule).
@@ -47,18 +47,13 @@ composition root lives in `Composition/`, the `ANIVAULT_SMOKE=1` test harness li
 `App.CrashHandling.cs` — three concerns that used to be tangled in one file, now three
 partial-class files that only share `App`'s private fields.
 
-**If a future feature needs the network** (the most likely candidate being online watching /
-streaming playback), it must follow the same rule `Metadata/` follows — nothing here is
-license to add background or automatic network access:
-
-- Its own folder (e.g. `Playback/`), never reusing `Metadata/`'s types for an unrelated purpose.
-- Its own explicit settings switch (e.g. `network.onlineWatchEnabled`), off by default, checked
-  before every call — see `MetadataService.EnsureAllowedAsync` for the pattern.
-- Its own explicit button in the UI (e.g. "▶ Watch online" next to "🌐 Search online" on the
-  detail page) — never triggered by navigation, a timer, or app startup.
-- Its own `ProviderHttp`-style HTTP plumbing (or reuse `ProviderHttp` itself if the shape fits),
-  never touching personal data (rating/tags/notes/status/watched state) — same rule as metadata
-  refresh.
+**Online viewing** lives in `Playback/`. The detail page composes `PlaybackViewModel`
+and `PlaybackPanel`, and Settings composes `PlaybackSettingsViewModel`. The catalogue
+normalizes source results, the view model selects a usable source and handles manual switches,
+and `PlaybackLauncher` opens the selected HTTPS URL. The catalogue and launcher independently
+enforce `network.onlineWatchEnabled`, which defaults to enabled. Navigation reads only local
+settings. Lookups and browser launches start from explicit buttons and leave
+watch status, ratings, notes, and the local episode checklist to the library.
 
 ## Navigation
 
@@ -110,7 +105,7 @@ key sets; `en` is the runtime fallback for a missing key.
 
 ## Offline / network rule
 
-The only network code lives under `Metadata/`. It is called **only** from an explicit
+The network modules are `Metadata/` and `Playback/`. Metadata requests run **only** from an explicit
 button (`Search online`, `Refresh metadata`), only when `network.onlineSearchEnabled` is on,
 and never on startup, on a timer, or in the background. Poster/backdrop downloads need the
 separate `network.posterDownloadEnabled` switch too. A new built-in provider implements

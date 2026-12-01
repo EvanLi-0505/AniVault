@@ -39,6 +39,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private string _mediaStoredLine = string.Empty;
     [ObservableProperty] private bool _onlineSearchEnabled;
     [ObservableProperty] private bool _posterDownloadEnabled;
+    [ObservableProperty] private bool _onlineWatchEnabled;
 
     public SettingsViewModel(
         IAppPathService paths,
@@ -52,7 +53,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         FileLoggerProvider fileLogger,
         BackupExportViewModel dataManagement,
         MetadataSettingsViewModel metadata,
-        ILogger<SettingsViewModel> logger)
+        ILogger<SettingsViewModel> logger,
+        PlaybackSettingsViewModel playback)
     {
         _paths = paths;
         _bootstrap = bootstrap;
@@ -66,7 +68,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         DataManagement = dataManagement;
         Metadata = metadata;
         _logger = logger;
+        Playback = playback;
     }
+
+    public PlaybackSettingsViewModel Playback { get; }
 
     public AppTheme[] ThemeOptions { get; } = Enum.GetValues<AppTheme>();
 
@@ -92,6 +97,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Language = _loc.Current;
         OnlineSearchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled);
         PosterDownloadEnabled = await _settings.GetBoolAsync(SettingKeys.PosterDownloadEnabled, SettingKeys.DefaultPosterDownloadEnabled);
+        OnlineWatchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineWatchEnabled, SettingKeys.DefaultOnlineWatchEnabled);
 
         var total = await _mediaService.CountAsync(MediaType.Anime)
                     + await _mediaService.CountAsync(MediaType.Movie)
@@ -99,6 +105,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         MediaStoredLine = _loc.Format("Settings.MediaStoredFormat", total);
 
         await Metadata.LoadAsync();
+        await Playback.LoadAsync();
 
         _loaded = true;
     }
@@ -124,6 +131,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnPosterDownloadEnabledChanged(bool value)
         => PersistIfLoaded(SettingKeys.PosterDownloadEnabled, value.ToString());
+
+    partial void OnOnlineWatchEnabledChanged(bool value)
+        => PersistIfLoaded(SettingKeys.OnlineWatchEnabled, value.ToString());
 
     [RelayCommand]
     private void ChangeDataFolder()

@@ -7,7 +7,7 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry, no automatic network access.
 
-> Version 2.2.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.3.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -40,6 +40,10 @@ move to another folder, select your existing data folder when prompted.
 Online metadata search and artwork downloads default to enabled. Change either
 in **Settings → Network / online access**. Online requests start only when you use
 an online feature, such as **Search online** or **Refresh metadata**.
+
+Title details now have an **Online episodes** panel for finding and switching sources.
+Playback opens in the default browser.
+See [Online viewing and source configuration](docs/ONLINE_VIEWING.md).
 
 **Removing AniVault** — delete the app folder (plus the shortcut if you used the installer)
 and, if you want the library gone too, your data folder. The only other thing left on the PC is
@@ -88,9 +92,10 @@ src/AniVault/          WPF application (net10.0-windows)
                        single-instance guard, theme + localization services
     Backup/            ZIP backup / restore
     Export/            Markdown library export (pluggable writers)
-  Metadata/            The only network code — online providers (Bangumi/AniList/Jikan/
+  Metadata/            Online metadata providers (Bangumi/AniList/Jikan/
                        Kitsu/TMDB/custom), search + import + duplicate detection, gated
                        behind an explicit button and a settings switch (never automatic)
+  Playback/            Online source lookup and browser handoff
   Composition/         DI registration, one Add<X>Services extension method per subsystem
   ViewModels/          MVVM view models (CommunityToolkit.Mvvm)
   Views/               XAML views and dialog windows

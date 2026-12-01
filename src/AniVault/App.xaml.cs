@@ -269,6 +269,7 @@ public partial class App : Application
         services.AddDomainServices();
         services.AddMetadataServices(appVersion);
         services.AddFeatureServices();
+        services.AddPlaybackServices();
         services.AddViewModels();
 
         return services.BuildServiceProvider();
