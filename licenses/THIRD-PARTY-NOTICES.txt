@@ -1,0 +1,21 @@
+AniVault playback components
+
+LibVLCSharp and LibVLCSharp.WPF 3.10.2
+Copyright VideoLAN and the LibVLCSharp contributors.
+License: GNU Lesser General Public License, version 2.1 or later.
+Source:
+https://code.videolan.org/videolan/LibVLCSharp/-/tree/3082c09ca955131c705fc4767fde03e9c4a14999
+
+VideoLAN.LibVLC.Windows 3.0.24 (Windows x64 native engine and plugins)
+Copyright VideoLAN and the VLC contributors.
+LibVLC and libvlccore are licensed under the GNU Lesser General Public
+License, version 2.1 or later. Individual plugins and bundled dependencies
+carry their own notices and terms in the corresponding upstream sources.
+VLC release source, including module notices and dependency build recipes:
+https://download.videolan.org/pub/videolan/vlc/3.0.24/vlc-3.0.24.tar.xz
+Windows NuGet packaging:
+https://code.videolan.org/videolan/libvlc-nuget
+
+The corresponding libraries are distributed unmodified and can be replaced
+with compatible builds. LibVLCSharp.dll, LibVLCSharp.WPF.dll and the libvlc/
+directory sit beside AniVault.exe. The LGPL 2.1 text is in LGPL-2.1.txt.

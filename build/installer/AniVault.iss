@@ -6,8 +6,7 @@
 ; portable "anivault.config.json" mechanism keeps working. User library data is NEVER placed
 ; here; the user chooses a data folder on first run.
 ;
-; Deliberately NOT uninstallable: the install folder holds exactly what the ZIP holds
-; (AniVault.exe + README.txt), with no unins000.* files and no "Installed apps" entry.
+; The install folder holds the same app and player files as the ZIP, with no uninstaller.
 ; Removing the app = deleting the folder and the shortcuts (README.txt says so).
 
 #ifndef AppVersion
@@ -18,6 +17,9 @@
 #endif
 #ifndef SourceReadme
   #define SourceReadme "..\..\artifacts\publish\README.txt"
+#endif
+#ifndef SourcePlayer
+  #define SourcePlayer "..\..\artifacts\publish"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\..\dist"
@@ -61,6 +63,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
 Source: "{#SourceReadme}"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion
+Source: "{#SourcePlayer}\LibVLCSharp.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePlayer}\LibVLCSharp.WPF.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePlayer}\libvlc\*"; DestDir: "{app}\libvlc"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourcePlayer}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePlayer}\LGPL-2.1.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModelId}"

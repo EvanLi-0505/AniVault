@@ -81,13 +81,18 @@ public sealed class PlaybackCatalogTests
             new("Second", "https://second.example/api?title={title}")
         ]);
         var launcher = new FakeLauncher();
-        var panel = new PlaybackViewModel(catalog, launcher, new LocalizationService(settings));
+        var native = new FakeNativeLauncher();
+        var panel = new PlaybackViewModel(catalog, launcher, native, new LocalizationService(settings));
 
         await panel.LoadAsync("A & B");
         Assert.Empty(panel.Episodes);
         await panel.FindCommand.ExecuteAsync(null);
         Assert.Equal("First", panel.SelectedSource!.Name);
         Assert.Equal([1, 2], panel.Episodes.Select(e => e.Number!.Value));
+        await panel.OpenEpisodeCommand.ExecuteAsync(panel.Episodes[0]);
+        Assert.Equal(1, native.OpenedEpisode!.Number);
+        Assert.Equal(2, native.Queue!.Entries.Count);
+        Assert.Null(launcher.Opened);
 
         panel.SelectedSource = panel.Sources.Single(s => s.Name == "Second");
         var alternate = Assert.Single(panel.Episodes);
@@ -135,6 +140,29 @@ public sealed class PlaybackCatalogTests
         Assert.Equal("www.youtube.com", Assert.Single(result.Episodes).Url.Host);
     }
 
+    [Fact]
+    public async Task Feed_Allows_Named_Https_Lines_Without_A_Separate_Page_Url()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory().On("example.com", """
+            {"episodes":[{"number":1,"title":"Example episode","streams":[
+              {"name":"HLS","url":"https://cdn.example.com/opaque?id=1"},
+              {"name":"MP4","url":"https://cdn.example.com/ep1.mp4"},
+              {"name":"Unencrypted","url":"http://cdn.example.com/ep1.mp4"},
+              {"name":"Duplicate","url":"https://cdn.example.com/ep1.mp4"}
+            ]}]}
+            """);
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = new PlaybackSource("Custom", null, "https://example.com/?title={title}");
+
+        var result = Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None));
+        var episode = Assert.Single(result.Episodes);
+        Assert.True(episode.CanPlayInApp);
+        Assert.Equal(["HLS", "MP4"], episode.NativeStreams.Select(s => s.Name));
+        Assert.Equal(episode.NativeStreams[0].Url, episode.Url);
+    }
+
     private sealed class FakeLauncher : IPlaybackLauncher
     {
         public Uri? Opened { get; private set; }
@@ -143,5 +171,20 @@ public sealed class PlaybackCatalogTests
             Opened = url;
             return Task.FromResult(true);
         }
+    }
+
+    private sealed class FakeNativeLauncher : INativePlaybackLauncher
+    {
+        public NativePlaybackQueue? Queue { get; private set; }
+        public PlaybackEpisode? OpenedEpisode { get; private set; }
+
+        public Task<bool> OpenAsync(NativePlaybackQueue queue, PlaybackEpisode episode)
+        {
+            Queue = queue;
+            OpenedEpisode = episode;
+            return Task.FromResult(true);
+        }
+
+        public void Close() { }
     }
 }

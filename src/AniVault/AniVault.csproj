@@ -6,6 +6,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
+    <VlcWindowsX64Enabled>true</VlcWindowsX64Enabled>
+    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -17,20 +20,16 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
     <!-- Product / version metadata (shown in the EXE properties and About text) -->
-    <Version>2.3.0</Version>
-    <InformationalVersion>2.3.0</InformationalVersion>
+    <Version>2.4.0</Version>
+    <InformationalVersion>2.4.0</InformationalVersion>
     <Product>AniVault</Product>
     <Company>AniVault</Company>
     <Authors>AniVault</Authors>
     <Copyright>Copyright © 2026</Copyright>
     <Description>Offline-first personal anime, movie and TV library for Windows.</Description>
 
-    <!--
-      Portable ("green") publish defaults. build/publish.ps1 publishes a self-contained,
-      single-file Release build for win-x64, producing one AniVault.exe that needs no
-      .NET install on the target machine. User data (database, artwork) always lives
-      outside the exe in the folder the user chooses on first run.
-    -->
+    <!-- Portable win-x64 bundles .NET. The VLC engine remains replaceable beside the
+         executable. User data lives in the folder chosen on first run. -->
     <SelfContained>false</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -40,7 +39,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <VlcWindowsX64IncludeFiles Include="libvlc.dll;libvlccore.dll;hrtfs\%2A%2A;plugins\%2A%2A" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -60,4 +65,13 @@
     <Resource Include="Resources/Icons/anivault-logo.png" />
   </ItemGroup>
 
+  <Target Name="KeepVlcFilesReplaceable" BeforeTargets="_ComputeFilesToBundle">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
+          Condition="$([System.String]::Copy('%(RelativePath)').StartsWith('libvlc\')) Or
+                     $([System.String]::Copy('%(RelativePath)').StartsWith('LibVLCSharp'))">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

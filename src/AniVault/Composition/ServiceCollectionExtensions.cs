@@ -131,6 +131,7 @@ internal static class ServiceCollectionExtensions
         .RemoveAllLoggers();
         services.AddSingleton<IPlaybackCatalog, PlaybackCatalog>();
         services.AddSingleton<IPlaybackLauncher, PlaybackLauncher>();
+        services.AddSingleton<INativePlaybackLauncher, NativePlaybackLauncher>();
         services.AddTransient<PlaybackViewModel>();
         services.AddTransient<PlaybackSettingsViewModel>();
         return services;

@@ -49,9 +49,20 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <DockPanel Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" Content="{loc:Loc Playback.OpenBrowser}"
+                                <Button DockPanel.Dock="Right"
                                         Command="{Binding DataContext.OpenEpisodeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding}" Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
+                                        CommandParameter="{Binding}" Margin="8,0,0,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                            <Setter Property="Content" Value="{loc:Loc Playback.OpenBrowser}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CanPlayInApp}" Value="True">
+                                                    <Setter Property="Content" Value="{loc:Loc Player.Open}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Number, TargetNullValue=''}"
                                            Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                 <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"
@@ -67,7 +78,7 @@
                         <TextBox Text="{Binding ManualUrl, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
                                  AutomationProperties.Name="{loc:Loc Playback.ManualLink}" />
                         <WrapPanel Margin="0,8,0,0">
-                            <Button Content="{loc:Loc Playback.OpenBrowser}" Command="{Binding OpenManualLinkCommand}"
+                            <Button Content="{loc:Loc Player.OpenLink}" Command="{Binding OpenManualLinkCommand}"
                                     Style="{StaticResource Button.Ghost}" />
                         </WrapPanel>
                     </StackPanel>

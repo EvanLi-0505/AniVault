@@ -7,7 +7,7 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry, no automatic network access.
 
-> Version 2.3.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.4.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -31,18 +31,19 @@ Grab the latest build from the [Releases](../../releases) page — no .NET insta
 
 - **`AniVault-<version>-win-x64-portable.zip`** — extract anywhere and run `AniVault.exe`.
 - **`AniVault-<version>-Setup.exe`** — per-user installer (no admin prompt) that adds a
-  Start-menu shortcut. It installs the same two files as the ZIP and no uninstaller.
+  Start-menu shortcut. It installs the same application files as the ZIP and has no uninstaller.
 
 On first launch, choose a data folder for the database, artwork, logs and backups.
-To update, close AniVault and replace `AniVault.exe` in the same app folder. If you
+To update, close AniVault and replace the application files as a set. Keep the `libvlc`
+folder and LibVLCSharp DLLs beside `AniVault.exe` for in-app playback. If you
 move to another folder, select your existing data folder when prompted.
 
 Online metadata search and artwork downloads default to enabled. Change either
 in **Settings → Network / online access**. Online requests start only when you use
 an online feature, such as **Search online** or **Refresh metadata**.
 
-Title details now have an **Online episodes** panel for finding and switching sources.
-Playback opens in the default browser.
+Use the **Online episodes** panel in a title's details to look up episodes and switch sources.
+Direct HTTPS video streams play inside AniVault. Website links open in the default browser.
 See [Online viewing and source configuration](docs/ONLINE_VIEWING.md).
 
 **Removing AniVault** — delete the app folder (plus the shortcut if you used the installer)
@@ -74,7 +75,7 @@ dotnet test AniVault.slnx
 ## Package
 
 ```powershell
-pwsh build/publish.ps1          # portable single-file zip  -> dist/
+pwsh build/publish.ps1          # portable ZIP              -> dist/
 pwsh build/make-installer.ps1   # optional Setup.exe         -> dist/
 ```
 
@@ -95,7 +96,7 @@ src/AniVault/          WPF application (net10.0-windows)
   Metadata/            Online metadata providers (Bangumi/AniList/Jikan/
                        Kitsu/TMDB/custom), search + import + duplicate detection, gated
                        behind an explicit button and a settings switch (never automatic)
-  Playback/            Online source lookup and browser handoff
+  Playback/            Online source lookup, playback queues and launchers
   Composition/         DI registration, one Add<X>Services extension method per subsystem
   ViewModels/          MVVM view models (CommunityToolkit.Mvvm)
   Views/               XAML views and dialog windows
@@ -112,5 +113,6 @@ docs/                  Architecture & status notes
 
 ## License
 
-AniVault is released under the [MIT License](LICENSE). Posters shown in the screenshot
-belong to their respective rights holders.
+AniVault is released under the [MIT License](LICENSE). See the
+[playback component notices](licenses/THIRD-PARTY-NOTICES.txt) for the included VLC libraries.
+Posters shown in the screenshot belong to their respective rights holders.

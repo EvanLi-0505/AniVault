@@ -1,5 +1,5 @@
 <#
-    Publishes AniVault as a portable, self-contained, single-file Windows x64 build and
+    Publishes AniVault as a portable, self-contained Windows x64 build and
     packages it as a ZIP under dist/.
 
     Usage (from the repo root, Windows PowerShell or PowerShell 7):
@@ -54,9 +54,18 @@ New-Item -ItemType Directory -Force -Path $distDir | Out-Null
     -o $stagingRoot
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)." }
 
-# Single-file publish should leave essentially just the exe (+ maybe a .pdb we suppressed).
 $exe = Join-Path $stagingRoot 'AniVault.exe'
 if (-not (Test-Path $exe)) { throw "Expected $exe was not produced." }
+$playerFiles = 'LibVLCSharp.dll', 'LibVLCSharp.WPF.dll', 'libvlc'
+foreach ($item in $playerFiles + 'libvlc/win-x64/libvlc.dll' + 'libvlc/win-x64/plugins') {
+    if (-not (Test-Path -LiteralPath (Join-Path $stagingRoot $item))) {
+        throw "Missing playback component in publish output: $item"
+    }
+}
+$notices = 'THIRD-PARTY-NOTICES.txt', 'LGPL-2.1.txt'
+foreach ($item in $notices) {
+    Copy-Item -LiteralPath (Join-Path $repoRoot "licenses/$item") -Destination $stagingRoot
+}
 
 $outerDir = Join-Path $distDir $name
 $portableDir = Join-Path $outerDir 'AniVault'
@@ -78,6 +87,7 @@ On first run, choose where your library data (database, artwork, backups) should
 Pick a folder you can write to, e.g. D:\AniVaultData.
 
 No .NET runtime is required.
+Keep the libvlc folder and LibVLCSharp DLLs next to AniVault.exe for in-app playback.
 
 Moving to another PC
   Copy your data folder across, put AniVault on the new PC, and on first run point it at
@@ -95,6 +105,9 @@ Add-Content -LiteralPath $readme -Encoding UTF8 -Value (
 
 Copy-Item $exe (Join-Path $portableDir 'AniVault.exe')
 Copy-Item $readme (Join-Path $portableDir 'README.txt')
+foreach ($item in $playerFiles + $notices) {
+    Copy-Item -LiteralPath (Join-Path $stagingRoot $item) -Destination $portableDir -Recurse
+}
 
 $zipPath = Join-Path $distDir "$name.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }

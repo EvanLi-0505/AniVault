@@ -50,9 +50,11 @@ partial-class files that only share `App`'s private fields.
 **Online viewing** lives in `Playback/`. The detail page composes `PlaybackViewModel`
 and `PlaybackPanel`, and Settings composes `PlaybackSettingsViewModel`. The catalogue
 normalizes source results, the view model selects a usable source and handles manual switches,
-and `PlaybackLauncher` opens the selected HTTPS URL. The catalogue and launcher independently
-enforce `network.onlineWatchEnabled`, which defaults to enabled. Navigation reads only local
-settings. Lookups and browser launches start from explicit buttons and leave
+and `PlaybackLauncher` opens website links. `NativePlaybackQueues` assembles compatible
+per-episode lines for `NativePlaybackLauncher` and its LibVLCSharp WPF window.
+The catalogue and launchers independently enforce `network.onlineWatchEnabled`,
+which defaults to enabled. Navigation reads only local settings.
+Lookups and playback start from explicit buttons and leave
 watch status, ratings, notes, and the local episode checklist to the library.
 
 ## Navigation

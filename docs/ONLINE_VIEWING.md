@@ -15,13 +15,19 @@ A source can show a list of candidate playlists. Pick the correct season or lang
 - Choose **Add episode API** to connect an HTTPS JSON endpoint you may use. The template must
   contain `{title}` in its path or query. AniVault sends only the title you enter in the panel.
   Use **Edit** to update an address if it changes.
-- Use **Open in browser** to play a site page or an HTTPS video link. You can paste a link
-  directly in the panel.
+- Click **Play in AniVault** for episodes with an HTTPS video stream. The player has an
+  episode list and a line selector. Switching lines resumes from the current time when the
+  streams have similar durations and the new stream supports seeking.
+- Paste a direct HTTPS MP4, HLS (`.m3u8`), WebM or MKV URL in the panel for in-app playback.
+  YouTube and other website pages use **Open in browser**. The built-in site shortcuts
+  and the YouTube API provide pages rather than direct video streams.
 
 ## Episode API format
 
 AniVault makes an explicit GET, URL encodes the search title, and reads this format.
-`number` is optional. Use accessible HTTPS episode pages or direct MP4 links.
+`number` is optional. Give matching episodes the same unique number across sources to
+make their playback lines selectable together. Supply `url` for a page or direct video,
+or `streams` for one or more explicitly identified HTTPS video streams.
 
 ```text
 https://example.org/episodes?title={title}
@@ -31,7 +37,14 @@ https://example.org/episodes?title={title}
 {
   "episodes": [
     {"number": 1, "title": "Episode one", "url": "https://example.org/watch/episode-1"},
-    {"number": 2, "title": "Episode two", "url": "https://example.org/video/episode-2.mp4"}
+    {
+      "number": 2,
+      "title": "Episode two",
+      "streams": [
+        {"name": "Main", "url": "https://example.org/video/episode-2.m3u8"},
+        {"name": "Alternate", "url": "https://example.org/video/episode-2.mp4"}
+      ]
+    }
   ]
 }
 ```
@@ -45,12 +58,15 @@ Switch to another source or update its saved URL if a site stops responding.
 AniVault 优先选择能返回剧集的来源，也可以用下拉框切换。遇到名称相近的播放列表时，
 请选定正确的季度或语言版本，再点「加载剧集」。
 
-「设置 → 网络 / 在线访问」里的「允许在线观看」默认勾选。关闭后，AniVault 会停止发起新的查找和打开链接。
-浏览器标签页可在浏览器里关闭。
+「设置 → 网络 / 在线访问」里的「允许在线观看」默认勾选。关闭后会停止应用内播放，
+并禁用查找和打开链接。已打开的浏览器标签页可在浏览器里关闭。
 
 - 哔哩哔哩番剧和 YouTube 频道可在浏览器打开。Muse Asia 和 Ani-One Asia 的应用内查询
   需要在设置中填写 YouTube Data API v3 密钥。可观看的内容受平台和地区限制。
 - 「添加网站」可保存 HTTPS 页面。若网站支持 URL 搜索，可用 `{title}` 代替作品名。
 - 「添加剧集接口」使用上面的 JSON 格式。网站域名或接口变化后，可在设置里选择来源并修改。
-- 播放页和 HTTPS 视频链接在默认浏览器中打开。在线观看和本地剧集清单是独立的，
+  不同来源为同一集返回相同且唯一的 `number` 时，播放器会合并该集的可选线路。
+- HTTPS MP4、HLS（`.m3u8`）、WebM 和 MKV 直链可在软件内打开。播放器支持选集和手动换源。
+  两条线路时长接近且新线路可以跳转时，切换后从原来的进度继续播放。
+- YouTube 和普通网页来源使用默认浏览器。在线观看列表与本地观看清单独立，
   观看后可以按自己的习惯手动勾选集数。

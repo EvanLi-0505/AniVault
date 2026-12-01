@@ -23,7 +23,15 @@ public sealed record PlaybackSource(
             : PlaybackCatalog.TryHttpsUrl(BrowserTemplate?.Replace("{title}", escapedTitle, StringComparison.Ordinal));
     }
 }
-public sealed record PlaybackEpisode(string Title, Uri Url, int? Number = null);
+public sealed record PlaybackStream(Uri Url, string? Name = null);
+public sealed record PlaybackEpisode(
+    string Title, Uri Url, int? Number = null, IReadOnlyList<PlaybackStream>? Streams = null)
+{
+    public IReadOnlyList<PlaybackStream> NativeStreams => Streams is not null ? Streams
+        : PlaybackCatalog.IsDirectMedia(Url) ? [new PlaybackStream(Url)] : [];
+
+    public bool CanPlayInApp => NativeStreams.Count > 0;
+}
 public sealed record PlaybackPlaylist(string Id, string Title)
 {
     public override string ToString() => Title;
@@ -104,6 +112,10 @@ public sealed class PlaybackCatalog(
         => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
            && uri.Host.Length != 0 && uri.UserInfo.Length == 0 ? uri : null;
 
+    public static bool IsDirectMedia(Uri uri)
+        => uri.IsAbsoluteUri && TryHttpsUrl(uri.OriginalString) is not null
+           && Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() is ".mp4" or ".m3u8" or ".webm" or ".mkv";
+
     public Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources)
     {
         if (sources.Count > 8 || sources.Any(s => !IsValidSource(s)))
@@ -163,13 +175,10 @@ public sealed class PlaybackCatalog(
 
                 var episodes = array.EnumerateArray()
                     .Where(item => item.ValueKind == JsonValueKind.Object)
-                    .Select(item => (Title: StringProperty(item, "title"), Url: TryHttpsUrl(StringProperty(item, "url")),
-                        Number: item.TryGetProperty("number", out var number) && number.ValueKind == JsonValueKind.Number
-                            && number.TryGetInt32(out var n) && n > 0 ? (int?)n : null))
-                    .Where(item => item is { Title.Length: > 0, Url: not null })
+                    .Select(ReadEpisode)
+                    .OfType<PlaybackEpisode>()
                     .DistinctBy(item => item.Url)
                     .Take(150)
-                    .Select(item => new PlaybackEpisode(item.Title!, item.Url!, item.Number))
                     .OrderBy(item => item.Number ?? int.MaxValue)
                     .ToArray();
                 return new PlaybackResult(source, episodes, []);
@@ -185,6 +194,31 @@ public sealed class PlaybackCatalog(
             // Report a failed provider independently. Request URLs and secrets stay out of logs.
             return new PlaybackResult(source, [], [], Failed: true);
         }
+    }
+
+    private static PlaybackEpisode? ReadEpisode(JsonElement item)
+    {
+        if (StringProperty(item, "title") is not { Length: > 0 } title)
+        {
+            return null;
+        }
+
+        var url = TryHttpsUrl(StringProperty(item, "url"));
+        var number = item.TryGetProperty("number", out var value) && value.ValueKind == JsonValueKind.Number
+                     && value.TryGetInt32(out var n) && n > 0 ? (int?)n : null;
+        var streams = item.TryGetProperty("streams", out var array) && array.ValueKind == JsonValueKind.Array
+            ? array.EnumerateArray()
+                .Select(line => (Url: TryHttpsUrl(StringProperty(line, "url")), Name: StringProperty(line, "name")))
+                .Where(line => line.Url is not null)
+                .DistinctBy(line => line.Url)
+                .Take(12)
+                .Select(line => new PlaybackStream(line.Url!, line.Name))
+                .ToArray()
+            : [];
+
+        return (url ?? streams.FirstOrDefault()?.Url) is { } target
+            ? new PlaybackEpisode(title, target, number, streams.Length > 0 ? streams : null)
+            : null;
     }
 
     internal static string? StringProperty(JsonElement item, string name)

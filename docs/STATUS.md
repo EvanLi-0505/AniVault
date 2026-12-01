@@ -1,6 +1,19 @@
 # Implementation status
 
-**2.3.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.4.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.4.0
+
+- Play direct HTTPS streams inside AniVault with LibVLCSharp. The player supports timeline
+  seeking, volume, speed, available subtitle tracks and fullscreen.
+- Select episodes using text rows and switch between named playback lines. A line change
+  resumes the previous position if the new stream is seekable and its duration is similar.
+- An episode API can provide one or more streams per episode. Built-in YouTube and website
+  pages still open in the browser. The local episode checklist and backup schema are unchanged.
+- Win-x64 packages include the VLC components beside the executable with their license notices.
+- Verification: zero build warnings and errors, 204 tests, and a portable smoke test.
+  A desktop playback check verified MP4, an HLS variant playlist, line-switch resume,
+  and playback from a freshly extracted portable app.
 
 ## 2.3.0
 

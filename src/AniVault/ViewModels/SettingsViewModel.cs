@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using AniVault.Models;
+using AniVault.Playback;
 using AniVault.Services;
 using AniVault.Services.Logging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -26,6 +27,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IThemeService _themeService;
     private readonly LocalizationService _loc;
     private readonly FileLoggerProvider _fileLogger;
+    private readonly INativePlaybackLauncher _nativePlayback;
     private readonly ILogger<SettingsViewModel> _logger;
 
     private bool _loaded;
@@ -54,7 +56,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         BackupExportViewModel dataManagement,
         MetadataSettingsViewModel metadata,
         ILogger<SettingsViewModel> logger,
-        PlaybackSettingsViewModel playback)
+        PlaybackSettingsViewModel playback,
+        INativePlaybackLauncher nativePlayback)
     {
         _paths = paths;
         _bootstrap = bootstrap;
@@ -69,6 +72,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Metadata = metadata;
         _logger = logger;
         Playback = playback;
+        _nativePlayback = nativePlayback;
     }
 
     public PlaybackSettingsViewModel Playback { get; }
@@ -133,7 +137,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         => PersistIfLoaded(SettingKeys.PosterDownloadEnabled, value.ToString());
 
     partial void OnOnlineWatchEnabledChanged(bool value)
-        => PersistIfLoaded(SettingKeys.OnlineWatchEnabled, value.ToString());
+    {
+        if (_loaded && !value)
+        {
+            _nativePlayback.Close();
+        }
+        PersistIfLoaded(SettingKeys.OnlineWatchEnabled, value.ToString());
+    }
 
     [RelayCommand]
     private void ChangeDataFolder()

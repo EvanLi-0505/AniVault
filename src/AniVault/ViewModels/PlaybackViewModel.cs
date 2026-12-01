@@ -10,7 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AniVault.ViewModels;
 
 public sealed partial class PlaybackViewModel(
-    IPlaybackCatalog catalog, IPlaybackLauncher launcher, ILocalizationService loc) : ViewModelBase
+    IPlaybackCatalog catalog, IPlaybackLauncher launcher, INativePlaybackLauncher native, ILocalizationService loc) : ViewModelBase
 {
     [ObservableProperty] private bool _enabled;
     [ObservableProperty] private string _searchTitle = string.Empty;
@@ -166,10 +166,43 @@ public sealed partial class PlaybackViewModel(
     private Task OpenChannelAsync() => OpenAsync(SelectedSource?.BuildBrowserLink(SearchTitle.Trim()));
 
     [RelayCommand]
-    private Task OpenEpisodeAsync(PlaybackEpisode? episode) => OpenAsync(episode?.Url);
+    private Task OpenEpisodeAsync(PlaybackEpisode? episode)
+    {
+        if (episode is { CanPlayInApp: true } && SelectedSource is { } source)
+        {
+            return OpenNativeAsync(NativePlaybackQueues.Create(SearchTitle, source, Episodes, _results), episode);
+        }
+
+        return OpenAsync(episode?.Url);
+    }
 
     [RelayCommand]
-    private Task OpenManualLinkAsync() => OpenAsync(PlaybackCatalog.TryHttpsUrl(ManualUrl.Trim()));
+    private Task OpenManualLinkAsync()
+    {
+        var url = PlaybackCatalog.TryHttpsUrl(ManualUrl.Trim());
+        if (url is not null && PlaybackCatalog.IsDirectMedia(url))
+        {
+            var title = string.IsNullOrWhiteSpace(SearchTitle) ? loc.Text("Player.Manual") : SearchTitle;
+            var episode = new PlaybackEpisode(title, url);
+            var source = new PlaybackSource(loc.Text("Player.Manual"), null, null);
+            return OpenNativeAsync(NativePlaybackQueues.Create(title, source, [episode], []), episode);
+        }
+
+        return OpenAsync(url);
+    }
+
+    private async Task OpenNativeAsync(NativePlaybackQueue queue, PlaybackEpisode episode)
+    {
+        if (!await ConfirmEnabledAsync())
+        {
+            return;
+        }
+
+        if (!await native.OpenAsync(queue, episode))
+        {
+            Message = loc.Text("Player.NoLine");
+        }
+    }
 
     private async Task OpenAsync(Uri? uri)
     {

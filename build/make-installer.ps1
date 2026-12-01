@@ -2,7 +2,7 @@
     Builds the optional Windows installer (dist/AniVault-<version>-Setup.exe) with Inno Setup.
 
     Prerequisites:
-      * build/publish.ps1 has been run (needs artifacts/publish/AniVault.exe + README.txt)
+      * build/publish.ps1 has been run (needs the application and player in artifacts/publish)
       * Inno Setup 6 is installed. If ISCC.exe is not found this script tries:
             winget install --id JRSoftware.InnoSetup -e
 
@@ -19,6 +19,7 @@ $iss      = Join-Path $repoRoot 'build/installer/AniVault.iss'
 $project  = Join-Path $repoRoot 'src/AniVault/AniVault.csproj'
 $publishedExe = Join-Path $repoRoot 'artifacts/publish/AniVault.exe'
 $publishedReadme = Join-Path $repoRoot 'artifacts/publish/README.txt'
+$publishedRoot = Split-Path -Parent $publishedExe
 $distDir  = Join-Path $repoRoot 'dist'
 
 if (-not (Test-Path $publishedExe) -or -not (Test-Path $publishedReadme)) {
@@ -58,6 +59,7 @@ New-Item -ItemType Directory -Force -Path $distDir | Out-Null
     "/DAppVersion=$version" `
     "/DSourceExe=$publishedExe" `
     "/DSourceReadme=$publishedReadme" `
+    "/DSourcePlayer=$publishedRoot" `
     "/DOutputDir=$distDir" `
     $iss
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)." }
