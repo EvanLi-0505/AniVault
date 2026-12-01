@@ -1,10 +1,11 @@
 # Online viewing
 
-Open any title and scroll to **Online episodes**, below the local checklist. Edit the search
-title if needed, then choose **Find across sources**. The panel selects the first source that
-returns an episode list. Switch the source from the drop-down to compare alternatives.
-A source can show a list of candidate playlists. Pick the correct season or language, then use
-**Load videos**. The videos retain the list and titles provided by the source, which can include extras.
+Open any title and scroll to **Online episodes**, below the local checklist. If the library
+already knows the episode count, choose an episode to look up and play it, or press
+**Find episodes** to show a provider's list first. Xifan Anime Next and girigiri are built in.
+The panel prioritizes a source with in-app lines. If titles are ambiguous, choose the
+matching title and load its episodes. Use **Search options and manual link** to edit the query.
+Use **Switch source** in the player to see the current episode's lines grouped by provider.
 
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
   key. Save it in **Settings → Network / online access → Viewing sources and YouTube API key**.
@@ -54,9 +55,11 @@ Switch to another source or update its saved URL if a site stops responding.
 
 ## 在线观看与来源配置
 
-打开作品详情，下滑到本地剧集清单下面的「在线观看剧集」。点击「查找各来源」后，
-AniVault 优先选择能返回剧集的来源，也可以用下拉框切换。遇到名称相近的播放列表时，
-请选定正确的季度或语言版本，再点「加载剧集」。
+打开作品详情，下滑到本地剧集清单下面的「在线观看剧集」。已记录集数时，可以直接点一集查找并播放。
+也可以先点「查找剧集」，显示稀饭动漫 Next、girigiri 或自定义来源提供的集数。
+如果名字匹配不唯一，先选择正确的作品，再点「加载剧集」。
+播放器右上角的「换源」按来源分组列出当前集的线路，「剧集」用于切换集数。
+「查找选项和手动链接」可修改搜索词或粘贴直链。
 
 「设置 → 网络 / 在线访问」里的「允许在线观看」默认勾选。关闭后会停止应用内播放，
 并禁用查找和打开链接。已打开的浏览器标签页可在浏览器里关闭。

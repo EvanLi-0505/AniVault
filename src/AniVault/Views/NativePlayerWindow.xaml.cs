@@ -1,6 +1,10 @@
 using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using AniVault.Playback;
@@ -12,6 +16,7 @@ namespace AniVault.Views;
 public partial class NativePlayerWindow : Window
 {
     private readonly IPlaybackCatalog _catalog;
+    private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _clock;
     private readonly NativePlaybackEntry _start;
     private readonly ILocalizationService? _loc;
@@ -55,12 +60,16 @@ public partial class NativePlayerWindow : Window
             return;
         }
 
-        var preferred = _line?.SourceName;
+        var preferred = _line;
         _resume = null;
         NowPlaying.Text = entry.Episode.Title;
         _updatingSelection = true;
-        Lines.ItemsSource = entry.Lines;
-        Lines.SelectedItem = entry.Lines.FirstOrDefault(l => l.SourceName == preferred) ?? entry.Lines.FirstOrDefault();
+        var grouped = new ListCollectionView(entry.Lines.ToArray());
+        grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NativePlaybackLine.SourceName)));
+        Lines.ItemsSource = grouped;
+        Lines.SelectedItem = entry.Lines.FirstOrDefault(l => l.SourceName == preferred?.SourceName && l.Stream.Name == preferred?.Stream.Name)
+            ?? entry.Lines.FirstOrDefault(l => l.SourceName == preferred?.SourceName)
+            ?? entry.Lines.FirstOrDefault();
         _updatingSelection = false;
         await PlayLineAsync(Lines.SelectedItem as NativePlaybackLine);
     }
@@ -93,6 +102,8 @@ public partial class NativePlayerWindow : Window
         {
             StopPlayer();
             _line = line;
+            CurrentLine.Text = line?.Label ?? string.Empty;
+            _ended = false;
             if (line is null)
             {
                 SetStatus("Player.NoLine");
@@ -105,8 +116,16 @@ public partial class NativePlayerWindow : Window
                 return;
             }
 
-            if (PlaybackCatalog.TryHttpsUrl(line.Stream.Url.OriginalString) is not { } address)
+            SetStatus("Player.Buffering");
+            var address = await _catalog.ResolveStreamAsync(line.Stream, _lifetime.Token);
+            if (_closed)
             {
+                return;
+            }
+
+            if (address is null)
+            {
+                _ended = true;
                 SetStatus("Player.StreamFailed");
                 return;
             }
@@ -136,8 +155,11 @@ public partial class NativePlayerWindow : Window
                 _ended = true;
                 SetStatus("Player.Ended");
             });
-            SetStatus("Player.Buffering");
             using var media = new LibVLCSharp.Shared.Media(_engine, address);
+            if (line.Stream.Provider == PlaybackProvider.Girigiri)
+            {
+                media.AddOption($":http-referrer={line.Stream.Url.GetLeftPart(UriPartial.Authority)}/");
+            }
             if (!player.Play(media))
             {
                 _ended = true;
@@ -147,13 +169,26 @@ public partial class NativePlayerWindow : Window
         catch (Exception ex) when (ex is VLCException or DllNotFoundException
                                    or EntryPointNotFoundException or BadImageFormatException)
         {
+            _ended = true;
             SetStatus("Player.EngineFailed");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
+                                   or RegexMatchTimeoutException or OperationCanceledException)
+        {
+            if (!_closed)
+            {
+                _ended = true;
+                SetStatus("Player.StreamFailed");
+            }
         }
         finally
         {
-            Lines.IsEnabled = Episodes.IsEnabled = true;
             _switching = false;
-            UpdatePlaybackControls(null, EventArgs.Empty);
+            if (!_closed)
+            {
+                Lines.IsEnabled = Episodes.IsEnabled = true;
+                UpdatePlaybackControls(null, EventArgs.Empty);
+            }
         }
     }
 
@@ -176,7 +211,7 @@ public partial class NativePlayerWindow : Window
             {
                 _resume = null;
             }
-            else if (player is { IsSeekable: true } && length > 0)
+            else if (player is { IsPlaying: true, IsSeekable: true } && length > 0 && time >= 500)
             {
                 _resume = null;
                 if (NativePlaybackQueues.CanResume(resume.Time, resume.Length, length))
@@ -195,7 +230,7 @@ public partial class NativePlayerWindow : Window
 
         Clock.Text = $"{FormatTime(time)} / {FormatTime(length)}";
         PlayPause.Content = Text(player?.IsPlaying == true ? "Player.Pause" : "Player.Play");
-        PlayPause.IsEnabled = player is not null && !_switching;
+        PlayPause.IsEnabled = !_switching && (player is not null || _ended && _line is not null);
         Previous.IsEnabled = !_switching && Episodes.SelectedIndex > 0;
         Next.IsEnabled = !_switching && Episodes.SelectedIndex >= 0 && Episodes.SelectedIndex < Episodes.Items.Count - 1;
     }
@@ -208,7 +243,7 @@ public partial class NativePlayerWindow : Window
 
     private async void PlayPauseClicked(object sender, RoutedEventArgs e)
     {
-        if (_switching || _player is not { } player)
+        if (_switching)
         {
             return;
         }
@@ -218,11 +253,11 @@ public partial class NativePlayerWindow : Window
             _resume = null;
             await PlayLineAsync(_line);
         }
-        else if (player.IsPlaying)
+        else if (_player is { IsPlaying: true } playing)
         {
-            player.SetPause(true);
+            playing.SetPause(true);
         }
-        else if (await _catalog.IsEnabledAsync() && ReferenceEquals(player, _player))
+        else if (_player is { } player && await _catalog.IsEnabledAsync() && ReferenceEquals(player, _player))
         {
             player.SetPause(false);
         }
@@ -291,8 +326,15 @@ public partial class NativePlayerWindow : Window
     private void PreviousClicked(object sender, RoutedEventArgs e) => Episodes.SelectedIndex--;
     private void NextClicked(object sender, RoutedEventArgs e) => Episodes.SelectedIndex++;
 
-    private void TogglePanel(object sender, RoutedEventArgs e)
-        => SourcePanel.Visibility = SourcePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    private void ToggleSources(object sender, RoutedEventArgs e) => TogglePanel(SourcePanel, EpisodePanel);
+
+    private void ToggleEpisodes(object sender, RoutedEventArgs e) => TogglePanel(EpisodePanel, SourcePanel);
+
+    private static void TogglePanel(UIElement panel, UIElement other)
+    {
+        other.Visibility = Visibility.Collapsed;
+        panel.Visibility = panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => ChangeFullScreen();
 
@@ -344,6 +386,8 @@ public partial class NativePlayerWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
         _clock.Stop();
         StopPlayer();
         _engine?.Dispose();

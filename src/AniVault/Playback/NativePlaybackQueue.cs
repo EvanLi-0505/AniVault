@@ -3,9 +3,14 @@ namespace AniVault.Playback;
 public sealed record NativePlaybackLine(string SourceName, PlaybackStream Stream)
 {
     public string Label => string.IsNullOrWhiteSpace(Stream.Name) ? SourceName : $"{SourceName} · {Stream.Name}";
+    public string ChoiceLabel => string.IsNullOrWhiteSpace(Stream.Name) ? SourceName : Stream.Name;
+    public override string ToString() => ChoiceLabel;
 }
 
-public sealed record NativePlaybackEntry(PlaybackEpisode Episode, IReadOnlyList<NativePlaybackLine> Lines);
+public sealed record NativePlaybackEntry(PlaybackEpisode Episode, IReadOnlyList<NativePlaybackLine> Lines)
+{
+    public override string ToString() => Episode.Title;
+}
 public sealed record NativePlaybackQueue(string Title, IReadOnlyList<NativePlaybackEntry> Entries);
 
 public static class NativePlaybackQueues
@@ -34,7 +39,8 @@ public static class NativePlaybackQueues
                 }
             }
 
-            entries.Add(new NativePlaybackEntry(episode, lines.DistinctBy(l => l.Stream.Url).ToArray()));
+            entries.Add(new NativePlaybackEntry(episode, lines.DistinctBy(line =>
+                (line.Stream.Url, line.Stream.Provider == PlaybackProvider.None ? null : line.Stream.Name)).ToArray()));
         }
 
         return new NativePlaybackQueue(title, entries);

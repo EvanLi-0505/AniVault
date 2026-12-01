@@ -1,6 +1,17 @@
 # Implementation status
 
-**2.4.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.5.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.5.0
+
+- Built-in Xifan Anime Next and girigiri integrations find episodes by title and list their
+  playback lines. AniVault requests the stream when an episode or line is selected.
+- The detail page shows text-only episode choices using the local episode list or count
+  immediately. Clicking a local episode looks it up on demand. Manual URLs are under search options.
+- The player has separate episode and source side panels. Playback lines are grouped by provider.
+- Verification: zero build warnings and errors, 206 tests, and a portable startup smoke test.
+  A real title played from both built-in providers. The Xifan MP4-to-HLS switch resumed
+  at the one-minute mark and continued playing.
 
 ## 2.4.0
 

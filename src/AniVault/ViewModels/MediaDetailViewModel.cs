@@ -135,7 +135,9 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
             }
 
             ApplyModel(_media);
-            await Playback.LoadAsync(Title);
+            var aliases = $"{_media.OriginalTitle}\n{_media.AlternativeTitles}"
+                .Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            await Playback.LoadAsync(Title, _media.EpisodeCount, _media.Episodes, aliases);
         }
         catch (Exception ex)
         {

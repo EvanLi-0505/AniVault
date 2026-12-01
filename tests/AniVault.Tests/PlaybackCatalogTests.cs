@@ -163,6 +163,81 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(episode.NativeStreams[0].Url, episode.Url);
     }
 
+    [Fact]
+    public async Task Local_Episode_Choice_Finds_And_Opens_The_Built_In_Source_Without_A_Link()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var searches = 0;
+        var http = new FakeHttpClientFactory()
+            .OnRequest("search_animes", request =>
+            {
+                searches++;
+                Assert.True(request.Headers.Contains("apikey"));
+                return """[{"id":25,"title":"Example Anime"}]""";
+            })
+            .On("get_anime_detail", """
+                {"sources":[
+                  {"name":"Main","episodes":[{"id":77,"title":"Beginning","kind":"main","episode_number":1.00}]},
+                  {"name":"Alternate","episodes":[{"id":77,"title":"Beginning","kind":"main","episode_number":1}]}
+                ]}
+                """)
+            .On("issue-web-playback", """
+                {"candidates":[
+                  {"source_name":"Main","url":"https://cdn.example/main.mp4"},
+                  {"source_name":"Alternate","url":"https://cdn.example/alternate.m3u8"}
+                ]}
+                """);
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var browser = new FakeLauncher();
+        var native = new FakeNativeLauncher();
+        var panel = new PlaybackViewModel(catalog, browser, native, new LocalizationService(settings));
+
+        await panel.LoadAsync("Example Anime", episodeCount: 1);
+        var localChoice = Assert.Single(panel.EpisodeChoices);
+        Assert.Null(localChoice.Episode);
+        Assert.Equal(0, searches);
+
+        await panel.OpenChoiceCommand.ExecuteAsync(localChoice);
+
+        Assert.Equal(1, searches);
+        Assert.Equal("Beginning", Assert.Single(panel.EpisodeChoices).Title);
+        var lines = Assert.Single(native.Queue!.Entries).Lines;
+        Assert.Equal(["Main", "Alternate"], lines.Select(line => line.ChoiceLabel));
+        Assert.Equal("/alternate.m3u8", (await catalog.ResolveStreamAsync(lines[1].Stream, CancellationToken.None))!.AbsolutePath);
+        Assert.Null(browser.Opened);
+
+        await settings.SetAsync(SettingKeys.OnlineWatchEnabled, "false");
+        Assert.Null(await catalog.ResolveStreamAsync(lines[1].Stream, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Girigiri_Alias_Match_Lists_Subtitle_Lines_And_Resolves_A_Public_Episode()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory()
+            .On("get_list", """{"info":{"rows":[{"vod_id":42,"vod_name":"Alternate name"}]}}""")
+            .On("/GV42/", """
+                <div class="anthology-tab nav"><div class="swiper-wrapper">
+                    <a class="swiper-slide"><i class="icon"></i>&nbsp;繁中<span class="badge">1</span></a>
+                    <a class="swiper-slide"><i class="icon"></i>&nbsp;简中<span class="badge">1</span></a>
+                </div></div>
+                <a href="/playGV42-1-1/">01</a><a href="/playGV42-2-1/">01</a><a href="/playGV45-1-2/">02</a>
+                """)
+            .On("/playGV42-2-1/", """
+                <script>var player_aaaa={"encrypt":0,"url":"https://cdn.example/stream.m3u8"}</script>
+                """);
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(item => item.Provider == PlaybackProvider.Girigiri);
+
+        var result = Assert.Single(await catalog.SearchAsync([source], "Library title", CancellationToken.None, ["Alternate name"]));
+        var episode = Assert.Single(result.Episodes);
+        Assert.Equal(["繁中", "简中"], episode.NativeStreams.Select(stream => stream.Name));
+        Assert.Equal("/stream.m3u8",
+            (await catalog.ResolveStreamAsync(episode.NativeStreams[1], CancellationToken.None))!.AbsolutePath);
+    }
+
     private sealed class FakeLauncher : IPlaybackLauncher
     {
         public Uri? Opened { get; private set; }

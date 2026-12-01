@@ -22,7 +22,8 @@
         </Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,12">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                <Button Content="{loc:Loc Player.SwitchSource}" Style="{StaticResource Button.Ghost}" Click="TogglePanel" />
+                <Button Content="{loc:Loc Player.SwitchSource}" Style="{StaticResource Button.Ghost}" Click="ToggleSources" />
+                <Button Content="{loc:Loc Player.Episodes}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleEpisodes" />
                 <Button x:Name="FullButton" Content="{loc:Loc Player.FullScreen}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleFullScreen" />
             </StackPanel>
             <StackPanel>
@@ -38,31 +39,51 @@
             <Border Background="{DynamicResource Brush.Scrim}">
                 <vlc:VideoView x:Name="Video" />
             </Border>
-            <Border x:Name="SourcePanel" Grid.Column="1" Width="285" Margin="12,0,0,0" Style="{StaticResource Card}" Padding="12">
-                <Grid>
+            <Border x:Name="SourcePanel" Grid.Column="1" Width="318" Margin="12,0,0,0" Style="{StaticResource Card}"
+                    Padding="12" Visibility="Collapsed">
+                <Grid x:Name="SourceList">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="{loc:Loc Player.Sources}" Style="{StaticResource Text.Subheading}" Margin="4,0,0,8" />
-                    <ListBox x:Name="Lines" Grid.Row="1" DisplayMemberPath="Label" SelectionChanged="LineChanged"
-                             AutomationProperties.Name="{loc:Loc Player.Sources}" Style="{StaticResource PlayerList}" />
-                    <TextBlock Grid.Row="2" Text="{loc:Loc Player.Episodes}" Style="{StaticResource Text.Subheading}" Margin="4,12,0,8" />
-                    <ListBox x:Name="Episodes" Grid.Row="3" SelectionChanged="EpisodeChanged"
+                    <StackPanel Margin="4,0,0,8">
+                        <TextBlock Text="{loc:Loc Player.Sources}" Style="{StaticResource Text.Subheading}" />
+                        <TextBlock x:Name="CurrentLine" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <ListBox x:Name="Lines" Grid.Row="1" DisplayMemberPath="ChoiceLabel" SelectionChanged="LineChanged"
+                             AutomationProperties.Name="{loc:Loc Player.Sources}" Style="{StaticResource PlayerList}">
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" Margin="6,12,6,4" Style="{StaticResource Text.Secondary}" />
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                                <GroupStyle.Panel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </GroupStyle.Panel>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
+                    </ListBox>
+                </Grid>
+            </Border>
+            <Border x:Name="EpisodePanel" Grid.Column="1" Width="318" Margin="12,0,0,0" Style="{StaticResource Card}"
+                    Padding="12" Visibility="Collapsed">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{loc:Loc Player.Episodes}" Style="{StaticResource Text.Subheading}" Margin="4,0,0,8" />
+                    <ListBox x:Name="Episodes" SelectionChanged="EpisodeChanged"
                              AutomationProperties.Name="{loc:Loc Player.Episodes}" Style="{StaticResource PlayerList}">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Episode.Number, StringFormat={}{0:00}, TargetNullValue=''}"
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Episode.Number, StringFormat={}{0:00}, TargetNullValue=''}"
                                                Margin="0,0,8,0" Style="{StaticResource Text.Secondary}" />
                                     <TextBlock Text="{Binding Episode.Title}" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                </DockPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                </Grid>
+                </DockPanel>
             </Border>
         </Grid>
 
