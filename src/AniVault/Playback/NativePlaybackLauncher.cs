@@ -1,4 +1,3 @@
-using System.Windows;
 using AniVault.Views;
 using Microsoft.Extensions.Logging;
 
@@ -10,7 +9,8 @@ public interface INativePlaybackLauncher
     void CloseOnline();
 }
 
-public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, ILogger<NativePlaybackLauncher> logger) : INativePlaybackLauncher
+public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLauncher browser, ILogger<NativePlaybackLauncher> logger)
+    : INativePlaybackLauncher
 {
     private NativePlayerWindow? _window;
 
@@ -28,33 +28,9 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, ILogger<Nat
         }
 
         _window?.Close();
-        var shell = Application.Current.MainWindow;
-        var window = new NativePlayerWindow(queue, entry, catalog, logger);
-        WindowState? stateBeforeShellMinimized = null;
-        void SyncMinimize(object? sender, EventArgs args)
-        {
-            if (shell.WindowState == WindowState.Minimized)
-            {
-                if (window.WindowState != WindowState.Minimized)
-                {
-                    stateBeforeShellMinimized = window.WindowState;
-                    window.WindowState = WindowState.Minimized;
-                }
-            }
-            else if (stateBeforeShellMinimized is { } previous)
-            {
-                stateBeforeShellMinimized = null;
-                if (window.WindowState == WindowState.Minimized)
-                {
-                    window.WindowState = previous;
-                }
-            }
-        }
-
-        shell.StateChanged += SyncMinimize;
+        var window = new NativePlayerWindow(queue, entry, catalog, browser, logger);
         window.Closed += (_, _) =>
         {
-            shell.StateChanged -= SyncMinimize;
             if (ReferenceEquals(_window, window))
             {
                 _window = null;

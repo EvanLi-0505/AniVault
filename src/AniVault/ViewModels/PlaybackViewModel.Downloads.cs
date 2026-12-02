@@ -27,18 +27,43 @@ public sealed partial class PlaybackViewModel
     [NotifyPropertyChangedFor(nameof(HasDownloadQualities))]
     [NotifyPropertyChangedFor(nameof(DownloadQualityHint))]
     private IReadOnlyList<DownloadQuality> _downloadQualities = [];
-    [ObservableProperty] private DownloadQuality? _selectedDownloadQuality;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmDownloadCommand))]
+    private DownloadQuality? _selectedDownloadQuality;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmDownloadCommand))]
+    private string? _downloadDestination;
 
+    public string LibraryTitle => _libraryTitle;
     public bool HasOfflineEpisodes => OfflineEpisodes.Count > 0;
     public bool HasDownloadQualities => DownloadQualities.Count > 0;
     public string DownloadQualityHint => loc.Text(DownloadQualities.Count > 1 ? "Playback.QualityHint" : "Playback.QualityUnknown");
 
-    [RelayCommand]
     private void ClearDownloadSelection()
     {
         _downloadQueue = null;
         DownloadQualities = [];
         SelectedDownloadQuality = null;
+    }
+
+    [RelayCommand]
+    private void OpenDownloadWindow() => downloadLauncher.Open(this);
+
+    [RelayCommand]
+    private void CancelSeasonDownload()
+    {
+        DownloadSeasonCommand.Cancel();
+        ConfirmDownloadCommand.Cancel();
+    }
+
+    [RelayCommand]
+    private void ChooseDownloadFolder()
+    {
+        var folder = downloadLauncher.PickFolder(loc.Text("Playback.CachePick"), DownloadDestination);
+        if (folder is not null)
+        {
+            DownloadDestination = folder;
+        }
     }
 
     private async Task RefreshOfflineAsync()
@@ -57,12 +82,14 @@ public sealed partial class PlaybackViewModel
         }
 
         ClearDownloadSelection();
+        DownloadMessage = null;
         if (!HasLookedUp)
         {
-            await FindCommand.ExecuteAsync(null);
+            await FindAsync(ct);
         }
         if (ct.IsCancellationRequested)
         {
+            DownloadMessage = loc.Text("Playback.CacheCanceled");
             return;
         }
 
@@ -79,7 +106,6 @@ public sealed partial class PlaybackViewModel
             return;
         }
 
-        DownloadMessage = null;
         IsInspectingQualities = true;
         try
         {
@@ -100,18 +126,14 @@ public sealed partial class PlaybackViewModel
         }
     }
 
-    [RelayCommand]
+    private bool CanConfirmDownload() => SelectedDownloadQuality is not null && DownloadDestination is not null;
+
+    [RelayCommand(CanExecute = nameof(CanConfirmDownload))]
     private async Task ConfirmDownloadAsync(CancellationToken ct)
     {
         if (IsBusy || IsDownloading || _mediaId <= 0 || _downloadQueue is not { } queue
-            || SelectedDownloadQuality is not { } quality || !await ConfirmEnabledAsync())
-        {
-            return;
-        }
-
-        var folder = dialogs.PickFolder(loc.Text("Playback.CachePick"),
-            _offlineFolder is null ? null : Path.GetDirectoryName(_offlineFolder));
-        if (folder is null)
+            || SelectedDownloadQuality is not { } quality || DownloadDestination is not { } folder
+            || !await ConfirmEnabledAsync())
         {
             return;
         }

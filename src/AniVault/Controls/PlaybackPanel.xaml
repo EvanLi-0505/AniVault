@@ -9,14 +9,32 @@
             <TextBlock Text="{loc:Loc Playback.Disabled}" Style="{StaticResource Text.Secondary}" Margin="0,8,0,0"
                        Visibility="{Binding Enabled, Converter={StaticResource InverseBoolToVisibility}}" />
 
+            <WrapPanel Margin="0,10,0,0">
+                <Button Content="{loc:Loc Playback.Find}"
+                        Command="{Binding FindCommand}" Margin="0,0,8,0"
+                        Visibility="{Binding Enabled, Converter={StaticResource BoolToVisibility}}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Button.Primary}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="IsEnabled" Value="False" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsInspectingQualities}" Value="True">
+                                    <Setter Property="IsEnabled" Value="False" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="{loc:Loc Playback.DownloadWindow}" Style="{StaticResource Button.Ghost}"
+                        Command="{Binding OpenDownloadWindowCommand}" />
+            </WrapPanel>
+
             <StackPanel Visibility="{Binding Enabled, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel.Style>
                     <Style TargetType="StackPanel">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                <Setter Property="IsEnabled" Value="False" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsDownloading}" Value="True">
                                 <Setter Property="IsEnabled" Value="False" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsInspectingQualities}" Value="True">
@@ -25,26 +43,6 @@
                         </Style.Triggers>
                     </Style>
                 </StackPanel.Style>
-                <WrapPanel Margin="0,10,0,0">
-                    <Button Content="{loc:Loc Playback.Find}" Style="{StaticResource Button.Primary}"
-                            Command="{Binding FindCommand}" Margin="0,0,8,0" />
-                    <Button Content="{loc:Loc Playback.CacheSeason}" Style="{StaticResource Button.Ghost}"
-                            Command="{Binding DownloadSeasonCommand}" />
-                </WrapPanel>
-                <WrapPanel Margin="0,8,0,0"
-                           Visibility="{Binding HasDownloadQualities, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="{loc:Loc Playback.Quality}" Style="{StaticResource Text.Secondary}"
-                               Margin="0,0,8,0" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding DownloadQualities}" SelectedItem="{Binding SelectedDownloadQuality}"
-                              MinWidth="164" AutomationProperties.Name="{loc:Loc Playback.Quality}" />
-                    <Button Content="{loc:Loc Playback.StartDownload}" Margin="8,0,0,0"
-                            Style="{StaticResource Button.Primary}" Command="{Binding ConfirmDownloadCommand}" />
-                    <Button Content="{loc:Loc Common.Cancel}" Margin="8,0,0,0"
-                            Style="{StaticResource Button.Ghost}" Command="{Binding ClearDownloadSelectionCommand}" />
-                </WrapPanel>
-                <TextBlock Text="{Binding DownloadQualityHint}" Style="{StaticResource Text.Secondary}"
-                           TextWrapping="Wrap" Margin="0,6,0,0"
-                           Visibility="{Binding HasDownloadQualities, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{loc:Loc Playback.SelectHint}" TextWrapping="Wrap"
                            Style="{StaticResource Text.Secondary}" Margin="0,8,0,0"
                            Visibility="{Binding ShowSelectHint, Converter={StaticResource BoolToVisibility}}" />
@@ -120,54 +118,27 @@
                 </Expander>
             </StackPanel>
 
-            <DockPanel Margin="0,10,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel Margin="0,10,0,0">
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsBusy}" Value="True" />
+                                    <Condition Binding="{Binding DownloadSeasonCommand.IsRunning}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
                 <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Cancel}" Style="{StaticResource Button.Ghost}"
                         Command="{Binding CancelLookupCommand}" Margin="8,0,0,0" />
                 <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Playback.Searching}" Style="{StaticResource Text.Secondary}"
                            VerticalAlignment="Center" Margin="0,0,8,0" />
                 <ProgressBar Height="4" IsIndeterminate="True" Style="{StaticResource BusyBar}" />
             </DockPanel>
-            <DockPanel Margin="0,10,0,0" Visibility="{Binding IsInspectingQualities, Converter={StaticResource BoolToVisibility}}">
-                <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Cancel}" Style="{StaticResource Button.Ghost}"
-                        Command="{Binding CancelLookupCommand}" Margin="8,0,0,0" />
-                <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Playback.QualityChecking}" Style="{StaticResource Text.Secondary}"
-                           VerticalAlignment="Center" Margin="0,0,8,0" />
-                <ProgressBar Height="4" IsIndeterminate="True" Style="{StaticResource BusyBar}" />
-            </DockPanel>
-            <StackPanel Margin="0,10,0,0" Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Cancel}" Style="{StaticResource Button.Ghost}"
-                            Command="{Binding CancelLookupCommand}" Margin="8,0,0,0" />
-                    <ProgressBar Height="6" VerticalAlignment="Center" IsIndeterminate="False" Maximum="100" Value="{Binding DownloadProgress, Mode=OneWay}"
-                                 Style="{StaticResource BusyBar}" AutomationProperties.Name="{loc:Loc Playback.CacheSeason}" />
-                </DockPanel>
-            </StackPanel>
-            <TextBlock Text="{Binding DownloadMessage}" TextWrapping="Wrap" Margin="0,8,0,0"
-                       Style="{StaticResource Text.Secondary}"
-                       Visibility="{Binding DownloadMessage, Converter={StaticResource NotEmptyToVisible}}" />
-            <StackPanel Margin="0,12,0,0" Visibility="{Binding HasOfflineEpisodes, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="{loc:Loc Playback.CacheOffline}" Style="{StaticResource Text.Subheading}" Margin="0,0,0,6" />
-                <ItemsControl ItemsSource="{Binding OfflineEpisodes}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button MaxWidth="250" MinHeight="34" Margin="0,0,8,8" Style="{StaticResource Button.Ghost}"
-                                    Command="{Binding DataContext.OpenOfflineEpisodeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Number, StringFormat={}{0:00}, TargetNullValue=''}"
-                                               Style="{StaticResource Text.Muted}" Margin="0,0,8,0" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Height, StringFormat={}{0}p, TargetNullValue=''}"
-                                               Style="{StaticResource Text.Secondary}" Margin="8,0,0,0" />
-                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                </DockPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
         </StackPanel>
         </Expander>
     </Border>

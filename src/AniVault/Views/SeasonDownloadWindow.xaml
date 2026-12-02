@@ -1,0 +1,96 @@
+<Window x:Class="AniVault.Views.SeasonDownloadWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:AniVault.Utilities"
+        Title="{loc:Loc Playback.DownloadWindow}" Width="620" Height="520" MinWidth="470" MinHeight="350"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Background}">
+    <DockPanel Margin="22">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <TextBlock Text="{loc:Loc Playback.DownloadWindow}" Style="{StaticResource Text.Heading}" />
+            <TextBlock Text="{Binding LibraryTitle}" Style="{StaticResource Text.Secondary}" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding LibraryTitle}" Margin="0,4,0,0" />
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,12,0,0"
+                Content="{loc:Loc Common.Close}" Style="{StaticResource Button.Ghost}" Click="CloseClicked" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Playback.Disabled}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"
+                           Visibility="{Binding Enabled, Converter={StaticResource InverseBoolToVisibility}}" />
+                <Border Style="{StaticResource Card}" Padding="16" Visibility="{Binding Enabled, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DownloadSeasonCommand.IsRunning}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsDownloading}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="{loc:Loc Playback.DownloadFolder}" Style="{StaticResource Text.Secondary}" />
+                            <DockPanel Margin="0,6,0,12">
+                                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{loc:Loc Playback.ChooseFolder}"
+                                        Style="{StaticResource Button.Ghost}" Command="{Binding ChooseDownloadFolderCommand}" />
+                                <TextBox Text="{Binding DownloadDestination, Mode=OneWay}" IsReadOnly="True"
+                                         AutomationProperties.Name="{loc:Loc Playback.DownloadFolder}" />
+                            </DockPanel>
+                            <TextBlock Text="{loc:Loc Playback.Quality}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,6" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{loc:Loc Playback.CheckQuality}"
+                                        Style="{StaticResource Button.Ghost}" Command="{Binding DownloadSeasonCommand}" />
+                                <ComboBox ItemsSource="{Binding DownloadQualities}" SelectedItem="{Binding SelectedDownloadQuality}"
+                                          AutomationProperties.Name="{loc:Loc Playback.Quality}" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding DownloadQualityHint}" Style="{StaticResource Text.Secondary}"
+                                       TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Visibility="{Binding HasDownloadQualities, Converter={StaticResource BoolToVisibility}}" />
+                            <Button Margin="0,12,0,0" HorizontalAlignment="Left" Content="{loc:Loc Playback.StartDownload}"
+                                    Style="{StaticResource Button.Primary}" Command="{Binding ConfirmDownloadCommand}" />
+                        </StackPanel>
+                        <DockPanel Margin="0,12,0,0"
+                                   Visibility="{Binding DownloadSeasonCommand.IsRunning, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Cancel}" Style="{StaticResource Button.Ghost}"
+                                    Command="{Binding CancelSeasonDownloadCommand}" Margin="8,0,0,0" />
+                            <StackPanel>
+                                <TextBlock Text="{loc:Loc Playback.QualityChecking}" Style="{StaticResource Text.Secondary}" />
+                                <ProgressBar Height="4" Margin="0,6,0,0" IsIndeterminate="True" Style="{StaticResource BusyBar}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DockPanel Margin="0,12,0,0" Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Cancel}" Style="{StaticResource Button.Ghost}"
+                                    Command="{Binding CancelSeasonDownloadCommand}" Margin="8,0,0,0" />
+                            <ProgressBar Height="6" VerticalAlignment="Center" Maximum="100" Value="{Binding DownloadProgress, Mode=OneWay}"
+                                         Style="{StaticResource BusyBar}" AutomationProperties.Name="{loc:Loc Playback.CacheSeason}" />
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding DownloadMessage}" Style="{StaticResource Text.Secondary}" Margin="0,8,0,0"
+                           TextWrapping="Wrap" Visibility="{Binding DownloadMessage, Converter={StaticResource NotEmptyToVisible}}" />
+                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasOfflineEpisodes, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{loc:Loc Playback.CacheOffline}" Style="{StaticResource Text.Subheading}" Margin="0,0,0,8" />
+                    <ItemsControl ItemsSource="{Binding OfflineEpisodes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Margin="0,0,0,6" Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Stretch"
+                                        Command="{Binding DataContext.OpenOfflineEpisodeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Number, StringFormat={}{0:00}, TargetNullValue=''}"
+                                                   Style="{StaticResource Text.Muted}" Margin="0,0,8,0" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Height, StringFormat={}{0}p, TargetNullValue=''}"
+                                                   Style="{StaticResource Text.Secondary}" Margin="8,0,0,0" />
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

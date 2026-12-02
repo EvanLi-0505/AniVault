@@ -35,7 +35,6 @@
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
                           Data="M 3,1 H 11 M 5,1 V 6 L 2,9 H 12 L 9,6 V 1 M 7,9 V 14" />
                 </ToggleButton>
-                <Button x:Name="FullButton" Content="{loc:Loc Player.FullScreen}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleFullScreen" />
             </StackPanel>
             <StackPanel>
                 <TextBlock x:Name="Heading" Style="{StaticResource Text.Subheading}" TextTrimming="CharacterEllipsis" />
@@ -115,7 +114,20 @@
                             IsEnabled="False" AutomationProperties.Name="{loc:Loc Player.Seek}"
                             PreviewMouseLeftButtonUp="SeekPointerUp" KeyUp="SeekKeyUp" />
                 </DockPanel>
-                <WrapPanel Margin="0,8,0,0">
+                <DockPanel Margin="0,8,0,0">
+                    <Button x:Name="FullButton" DockPanel.Dock="Right" MinWidth="42" Margin="8,0,0,0"
+                            VerticalAlignment="Bottom" Style="{StaticResource Button.Ghost}" Click="ToggleFullScreen"
+                            ToolTip="{loc:Loc Player.FullScreen}" AutomationProperties.Name="{loc:Loc Player.FullScreen}">
+                        <Grid Width="16" Height="16">
+                            <Path x:Name="EnterFullIcon" Stroke="{DynamicResource Brush.TextPrimary}" StrokeThickness="2"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M 1,6 V 1 H 6 M 10,1 H 15 V 6 M 15,10 V 15 H 10 M 6,15 H 1 V 10" />
+                            <Path x:Name="ExitFullIcon" Stroke="{DynamicResource Brush.TextPrimary}" StrokeThickness="2"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"
+                                  Data="M 1,6 H 6 V 1 M 10,1 V 6 H 15 M 15,10 H 10 V 15 M 6,15 V 10 H 1" />
+                        </Grid>
+                    </Button>
+                    <WrapPanel>
                     <Button x:Name="PlayPause" MinWidth="42" Style="{StaticResource Button.Primary}" Click="PlayPauseClicked"
                             AutomationProperties.Name="{loc:Loc Player.Play}" ToolTip="{loc:Loc Player.Play}">
                         <Grid Width="14" Height="14">
@@ -133,8 +145,14 @@
                     <ComboBox x:Name="Speed" Width="72" Margin="8,0,0,0" SelectionChanged="SpeedChanged" AutomationProperties.Name="{loc:Loc Player.Speed}" />
                     <Button x:Name="SubtitleButton" Content="{loc:Loc Player.Subtitles}" Margin="12,0,0,0" Style="{StaticResource Button.Ghost}"
                             Click="ToggleSubtitles" />
-                </WrapPanel>
-                <TextBlock x:Name="Status" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                    </WrapPanel>
+                </DockPanel>
+                <DockPanel Margin="0,6,0,0">
+                    <Button x:Name="EpisodeWebsite" DockPanel.Dock="Right" Margin="8,0,0,0"
+                            Content="{loc:Loc Player.OpenEpisodeWebsite}" Style="{StaticResource Button.Ghost}"
+                            Visibility="Collapsed" Click="OpenEpisodeWebsite" />
+                    <TextBlock x:Name="Status" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
             </StackPanel>
         </Border>
         <Border x:Name="PlaybackFeedback" Grid.RowSpan="3" Panel.ZIndex="2"

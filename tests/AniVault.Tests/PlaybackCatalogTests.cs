@@ -83,7 +83,7 @@ public sealed class PlaybackCatalogTests
         var launcher = new FakeLauncher();
         var native = new FakeNativeLauncher();
         var panel = new PlaybackViewModel(catalog, launcher, native, new LocalizationService(settings),
-            new EmptyCache(), new DialogService());
+            new EmptyCache(), new SeasonDownloadLauncher());
 
         await panel.LoadAsync("A & B");
         Assert.Empty(panel.Episodes);
@@ -112,14 +112,30 @@ public sealed class PlaybackCatalogTests
     }
 
     [Theory]
-    [InlineData(PlaybackProvider.Sakura, "/vch/Example.html", "/v/42.html", "/p/42-1-3.html",
+    [InlineData(PlaybackProvider.Sakura, "/vch/Example.html", "/v/42.html", "/p/42-1-3.html", true,
         """<div class="module-card-item-title"><a href="/v/42.html"><strong>Example</strong></a></div>""",
         """<a class="module-play-list-link" href="/p/42-1-3.html" title="Episode">03</a>""")]
-    [InlineData(PlaybackProvider.Fengche, "/u/?wd=Example", "/p/42/", "/v/42-1-3/",
+    [InlineData(PlaybackProvider.Fengche, "/u/?wd=Example", "/p/42/", "/v/42-1-3/", true,
         """<a title="Example" href="/p/42/" >""",
         """<a href="/v/42-1-3/" onclick="play(this)" id="example">03</a>""")]
-    public async Task Website_Episode_Sources_Expose_Numbered_Browser_Links(PlaybackProvider provider, string searchPath,
-        string detailsPath, string episodePath, string searchHtml, string episodeHtml)
+    [InlineData(PlaybackProvider.SakuraOne, "/search?q=Example", "/vod/42.html", "/vod-play/42/ep3.html", true,
+        """<a href="/vod/42.html" target="_self" title="Example">Example</a>""",
+        """<a class="current" title='第3集' href='/vod-play/42/ep3.html'>03</a>""")]
+    [InlineData(PlaybackProvider.Jibi, "/index.php/vod/search.html?wd=Example", "/index.php/vod/detail/id/42.html",
+        "/index.php/vod/play/id/42/sid/2/nid/3.html", true,
+        """<div class="module-card-item-title"><a href="/index.php/vod/detail/id/42.html"><strong>Example</strong></a></div>""",
+        """<a class="module-play-list-link" href="/index.php/vod/play/id/42/sid/2/nid/3.html">03</a>""")]
+    [InlineData(PlaybackProvider.Senzhiwu, "/search.html?wd=Example", "/voddetail/42.html", "/vodwatch/42/ep3.html", false,
+        """<div class="module-card-item-title"><a href="/voddetail/42.html"><strong>Example</strong></a></div>""",
+        """<a class="module-play-list-link" href="/vodwatch/42/ep3.html">03</a>""")]
+    [InlineData(PlaybackProvider.Haixing, "/s_all?ex=1&kw=Example", "/view/abc.html", "/play/abc-0-2.html", false,
+        """<a href="/view/abc.html" title="Example">Example</a>""",
+        """<a href="/play/abc-0-2.html" title="第3集" target="_self">第3集</a>""")]
+    [InlineData(PlaybackProvider.Qisefan, "/vodsearch/-------------.html?wd=Example", "/voddetail/42.html", "/vodplay/42-2-3.html", false,
+        """<a class="video-wrapper" href="/voddetail/42.html"><img class="videoimg" alt="Example" /></a>""",
+        """<a href="/vodplay/42-2-3.html" title="第03集">第03集</a>""")]
+    public async Task Website_Sources_Return_Numbered_Episodes_With_The_Correct_Playback_Mode(PlaybackProvider provider, string searchPath,
+        string detailsPath, string episodePath, bool supportsNative, string searchHtml, string episodeHtml)
     {
         using var db = new TestDatabase();
         var settings = new SettingsService(db);
@@ -132,7 +148,48 @@ public sealed class PlaybackCatalogTests
         var episode = Assert.Single(result.Episodes);
         Assert.Equal(3, episode.Number);
         Assert.Equal(episodePath, episode.Url.AbsolutePath);
-        Assert.False(episode.CanPlayInApp);
+        Assert.Equal(supportsNative, episode.CanPlayInApp);
+    }
+
+    [Theory]
+    [InlineData(0, "https://cdn.example.com/video.m3u8", true)]
+    [InlineData(0, "https://example.com/external-player?url=video.m3u8", false)]
+    [InlineData(0, "http://cdn.example.com/video.mp4", false)]
+    [InlineData(2, "https://cdn.example.com/video.m3u8", false)]
+    public async Task Website_Native_Lines_Only_Resolve_Plain_Https_Media(int encoding, string media, bool expected)
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        const string page = "https://m.fcdm.org.cn/v/42-1-3/";
+        var html = $$"""<script>var player_aaaa={"encrypt":{{encoding}},"url":"{{media}}"};</script>""";
+        var http = new FakeHttpClientFactory().OnContent(page, html, "text/html");
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+
+        var candidate = new PlaybackStream(new Uri(page), "1", PlaybackProvider.Fengche);
+        var resolved = await catalog.ResolveStreamAsync(candidate, CancellationToken.None);
+        Assert.Equal(expected ? media : null, resolved?.AbsoluteUri);
+        Assert.Null(await catalog.ResolveStreamAsync(candidate with { Url = new Uri("https://m.fcdm.org.cn/v/42-1-3/?other=1") },
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Sakura_One_Resolves_Video_From_Its_Public_Episode_Feed()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory().On("/_get_plays/42/ep3", """
+            {"video_plays":[
+              {"play_data":"https://example.org/player"},
+              {"play_data":"https://cdn.example.org/broken.m3u8"},
+              {"play_data":"https://cdn.example.org/episode.m3u8"}
+            ]}
+            """).OnContent("episode.m3u8", "#EXTM3U\n#EXT-X-ENDLIST", "application/vnd.apple.mpegurl");
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var stream = new PlaybackStream(new Uri("https://yhdm.one/vod-play/42/ep3.html"), Provider: PlaybackProvider.SakuraOne);
+
+        Assert.Equal("https://cdn.example.org/episode.m3u8", (await catalog.ResolveStreamAsync(stream, CancellationToken.None))?.AbsoluteUri);
+        await settings.SetAsync(SettingKeys.OnlineWatchEnabled, "false");
+        Assert.Null(await catalog.ResolveStreamAsync(stream, CancellationToken.None));
     }
 
     [Fact]
@@ -224,7 +281,7 @@ public sealed class PlaybackCatalogTests
         var browser = new FakeLauncher();
         var native = new FakeNativeLauncher();
         var panel = new PlaybackViewModel(catalog, browser, native, new LocalizationService(settings),
-            new EmptyCache(), new DialogService());
+            new EmptyCache(), new SeasonDownloadLauncher());
 
         await panel.LoadAsync("Example Anime", episodeCount: 1);
         var localChoice = Assert.Single(panel.EpisodeChoices);
@@ -272,7 +329,7 @@ public sealed class PlaybackCatalogTests
 
         var native = new FakeNativeLauncher();
         var panel = new PlaybackViewModel(catalog, new FakeLauncher(), native, new LocalizationService(settings),
-            new EmptyCache(), new DialogService());
+            new EmptyCache(), new SeasonDownloadLauncher());
         await panel.LoadAsync("Library title", 1, [new Episode { EpisodeNumber = 1, Title = "A named first episode" }],
             ["Alternate name"]);
         await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));

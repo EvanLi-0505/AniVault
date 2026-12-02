@@ -52,6 +52,9 @@ and `PlaybackPanel`, and Settings composes `PlaybackSettingsViewModel`. The cata
 normalizes source results, the view model selects a usable source and handles manual switches,
 and `PlaybackLauncher` opens website links. `NativePlaybackQueues` assembles compatible
 per-episode lines for `NativePlaybackLauncher` and its LibVLCSharp WPF window.
+`SeasonDownloadLauncher` opens the separate download window with the title's existing playback
+view model. Its folder picker uses the download window as owner. Opening the window is local;
+the quality check and download each start from their own command.
 Built-in provider adapters return episode lists and line descriptors. The catalogue resolves
 a descriptor after a user selects it, so temporary stream links do not go into the local library.
 The detail view supplies its local episode count, names and title aliases without a network lookup.

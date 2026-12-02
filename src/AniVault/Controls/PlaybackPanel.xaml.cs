@@ -12,7 +12,7 @@ public partial class PlaybackPanel : UserControl
         {
             if (DataContext is PlaybackViewModel playback)
             {
-                playback.CancelLookupCommand.Execute(null);
+                playback.ClosePlaybackPanel();
             }
         };
     }

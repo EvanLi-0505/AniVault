@@ -320,9 +320,9 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, address);
-            if (line.Provider == PlaybackProvider.Girigiri)
+            if (line.Provider == PlaybackProvider.Girigiri || WebsiteEpisodes.HasDirectLines(line.Provider))
             {
-                request.Headers.Referrer = new Uri("https://bg.girigirilove.com/");
+                request.Headers.Referrer = new Uri(line.Url.GetLeftPart(UriPartial.Authority) + "/");
             }
 
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);

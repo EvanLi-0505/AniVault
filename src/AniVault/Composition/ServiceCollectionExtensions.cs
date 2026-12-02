@@ -140,6 +140,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IPlaybackCache, PlaybackCache>();
         services.AddSingleton<IPlaybackLauncher, PlaybackLauncher>();
         services.AddSingleton<INativePlaybackLauncher, NativePlaybackLauncher>();
+        services.AddSingleton<ISeasonDownloadLauncher, SeasonDownloadLauncher>();
         services.AddTransient<PlaybackViewModel>();
         services.AddTransient<PlaybackSettingsViewModel>();
         return services;

@@ -1,6 +1,18 @@
 # Implementation status
 
-**2.7.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.8.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.8.0
+
+- The fullscreen toggle uses icons at the bottom right of the playback controls.
+  Minimizing the main window leaves the player running independently, with or without
+  always on top. Minimizing the player itself still hides its video overlay.
+- Episode Downloads has its own window for resolution selection, destination,
+  progress, cancellation and offline playback.
+- Added episode lookup for Sakura (`yhdm.one`), Jibi, Senzhiwu, Fanqie, Haixing and Qisefan.
+  Both Sakura sources, Windmill (Fengche), Jibi and Fanqie can pass public HTTPS
+  video links to the native player. The `yhdm.one` adapter checks the published
+  media candidates before starting. A failed line offers its original episode page.
 
 ## 2.7.0
 

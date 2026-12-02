@@ -28,7 +28,7 @@ public sealed record PlaybackSource(
             : PlaybackCatalog.TryHttpsUrl(BrowserTemplate?.Replace("{title}", escapedTitle, StringComparison.Ordinal));
     }
 }
-public enum PlaybackProvider { None, Xifan, Girigiri, Sakura, Fengche }
+public enum PlaybackProvider { None, Xifan, Girigiri, Sakura, Fengche, SakuraOne, Jibi, Senzhiwu, Fanqie, Haixing, Qisefan }
 
 public sealed record PlaybackStream(Uri Url, string? Name = null, PlaybackProvider Provider = PlaybackProvider.None,
     int? ProviderEpisodeId = null, int? Height = null);
@@ -76,7 +76,13 @@ public sealed class PlaybackCatalog(
         new("Xifan Anime Next", null, null, "https://next.xifanacg.com/", "Playback.Xifan", PlaybackProvider.Xifan),
         new("girigiri", null, null, "https://bg.girigirilove.com/", "Playback.Girigiri", PlaybackProvider.Girigiri),
         new("Sakura Anime", null, null, "https://www.yinhuadm.xyz/vch/{title}.html", "Playback.Sakura", PlaybackProvider.Sakura),
+        new("Sakura Anime (yhdm.one)", null, null, "https://yhdm.one/search?q={title}", "Playback.SakuraOne", PlaybackProvider.SakuraOne),
         new("Fengche Anime", null, null, "https://m.fcdm.org.cn/u/?wd={title}", "Playback.Fengche", PlaybackProvider.Fengche),
+        new("Jibi Anime", null, null, "https://www.jibi.cc/index.php/vod/search.html?wd={title}", "Playback.Jibi", PlaybackProvider.Jibi),
+        new("Senzhiwu Anime", null, null, "https://senfun.in/search.html?wd={title}", "Playback.Senzhiwu", PlaybackProvider.Senzhiwu),
+        new("Fanqie Anime", null, null, "https://www.fqdm.cc/index.php/vod/search.html?wd={title}", "Playback.Fanqie", PlaybackProvider.Fanqie),
+        new("Haixing Anime", null, null, "https://www.haixingdmx.com/s_all?ex=1&kw={title}", "Playback.Haixing", PlaybackProvider.Haixing),
+        new("Qisefan", null, null, "https://www.7sefun.top/vodsearch/-------------.html?wd={title}", "Playback.Qisefan", PlaybackProvider.Qisefan),
         new("AGE Anime", null, null, "https://www.age.tv/", "Playback.Age"),
         new("Bahamut Anime Crazy", null, null, "https://ani.gamer.com.tw/search.php?keyword={title}", "Playback.Bahamut"),
         new("Bilibili", null, null, "https://www.bilibili.com/anime/", "Playback.Bilibili"),
@@ -205,6 +211,7 @@ public sealed class PlaybackCatalog(
         {
             PlaybackProvider.Xifan => await XifanPlayback.ResolveAsync(client, stream, ct),
             PlaybackProvider.Girigiri => await GirigiriPlayback.ResolveAsync(client, address, ct),
+            _ when WebsiteEpisodes.HasDirectLines(stream.Provider) => await WebsiteEpisodes.ResolveAsync(client, stream.Provider, address, ct),
             _ => null,
         };
     }

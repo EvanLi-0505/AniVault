@@ -20,7 +20,7 @@ public sealed record PlaybackEpisodeChoice(int? Number, string Title, PlaybackEp
 
 public sealed partial class PlaybackViewModel(
     IPlaybackCatalog catalog, IPlaybackLauncher launcher, INativePlaybackLauncher native, ILocalizationService loc,
-    IPlaybackCache cache, IDialogService dialogs) : ViewModelBase
+    IPlaybackCache cache, ISeasonDownloadLauncher downloadLauncher) : ViewModelBase
 {
     [ObservableProperty] private bool _enabled;
     [ObservableProperty] private string _searchTitle = string.Empty;
@@ -59,6 +59,7 @@ public sealed partial class PlaybackViewModel(
         IReadOnlyList<string>? knownAliases = null, int mediaId = 0)
     {
         CancelLookup();
+        CancelSeasonDownload();
         _results = [];
         _loaded.Clear();
         HasLookedUp = false;
@@ -84,6 +85,8 @@ public sealed partial class PlaybackViewModel(
         RefreshChoices();
         _mediaId = mediaId;
         await RefreshOfflineAsync();
+        DownloadDestination = _offlineFolder is null ? null : Path.GetDirectoryName(_offlineFolder);
+        OnPropertyChanged(nameof(LibraryTitle));
     }
 
     partial void OnSelectedSourceChanged(PlaybackSource? value)
@@ -112,7 +115,8 @@ public sealed partial class PlaybackViewModel(
         ? loc.Format("Playback.MatchedSource", source.Name) : null;
 
     private PlaybackSource? BestSource()
-        => (_results.FirstOrDefault(r => r.Episodes.Any(e => e.CanPlayInApp))
+        => (_results.FirstOrDefault(r => !WebsiteEpisodes.Supports(r.Source.Provider) && r.Episodes.Any(e => e.CanPlayInApp))
+            ?? _results.FirstOrDefault(r => r.Episodes.Any(e => e.CanPlayInApp))
             ?? _results.FirstOrDefault(r => r.Episodes.Count > 0)
             ?? _results.FirstOrDefault(r => r.Playlists.Count > 0)
             ?? _results.FirstOrDefault(r => !r.Failed && r.Source.Provider != PlaybackProvider.None))?.Source
@@ -137,7 +141,9 @@ public sealed partial class PlaybackViewModel(
     }
 
     private string? EpisodeMessage(PlaybackSource? source)
-        => source is not null && WebsiteEpisodes.Supports(source.Provider) ? loc.Text("Playback.WebsiteEpisodeHint") : null;
+        => source is not null && WebsiteEpisodes.Supports(source.Provider)
+            ? loc.Text(WebsiteEpisodes.HasDirectLines(source.Provider) ? "Playback.DirectEpisodeHint" : "Playback.WebsiteEpisodeHint")
+            : null;
 
     private void UpdateEpisodes(PlaybackResult? result)
     {
@@ -206,8 +212,13 @@ public sealed partial class PlaybackViewModel(
     {
         FindCommand.Cancel();
         LoadPlaylistCommand.Cancel();
-        DownloadSeasonCommand.Cancel();
-        ConfirmDownloadCommand.Cancel();
+    }
+
+    public void ClosePlaybackPanel()
+    {
+        CancelLookup();
+        CancelSeasonDownload();
+        downloadLauncher.Close(this);
     }
 
     [RelayCommand]

@@ -92,6 +92,12 @@ public partial class App
             Owner = shell,
         });
         await SmokeShowWindowAsync("Rating rubric", () => new RatingGuideWindow { Owner = shell });
+        await SmokeShowWindowAsync("Episode downloads", () =>
+        {
+            var vm = _services!.GetRequiredService<PlaybackViewModel>();
+            vm.Enabled = true;
+            return new SeasonDownloadWindow { DataContext = vm, Owner = shell };
+        });
         await SmokeShowWindowAsync("Compress artwork", () =>
         {
             var vm = _services!.GetRequiredService<CompressArtworkViewModel>();

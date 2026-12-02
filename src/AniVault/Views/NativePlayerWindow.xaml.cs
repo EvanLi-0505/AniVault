@@ -21,6 +21,7 @@ namespace AniVault.Views;
 public partial class NativePlayerWindow : Window
 {
     private readonly IPlaybackCatalog _catalog;
+    private readonly IPlaybackLauncher _browser;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _clock;
     private readonly NativePlaybackEntry _start;
@@ -46,9 +47,11 @@ public partial class NativePlayerWindow : Window
     private static readonly Geometry OpenLock = Geometry.Parse("M 2,7 H 12 V 14 H 2 Z M 5,7 V 4 A 3,3 0 0 1 11,4");
     private static readonly Geometry ClosedLock = Geometry.Parse("M 2,7 H 12 V 14 H 2 Z M 4,7 V 4 A 3,3 0 0 1 10,4 V 7");
 
-    public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog, ILogger? logger = null)
+    public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog,
+        IPlaybackLauncher browser, ILogger? logger = null)
     {
         _catalog = catalog;
+        _browser = browser;
         IsOffline = queue.IsOffline;
         _start = entry;
         _loc = LocalizationService.Instance;
@@ -160,6 +163,7 @@ public partial class NativePlayerWindow : Window
         {
             RetirePlayer();
             _line = line;
+            EpisodeWebsite.Visibility = Visibility.Collapsed;
             CurrentLine.Text = line?.Label ?? string.Empty;
             _ended = false;
             if (line is null)
@@ -252,7 +256,7 @@ public partial class NativePlayerWindow : Window
             var started = await session.InvokeAsync(player =>
             {
                 using var media = new LibVLCSharp.Shared.Media(engine, address);
-                if (stream.Provider == PlaybackProvider.Girigiri)
+                if (stream.Provider == PlaybackProvider.Girigiri || WebsiteEpisodes.HasDirectLines(stream.Provider))
                 {
                     media.AddOption($":http-referrer={stream.Url.GetLeftPart(UriPartial.Authority)}/");
                 }
@@ -281,6 +285,28 @@ public partial class NativePlayerWindow : Window
         _ended = true;
         RevealChrome();
         Status.Text = IsOffline ? Text("Playback.CacheMissing") : Format("Player.LineFailed", name);
+        EpisodeWebsite.Visibility = !IsOffline && _line is { } line && WebsiteEpisodes.HasDirectLines(line.Stream.Provider)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OpenEpisodeWebsite(object sender, RoutedEventArgs e)
+    {
+        if (_line is not { } line || !WebsiteEpisodes.HasDirectLines(line.Stream.Provider))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!await _browser.OpenAsync(line.Stream.Url))
+            {
+                SetStatus("Playback.OpenFailed");
+            }
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            SetStatus("Playback.OpenFailed");
+        }
     }
 
     private void OnPlayerEvent(NativePlaybackSession session, Action action) => Dispatcher.BeginInvoke(() =>
@@ -567,7 +593,12 @@ public partial class NativePlayerWindow : Window
             WindowState = WindowState.Maximized;
         }
 
-        FullButton.Content = Text(_beforeFullScreen is null ? "Player.FullScreen" : "Player.ExitFullScreen");
+        var fullScreen = _beforeFullScreen is not null;
+        EnterFullIcon.Visibility = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+        ExitFullIcon.Visibility = fullScreen ? Visibility.Visible : Visibility.Collapsed;
+        var label = Text(fullScreen ? "Player.ExitFullScreen" : "Player.FullScreen");
+        FullButton.ToolTip = label;
+        AutomationProperties.SetName(FullButton, label);
     }
 
     private async void OnPlayerKey(object sender, KeyEventArgs e)
