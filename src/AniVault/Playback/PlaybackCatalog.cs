@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using AniVault.Models;
 using AniVault.Services;
+using Microsoft.Extensions.Logging;
 
 namespace AniVault.Playback;
 
@@ -61,9 +62,11 @@ public interface IPlaybackCatalog
 }
 
 public sealed class PlaybackCatalog(
-    IHttpClientFactory clients, ISettingsService settings, ISecureSettingsService secrets) : IPlaybackCatalog
+    IHttpClientFactory clients, ISettingsService settings, ISecureSettingsService secrets,
+    ILogger<PlaybackCatalog>? logger = null) : IPlaybackCatalog
 {
     internal const string ClientName = "playback";
+    private static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(9);
     private const string SourcesKey = "playback.customSources";
     private const string YouTubeKey = "playback.youtubeKey";
 
@@ -164,19 +167,23 @@ public sealed class PlaybackCatalog(
         }
 
         using var client = clients.CreateClient(ClientName);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(LookupTimeout);
+        var token = deadline.Token;
         return source.Provider switch
         {
-            PlaybackProvider.Xifan => await XifanPlayback.GetEpisodesAsync(client, playlist.Id, ct),
-            PlaybackProvider.Girigiri => await GirigiriPlayback.GetEpisodesAsync(client, playlist.Id, ct),
-            _ when source.ChannelId is not null && await secrets.GetAsync(YouTubeKey, ct) is { } key && IsValidYouTubeKey(key)
-                => await YouTubePlayback.GetEpisodesAsync(client, playlist.Id, key, ct),
+            PlaybackProvider.Xifan => await XifanPlayback.GetEpisodesAsync(client, playlist.Id, token),
+            PlaybackProvider.Girigiri => await GirigiriPlayback.GetEpisodesAsync(client, playlist.Id, token),
+            _ when source.ChannelId is not null && await secrets.GetAsync(YouTubeKey, token) is { } key && IsValidYouTubeKey(key)
+                => await YouTubePlayback.GetEpisodesAsync(client, playlist.Id, key, token),
             _ => [],
         };
     }
 
     public async Task<Uri?> ResolveStreamAsync(PlaybackStream stream, CancellationToken ct)
     {
-        if (!await IsEnabledAsync() || TryHttpsUrl(stream.Url.OriginalString) is not { } address)
+        if (!await settings.GetBoolAsync(SettingKeys.OnlineWatchEnabled, SettingKeys.DefaultOnlineWatchEnabled, ct)
+            || TryHttpsUrl(stream.Url.OriginalString) is not { } address)
         {
             return null;
         }
@@ -195,28 +202,29 @@ public sealed class PlaybackCatalog(
         };
     }
 
-    private static async Task<PlaybackResult> SearchSourceAsync(
+    private async Task<PlaybackResult> SearchSourceAsync(
         HttpClient client, PlaybackSource source, string title, string? key, IReadOnlyList<string> knownAliases, CancellationToken ct)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(LookupTimeout);
+        var token = deadline.Token;
         try
         {
             if (source.Provider == PlaybackProvider.Xifan)
             {
-                return await XifanPlayback.SearchAsync(client, source, title, knownAliases, ct);
+                return await XifanPlayback.SearchAsync(client, source, title, knownAliases, token);
             }
 
             if (source.Provider == PlaybackProvider.Girigiri)
             {
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                deadline.CancelAfter(TimeSpan.FromSeconds(9));
-                return await GirigiriPlayback.SearchAsync(client, source, title, knownAliases, deadline.Token);
+                return await GirigiriPlayback.SearchAsync(client, source, title, knownAliases, token);
             }
 
             if (source.UrlTemplate is { } template &&
                 TryHttpsUrl(template.Replace("{title}", Uri.EscapeDataString(title), StringComparison.Ordinal)) is { } endpoint)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-                using var document = await ReadJsonAsync(client, request, ct);
+                using var document = await ReadJsonAsync(client, request, token);
                 if (document.RootElement.ValueKind != JsonValueKind.Object
                     || !document.RootElement.TryGetProperty("episodes", out var array) || array.ValueKind != JsonValueKind.Array)
                 {
@@ -235,13 +243,14 @@ public sealed class PlaybackCatalog(
             }
 
             return source.ChannelId is not null && key is not null && IsValidYouTubeKey(key)
-                ? await YouTubePlayback.SearchAsync(client, source, title, key, ct)
+                ? await YouTubePlayback.SearchAsync(client, source, title, key, token)
                 : new PlaybackResult(source, [], []);
         }
         catch (Exception ex) when ((ex is HttpRequestException or IOException or JsonException or InvalidOperationException or RegexMatchTimeoutException
                                     or OperationCanceledException) && !ct.IsCancellationRequested)
         {
-            // Report a failed provider independently. Request URLs and secrets stay out of logs.
+            logger?.LogWarning("Episode lookup for {Source} failed: {Reason}", source.Name,
+                ex is OperationCanceledException ? "Lookup timed out" : ex.GetType().Name);
             return new PlaybackResult(source, [], [], Failed: true);
         }
     }

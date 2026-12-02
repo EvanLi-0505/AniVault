@@ -4,7 +4,7 @@
         xmlns:loc="clr-namespace:AniVault.Utilities"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         Width="1180" Height="740" MinWidth="740" MinHeight="460"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Background}"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Brush.Background}"
         PreviewKeyDown="OnPlayerKey" PreviewMouseMove="OnPlayerPointerMove">
     <Window.Resources>
         <Style x:Key="PlayerList" TargetType="ListBox">
@@ -15,7 +15,7 @@
         </Style>
     </Window.Resources>
     <vlc:VideoView x:Name="Video">
-    <Grid x:Name="Overlay" PreviewMouseMove="OnPlayerPointerMove" PreviewKeyDown="OnPlayerKey">
+    <Grid x:Name="Overlay" Loaded="OnOverlayLoaded" PreviewMouseMove="OnPlayerPointerMove" PreviewKeyDown="OnPlayerKey">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -76,11 +76,25 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Text="{Binding Episode.Number, StringFormat={}{0:00}, TargetNullValue=''}"
                                                Margin="0,0,8,0" Style="{StaticResource Text.Secondary}" />
-                                    <TextBlock Text="{Binding Episode.Title}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding DisplayTitle}" />
                                 </DockPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                </DockPanel>
+            </Border>
+            <Border x:Name="SubtitlePanel" Width="318" MaxHeight="280" VerticalAlignment="Bottom"
+                    Style="{StaticResource Card}" Padding="12" Visibility="Collapsed">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="{loc:Loc Player.Subtitles}" Style="{StaticResource Text.Subheading}" />
+                        <TextBlock x:Name="SubtitleMessage" TextWrapping="Wrap" Margin="0,5,0,0"
+                                   Style="{StaticResource Text.Secondary}" />
+                    </StackPanel>
+                    <ListBox x:Name="Subtitles" Margin="0,6,0,0" DisplayMemberPath="Name" SelectedValuePath="Id"
+                             AutomationProperties.Name="{loc:Loc Player.Subtitles}" Style="{StaticResource PlayerList}"
+                             SelectionChanged="SubtitleChanged" />
                 </DockPanel>
             </Border>
         </Grid>
@@ -95,17 +109,23 @@
                             PreviewMouseLeftButtonUp="SeekPointerUp" KeyUp="SeekKeyUp" />
                 </DockPanel>
                 <WrapPanel Margin="0,8,0,0">
-                    <Button x:Name="PlayPause" Content="{loc:Loc Player.Pause}" Style="{StaticResource Button.Primary}" Click="PlayPauseClicked" />
+                    <Button x:Name="PlayPause" MinWidth="42" Style="{StaticResource Button.Primary}" Click="PlayPauseClicked"
+                            AutomationProperties.Name="{loc:Loc Player.Play}" ToolTip="{loc:Loc Player.Play}">
+                        <Grid Width="14" Height="14">
+                            <Path x:Name="PlayIcon" Fill="{DynamicResource Brush.OnAccent}" Data="M 2,0 L 14,7 L 2,14 Z" />
+                            <Path x:Name="PauseIcon" Fill="{DynamicResource Brush.OnAccent}" Visibility="Collapsed"
+                                  Data="M 1,0 H 5 V 14 H 1 Z M 9,0 H 13 V 14 H 9 Z" />
+                        </Grid>
+                    </Button>
                     <Button x:Name="Previous" Content="{loc:Loc Player.Previous}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="PreviousClicked" />
                     <Button x:Name="Next" Content="{loc:Loc Player.Next}" Margin="6,0,0,0" Style="{StaticResource Button.Ghost}" Click="NextClicked" />
                     <TextBlock Text="{loc:Loc Player.Volume}" Style="{StaticResource Text.Secondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                    <Slider x:Name="Volume" Width="72" Value="75" Minimum="0" Maximum="100" Margin="8,0,0,0"
+                    <Slider x:Name="Volume" Width="72" Value="100" Minimum="0" Maximum="100" Margin="8,0,0,0"
                             VerticalAlignment="Center" ValueChanged="VolumeChanged" AutomationProperties.Name="{loc:Loc Player.Volume}" />
                     <TextBlock Text="{loc:Loc Player.Speed}" Style="{StaticResource Text.Secondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
                     <ComboBox x:Name="Speed" Width="72" Margin="8,0,0,0" SelectionChanged="SpeedChanged" AutomationProperties.Name="{loc:Loc Player.Speed}" />
-                    <TextBlock Text="{loc:Loc Player.Subtitles}" Style="{StaticResource Text.Secondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                    <ComboBox x:Name="Subtitles" Width="120" Margin="8,0,0,0" DisplayMemberPath="Name" SelectedValuePath="Id"
-                              DropDownOpened="SubtitlesOpened" SelectionChanged="SubtitleChanged" AutomationProperties.Name="{loc:Loc Player.Subtitles}" />
+                    <Button x:Name="SubtitleButton" Content="{loc:Loc Player.Subtitles}" Margin="12,0,0,0" Style="{StaticResource Button.Ghost}"
+                            Click="ToggleSubtitles" />
                 </WrapPanel>
                 <TextBlock x:Name="Status" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" />
             </StackPanel>

@@ -1,6 +1,18 @@
 # Implementation status
 
-**2.6.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.6.1 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.6.1
+
+- The modeless player and main window can cover each other. Minimizing the main window
+  also minimizes the player and hides its transparent overlay.
+- The player bounds source lookups and startup, shows the failed line and moves native
+  playback commands and teardown off the UI thread.
+- The player starts at 100% volume, uses play/pause icons, shows available episode titles,
+  and exposes subtitle tracks in a panel that explains when a line has none.
+- Verification: 208 tests, zero build warnings and errors, and a portable startup smoke test.
+  Desktop checks covered independent stacking, overlay minimize/restore, HTTP 503 and
+  lookup timeout recovery, selectable subtitles and cached HLS/MP4 playback.
 
 ## 2.6.0
 

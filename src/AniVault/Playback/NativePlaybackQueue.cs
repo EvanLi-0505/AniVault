@@ -7,9 +7,10 @@ public sealed record NativePlaybackLine(string SourceName, PlaybackStream Stream
     public override string ToString() => ChoiceLabel;
 }
 
-public sealed record NativePlaybackEntry(PlaybackEpisode Episode, IReadOnlyList<NativePlaybackLine> Lines)
+public sealed record NativePlaybackEntry(PlaybackEpisode Episode, IReadOnlyList<NativePlaybackLine> Lines, string? ResolvedTitle = null)
 {
-    public override string ToString() => Episode.Title;
+    public string DisplayTitle => ResolvedTitle ?? Episode.Title;
+    public override string ToString() => DisplayTitle;
 }
 public sealed record NativePlaybackQueue(string Title, IReadOnlyList<NativePlaybackEntry> Entries, bool IsOffline = false);
 

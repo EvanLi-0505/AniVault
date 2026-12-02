@@ -110,7 +110,7 @@ public sealed partial class PlaybackViewModel(
         Message = result switch
         {
             _ when Episodes.Count > 0 => null,
-            { Failed: true } => loc.Text("Playback.SourceFailed"),
+            { Failed: true } => loc.Format("Playback.SourceFailed", result.Source.Name),
             { Playlists.Count: > 0 } => loc.Text("Playback.ChoosePlaylist"),
             not null when SelectedSource?.ChannelId is not null && !HasYouTubeKey => loc.Text("Playback.KeyHint"),
             { Source.BrowserTemplate: not null } => loc.Text("Playback.BrowserSourceHint"),
@@ -143,7 +143,7 @@ public sealed partial class PlaybackViewModel(
         ? _localChoices
         : Episodes.Select(episode =>
         {
-            if (episode.Number is { } number && episode.Title == number.ToString())
+            if (episode.Number is { } number && PlaybackEpisodeTitles.IsNumberOnly(episode.Title, number))
             {
                 var local = _localChoices.FirstOrDefault(row => row.Number == number);
                 return local is not null ? local with { Episode = episode }
@@ -229,7 +229,7 @@ public sealed partial class PlaybackViewModel(
         {
             if (!ct.IsCancellationRequested)
             {
-                Message = loc.Text("Playback.SourceFailed");
+                Message = loc.Format("Playback.SourceFailed", source.Name);
             }
         }
         finally
@@ -290,7 +290,16 @@ public sealed partial class PlaybackViewModel(
     {
         var alternatives = _results.Select(result => _loaded.TryGetValue(result.Source, out var loaded)
             ? result with { Episodes = loaded.Episodes } : result).ToArray();
-        return NativePlaybackQueues.Create(title, source, Episodes, alternatives, includeOtherEpisodes);
+        var queue = NativePlaybackQueues.Create(title, source, Episodes, alternatives, includeOtherEpisodes);
+        var knownTitles = _localChoices.Where(choice => choice.Number is not null && choice.ShowNumber)
+            .ToDictionary(choice => choice.Number!.Value, choice => choice.Title);
+        return queue with
+        {
+            Entries = queue.Entries.Select(entry => entry.Episode.Number is { } number
+                ? entry with { ResolvedTitle = PlaybackEpisodeTitles.Find(entry.Episode, knownTitles, alternatives)
+                    ?? loc.Format("Playback.EpisodeFormat", number) }
+                : entry).ToArray(),
+        };
     }
 
     [RelayCommand]

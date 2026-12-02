@@ -238,6 +238,16 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(["繁中", "简中"], episode.NativeStreams.Select(stream => stream.Name));
         Assert.Equal("/stream.m3u8",
             (await catalog.ResolveStreamAsync(episode.NativeStreams[1], CancellationToken.None))!.AbsolutePath);
+
+        var native = new FakeNativeLauncher();
+        var panel = new PlaybackViewModel(catalog, new FakeLauncher(), native, new LocalizationService(settings),
+            new EmptyCache(), new DialogService());
+        await panel.LoadAsync("Library title", 1, [new Episode { EpisodeNumber = 1, Title = "A named first episode" }],
+            ["Alternate name"]);
+        await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
+        Assert.Equal("A named first episode", Assert.Single(native.Queue!.Entries).DisplayTitle);
+        panel.SelectedSource = panel.Sources.Single(item => item.Provider == PlaybackProvider.Xifan);
+        Assert.Contains(panel.SelectedSource.Name, panel.Message);
     }
 
     private sealed class FakeLauncher : IPlaybackLauncher

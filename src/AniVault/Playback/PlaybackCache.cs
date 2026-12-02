@@ -98,7 +98,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         {
             ct.ThrowIfCancellationRequested();
             var entry = queue.Entries[i];
-            progress.Report(new(i, queue.Entries.Count, entry.Episode.Title));
+            progress.Report(new(i, queue.Entries.Count, entry.DisplayTitle));
             var slot = entry.Episode.Number is > 0 and var number && numbers[number] == 1
                 ? FormattableString.Invariant($"episode-n{number:000000}")
                 : FormattableString.Invariant($"episode-i{i + 1:000000}");
@@ -162,7 +162,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                     await SaveAssetAsync(client, address, line.Stream, Path.Combine(temporary, name), token).ConfigureAwait(false);
                 }
 
-                var index = new EpisodeIndex(entry.Episode.Title, entry.Episode.Number, name);
+                var index = new EpisodeIndex(entry.DisplayTitle, entry.Episode.Number, name);
                 await File.WriteAllTextAsync(Path.Combine(temporary, "episode.json"), JsonSerializer.Serialize(index), token)
                     .ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();

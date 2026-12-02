@@ -7,7 +7,7 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry, no automatic network access.
 
-> Version 2.6.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.6.1 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that

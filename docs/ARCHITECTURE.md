@@ -60,6 +60,12 @@ which defaults to enabled. Navigation reads only local settings.
 Lookups and playback start from explicit buttons and leave
 watch status, ratings, notes, and the local episode checklist to the library.
 
+The native session queues VLC commands on a worker and exposes timing and playback
+state from VLC events. The WPF window owns chrome and input. For future danmaku,
+render a separate, input-transparent layer between the video hit surface and the chrome.
+Use the session's playback time for synchronization and reset the layer when the episode
+or line changes. Keep any danmaku lookup separate from the render loop.
+
 ## Navigation
 
 `INavigationService` is ViewModel-first. `App.xaml` maps each ViewModel type to its View

@@ -11,6 +11,8 @@ using System.Windows.Threading;
 using AniVault.Playback;
 using AniVault.Services;
 using LibVLCSharp.Shared;
+using Microsoft.Extensions.Logging;
+using System.Windows.Automation;
 
 namespace AniVault.Views;
 
@@ -21,9 +23,14 @@ public partial class NativePlayerWindow : Window
     private readonly DispatcherTimer _clock;
     private readonly NativePlaybackEntry _start;
     private readonly ILocalizationService? _loc;
+    private readonly ILogger? _logger;
+    private readonly List<Task> _retirements = [];
     private LibVLC? _engine;
-    private MediaPlayer? _player;
+    private NativePlaybackSession? _session;
     private NativePlaybackLine? _line;
+    private Window? _overlayWindow;
+    private long? _openingSince;
+    private bool _updatingSubtitles;
     private (long Time, long Length, DateTimeOffset Deadline)? _resume;
     private bool _updatingSelection;
     private bool _closed;
@@ -34,12 +41,13 @@ public partial class NativePlayerWindow : Window
     private Point? _lastPointerPosition;
     private bool _chromeHidden;
 
-    public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog)
+    public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog, ILogger? logger = null)
     {
         _catalog = catalog;
         IsOffline = queue.IsOffline;
         _start = entry;
         _loc = LocalizationService.Instance;
+        _logger = logger;
         InitializeComponent();
         Title = queue.Title;
         Heading.Text = queue.Title;
@@ -60,6 +68,40 @@ public partial class NativePlayerWindow : Window
         Episodes.SelectedItem = _start;
     }
 
+    private void OnOverlayLoaded(object sender, RoutedEventArgs e)
+    {
+        if (GetWindow(Overlay) is { } window && window != this)
+        {
+            _overlayWindow = window;
+            SyncOverlay();
+        }
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        SyncOverlay();
+    }
+
+    private void SyncOverlay()
+    {
+        if (_overlayWindow is not { } overlay || _closed)
+        {
+            return;
+        }
+
+        if (WindowState == WindowState.Minimized && overlay.IsVisible)
+        {
+            Speed.IsDropDownOpen = false;
+            overlay.Hide();
+        }
+        else if (WindowState != WindowState.Minimized && IsVisible && !overlay.IsVisible)
+        {
+            overlay.ShowActivated = false;
+            overlay.Show();
+        }
+    }
+
     private async void EpisodeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_closed || _updatingSelection || Episodes.SelectedItem is not NativePlaybackEntry entry)
@@ -69,7 +111,10 @@ public partial class NativePlayerWindow : Window
 
         var preferred = _line;
         _resume = null;
-        NowPlaying.Text = entry.Episode.Title;
+        NowPlaying.Text = entry.Episode.Number is not { } number ? entry.DisplayTitle
+            : PlaybackEpisodeTitles.IsNumberOnly(entry.DisplayTitle, number)
+                ? Format("Playback.EpisodeFormat", number)
+                : Format("Player.EpisodeHeading", number, entry.DisplayTitle);
         _updatingSelection = true;
         var grouped = new ListCollectionView(entry.Lines.ToArray());
         grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NativePlaybackLine.SourceName)));
@@ -88,9 +133,9 @@ public partial class NativePlayerWindow : Window
             return;
         }
 
-        if (_player is { Time: > 0, Length: > 0 })
+        if (_session is { Time: > 0, Length: > 0 } session)
         {
-            _resume = (_player.Time, _player.Length, DateTimeOffset.UtcNow.AddSeconds(20));
+            _resume = (session.Time, session.Length, DateTimeOffset.UtcNow.AddSeconds(30));
         }
 
         await PlayLineAsync(line);
@@ -107,7 +152,7 @@ public partial class NativePlayerWindow : Window
         Lines.IsEnabled = Episodes.IsEnabled = false;
         try
         {
-            StopPlayer();
+            RetirePlayer();
             _line = line;
             CurrentLine.Text = line?.Label ?? string.Empty;
             _ended = false;
@@ -117,16 +162,12 @@ public partial class NativePlayerWindow : Window
                 return;
             }
 
-            if (!IsOffline && !await _catalog.IsEnabledAsync() || _closed)
-            {
-                SetStatus("Playback.Disabled");
-                return;
-            }
-
             SetStatus("Player.Buffering");
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(8));
             var address = IsOffline
-                ? GetOfflineAddress(line.Stream.Url)
-                : await _catalog.ResolveStreamAsync(line.Stream, _lifetime.Token);
+                ? await Task.Run(() => GetOfflineAddress(line.Stream.Url), deadline.Token).WaitAsync(deadline.Token)
+                : await _catalog.ResolveStreamAsync(line.Stream, deadline.Token).WaitAsync(deadline.Token);
             if (_closed)
             {
                 return;
@@ -134,8 +175,7 @@ public partial class NativePlayerWindow : Window
 
             if (address is null)
             {
-                _ended = true;
-                SetStatus("Player.StreamFailed");
+                FailLine("No playable address");
                 return;
             }
 
@@ -145,42 +185,37 @@ public partial class NativePlayerWindow : Window
                 _engine = new LibVLC("--no-lua", "--no-metadata-network-access", "--no-video-title-show");
             }
 
-            var player = new MediaPlayer(_engine);
-            _player = player;
-            _ended = false;
-            Video.MediaPlayer = player;
-            player.Playing += (_, _) => OnPlayerEvent(player, () =>
+            var engine = _engine;
+            var session = new NativePlaybackSession(new MediaPlayer(engine));
+            _session = session;
+            _openingSince = Stopwatch.GetTimestamp();
+            Video.MediaPlayer = session.Player;
+            session.Player.Playing += (_, _) => OnPlayerEvent(session, () =>
             {
                 RevealChrome();
-                SetStatus(null);
-                RefreshSubtitles();
+                ApplyPlaybackPreferences(session);
             });
-            player.EncounteredError += (_, _) => OnPlayerEvent(player, () =>
+            session.Player.EncounteredError += (_, _) => OnPlayerEvent(session, () => FailLine("Decoder reported an error"));
+            session.Player.EndReached += (_, _) => OnPlayerEvent(session, () =>
             {
+                if (_openingSince is not null && session.Time == 0)
+                {
+                    FailLine("Stream ended before playback started");
+                    return;
+                }
+
                 RevealChrome();
                 _ended = true;
-                SetStatus("Player.StreamFailed");
-            });
-            player.EndReached += (_, _) => OnPlayerEvent(player, () =>
-            {
-                RevealChrome();
-                _ended = true;
+                _openingSince = null;
                 SetStatus("Player.Ended");
             });
-            using var media = new LibVLCSharp.Shared.Media(_engine, address);
-            if (line.Stream.Provider == PlaybackProvider.Girigiri)
-            {
-                media.AddOption($":http-referrer={line.Stream.Url.GetLeftPart(UriPartial.Authority)}/");
-            }
-            if (!player.Play(media))
-            {
-                _ended = true;
-                SetStatus("Player.StreamFailed");
-            }
+            _ = StartMediaAsync(session, engine, address, line.Stream);
         }
         catch (Exception ex) when (ex is VLCException or DllNotFoundException
                                    or EntryPointNotFoundException or BadImageFormatException)
         {
+            _logger?.LogWarning("VLC startup failed: {Failure}", ex.GetType().Name);
+            RetirePlayer();
             _ended = true;
             SetStatus("Player.EngineFailed");
         }
@@ -190,8 +225,7 @@ public partial class NativePlayerWindow : Window
         {
             if (!_closed)
             {
-                _ended = true;
-                SetStatus("Player.StreamFailed");
+                FailLine(ex is OperationCanceledException ? "Address lookup timed out" : ex.GetType().Name);
             }
         }
         finally
@@ -205,9 +239,47 @@ public partial class NativePlayerWindow : Window
         }
     }
 
-    private void OnPlayerEvent(MediaPlayer player, Action action) => Dispatcher.BeginInvoke(() =>
+    private async Task StartMediaAsync(NativePlaybackSession session, LibVLC engine, Uri address, PlaybackStream stream)
     {
-        if (!_closed && ReferenceEquals(player, _player))
+        try
+        {
+            var started = await session.InvokeAsync(player =>
+            {
+                using var media = new LibVLCSharp.Shared.Media(engine, address);
+                if (stream.Provider == PlaybackProvider.Girigiri)
+                {
+                    media.AddOption($":http-referrer={stream.Url.GetLeftPart(UriPartial.Authority)}/");
+                }
+
+                return player.Play(media);
+            });
+            if (!started && !_closed && ReferenceEquals(session, _session))
+            {
+                FailLine("Decoder did not start");
+            }
+        }
+        catch (Exception ex) when (ex is VLCException or IOException or InvalidOperationException or OperationCanceledException)
+        {
+            if (!_closed && ReferenceEquals(session, _session))
+            {
+                FailLine(ex.GetType().Name);
+            }
+        }
+    }
+
+    private void FailLine(string reason)
+    {
+        var name = _line?.Label ?? Text("Player.Sources");
+        _logger?.LogWarning("Playback line {Line} failed: {Reason}", name, reason);
+        RetirePlayer();
+        _ended = true;
+        RevealChrome();
+        Status.Text = IsOffline ? Text("Playback.CacheMissing") : Format("Player.LineFailed", name);
+    }
+
+    private void OnPlayerEvent(NativePlaybackSession session, Action action) => Dispatcher.BeginInvoke(() =>
+    {
+        if (!_closed && ReferenceEquals(session, _session))
         {
             action();
         }
@@ -215,31 +287,49 @@ public partial class NativePlayerWindow : Window
 
     private void UpdatePlaybackControls(object? sender, EventArgs e)
     {
-        var player = _player;
-        var playing = player?.IsPlaying == true;
+        var session = _session;
+        var playing = session?.IsPlaying == true;
+        var length = session?.Length ?? 0;
+        var time = session?.Time ?? 0;
+        if (_openingSince is { } start)
+        {
+            if (time > 0)
+            {
+                _openingSince = null;
+                SetStatus(null);
+            }
+            else if (Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(12))
+            {
+                FailLine("No playback progress within 12 seconds");
+                return;
+            }
+        }
+        else if (playing && session is not null && Stopwatch.GetElapsedTime(session.LastProgress) >= TimeSpan.FromSeconds(18))
+        {
+            FailLine("Playback stalled for 18 seconds");
+            return;
+        }
         var usingControls = Seek.IsMouseCaptureWithin || Volume.IsMouseCaptureWithin
-            || Speed.IsDropDownOpen || Subtitles.IsDropDownOpen;
+            || Speed.IsDropDownOpen;
         var idle = Stopwatch.GetElapsedTime(_lastPointerActivity) >= TimeSpan.FromSeconds(2);
-        SetChromeHidden(playing && !_switching && !usingControls && idle);
-        var length = Math.Max(0, player?.Length ?? 0);
-        var time = Math.Max(0, player?.Time ?? 0);
+        SetChromeHidden(playing && _openingSince is null && !_switching && !usingControls && idle);
         if (_resume is { } resume)
         {
             if (DateTimeOffset.UtcNow > resume.Deadline)
             {
                 _resume = null;
             }
-            else if (player is { IsPlaying: true, IsSeekable: true } && length > 0 && time >= 500)
+            else if (session is { IsPlaying: true, IsSeekable: true } && length > 0 && time >= 500)
             {
                 _resume = null;
                 if (NativePlaybackQueues.CanResume(resume.Time, resume.Length, length))
                 {
-                    player.Time = resume.Time;
+                    _ = RunNativeAsync(session, player => player.Time = resume.Time);
                 }
             }
         }
 
-        Seek.IsEnabled = player is { IsSeekable: true } && length > 0;
+        Seek.IsEnabled = session is { IsSeekable: true } && length > 0;
         if (!Seek.IsMouseCaptureWithin)
         {
             Seek.Maximum = Math.Max(1, length);
@@ -247,8 +337,12 @@ public partial class NativePlayerWindow : Window
         }
 
         Clock.Text = $"{FormatTime(time)} / {FormatTime(length)}";
-        PlayPause.Content = Text(player?.IsPlaying == true ? "Player.Pause" : "Player.Play");
-        PlayPause.IsEnabled = !_switching && (player is not null || _ended && _line is not null);
+        PlayIcon.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
+        PauseIcon.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+        var action = Text(playing ? "Player.Pause" : "Player.Play");
+        AutomationProperties.SetName(PlayPause, action);
+        PlayPause.ToolTip = action;
+        PlayPause.IsEnabled = !_switching && _openingSince is null && (session is not null || _ended && _line is not null);
         Previous.IsEnabled = !_switching && Episodes.SelectedIndex > 0;
         Next.IsEnabled = !_switching && Episodes.SelectedIndex >= 0 && Episodes.SelectedIndex < Episodes.Items.Count - 1;
     }
@@ -270,7 +364,7 @@ public partial class NativePlayerWindow : Window
 
     private async Task TogglePlaybackAsync()
     {
-        if (_switching)
+        if (_switching || _openingSince is not null)
         {
             return;
         }
@@ -280,18 +374,14 @@ public partial class NativePlayerWindow : Window
             _resume = null;
             await PlayLineAsync(_line);
         }
-        else if (_player is { IsPlaying: true } playing)
+        else if (_session is { IsPlaying: true } playing)
         {
-            playing.SetPause(true);
+            await RunNativeAsync(playing, player => player.SetPause(true));
             RevealChrome();
         }
-        else if (_player is { } player && (IsOffline || await _catalog.IsEnabledAsync()) && ReferenceEquals(player, _player))
+        else if (_session is { } session && (IsOffline || await _catalog.IsEnabledAsync()) && ReferenceEquals(session, _session))
         {
-            player.SetPause(false);
-        }
-        else
-        {
-            SetStatus("Playback.Disabled");
+            await RunNativeAsync(session, player => player.SetPause(false));
         }
     }
 
@@ -300,68 +390,118 @@ public partial class NativePlayerWindow : Window
 
     private void SeekToSlider()
     {
-        if (_player is { IsSeekable: true } player)
+        if (_session is { IsSeekable: true } session)
         {
             _resume = null;
-            player.Time = (long)Seek.Value;
+            var position = (long)Seek.Value;
+            _ = RunNativeAsync(session, player => player.Time = position);
         }
     }
 
     private void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_player is { } player)
+        if (_session is { } session && _openingSince is null)
         {
-            player.Volume = (int)e.NewValue;
+            var volume = (int)e.NewValue;
+            _ = RunNativeAsync(session, player => player.Volume = volume);
         }
     }
 
     private void SpeedChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_player is { } player && Speed.SelectedItem is double speed)
+        if (_session is { } session && _openingSince is null && Speed.SelectedItem is double speed)
         {
-            player.SetRate((float)speed);
+            _ = RunNativeAsync(session, player => player.SetRate((float)speed));
         }
     }
 
-    private void RefreshSubtitles()
+    private void ApplyPlaybackPreferences(NativePlaybackSession session)
     {
-        if (_player is not { } player)
+        var volume = (int)Volume.Value;
+        var speed = Speed.SelectedItem is double value ? (float)value : 1f;
+        _ = RunNativeAsync(session, player =>
         {
+            player.Volume = volume;
+            player.SetRate(speed);
+        });
+        if (SubtitlePanel.Visibility == Visibility.Visible)
+        {
+            _ = RefreshSubtitlesAsync();
+        }
+    }
+
+    private sealed record SubtitleChoice(int Id, string Name);
+
+    private async void ToggleSubtitles(object sender, RoutedEventArgs e)
+    {
+        TogglePanel(SubtitlePanel);
+        if (SubtitlePanel.Visibility == Visibility.Visible)
+        {
+            await RefreshSubtitlesAsync();
+        }
+    }
+
+    private async Task RefreshSubtitlesAsync()
+    {
+        Subtitles.ItemsSource = null;
+        if (_session is not { } session)
+        {
+            SubtitleMessage.Text = Text("Player.NoSubtitles");
             return;
         }
 
-        player.Volume = (int)Volume.Value;
-        if (Speed.SelectedItem is double speed)
+        SubtitleMessage.Text = Text("Player.LoadingSubtitles");
+        try
         {
-            player.SetRate((float)speed);
+            var tracks = await session.InvokeAsync(player => (Tracks: player.SpuDescription, Current: player.Spu))
+                .WaitAsync(TimeSpan.FromSeconds(3), _lifetime.Token);
+            if (!ReferenceEquals(session, _session) || _closed)
+            {
+                return;
+            }
+
+            var available = tracks.Tracks.Where(track => track.Id >= 0).Select(track =>
+                new SubtitleChoice(track.Id, string.IsNullOrWhiteSpace(track.Name)
+                    ? Format("Player.SubtitleTrack", track.Id) : track.Name)).ToArray();
+            SubtitleMessage.Text = available.Length == 0 ? Text("Player.NoSubtitles") : string.Empty;
+            if (available.Length > 0)
+            {
+                _updatingSubtitles = true;
+                Subtitles.ItemsSource = available.Prepend(new SubtitleChoice(-1, Text("Player.SubtitlesOff"))).ToArray();
+                Subtitles.SelectedValue = tracks.Current;
+                _updatingSubtitles = false;
+            }
         }
-
-        var current = player.Spu;
-        Subtitles.ItemsSource = player.SpuDescription;
-        Subtitles.SelectedValue = current;
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or VLCException or InvalidOperationException)
+        {
+            if (!_closed && ReferenceEquals(session, _session))
+            {
+                SubtitleMessage.Text = Text("Player.SubtitlesUnavailable");
+            }
+        }
     }
-
-    private void SubtitlesOpened(object? sender, EventArgs e) => RefreshSubtitles();
 
     private void SubtitleChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_player is { } player && Subtitles.SelectedValue is int id)
+        if (!_updatingSubtitles && _session is { } session && Subtitles.SelectedValue is int id)
         {
-            player.SetSpu(id);
+            _ = RunNativeAsync(session, player => player.SetSpu(id));
         }
     }
 
     private void PreviousClicked(object sender, RoutedEventArgs e) => Episodes.SelectedIndex--;
     private void NextClicked(object sender, RoutedEventArgs e) => Episodes.SelectedIndex++;
 
-    private void ToggleSources(object sender, RoutedEventArgs e) => TogglePanel(SourcePanel, EpisodePanel);
+    private void ToggleSources(object sender, RoutedEventArgs e) => TogglePanel(SourcePanel);
 
-    private void ToggleEpisodes(object sender, RoutedEventArgs e) => TogglePanel(EpisodePanel, SourcePanel);
+    private void ToggleEpisodes(object sender, RoutedEventArgs e) => TogglePanel(EpisodePanel);
 
-    private static void TogglePanel(UIElement panel, UIElement other)
+    private void TogglePanel(UIElement panel)
     {
-        other.Visibility = Visibility.Collapsed;
-        panel.Visibility = panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        var show = panel.Visibility != Visibility.Visible;
+        SourcePanel.Visibility = show && panel == SourcePanel ? Visibility.Visible : Visibility.Collapsed;
+        EpisodePanel.Visibility = show && panel == EpisodePanel ? Visibility.Visible : Visibility.Collapsed;
+        SubtitlePanel.Visibility = show && panel == SubtitlePanel ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => ChangeFullScreen();
@@ -433,6 +573,7 @@ public partial class NativePlayerWindow : Window
 
     private void SetStatus(string? key) => Status.Text = key is null ? string.Empty : Text(key);
     private string Text(string key) => _loc?.Text(key) ?? key;
+    private string Format(string key, params object[] args) => _loc?.Format(key, args) ?? string.Join(" · ", args);
 
     private static Uri? GetOfflineAddress(Uri address) => address.IsAbsoluteUri && address.IsFile && !address.IsUnc
         && File.Exists(address.LocalPath)
@@ -440,27 +581,77 @@ public partial class NativePlayerWindow : Window
         ? address
         : null;
 
-    private void StopPlayer()
+    private async Task RunNativeAsync(NativePlaybackSession session, Action<MediaPlayer> action)
     {
-        var player = _player;
-        _player = null;
-        Video.MediaPlayer = null;
-        if (player is not null)
+        try
         {
-            player.Stop();
-            player.Dispose();
+            await session.InvokeAsync(player =>
+            {
+                action(player);
+                return true;
+            });
         }
-        Subtitles.ItemsSource = null;
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is VLCException or InvalidOperationException)
+        {
+            _logger?.LogWarning("Playback command failed: {Failure}", ex.GetType().Name);
+        }
     }
 
-    protected override void OnClosed(EventArgs e)
+    private void RetirePlayer()
     {
+        var session = _session;
+        _session = null;
+        _openingSince = null;
+        Video.MediaPlayer = null;
+        if (session is not null)
+        {
+            _retirements.RemoveAll(task => task.IsCompletedSuccessfully);
+            _retirements.Add(ReleaseAsync(session));
+        }
+        Subtitles.ItemsSource = null;
+        SubtitleMessage.Text = Text("Player.NoSubtitles");
+    }
+
+    private async Task ReleaseAsync(NativePlaybackSession session)
+    {
+        try { await session.RetireAsync().ConfigureAwait(false); }
+        catch (Exception ex) when (ex is VLCException or InvalidOperationException)
+        {
+            _logger?.LogWarning("VLC cleanup failed: {Failure}", ex.GetType().Name);
+        }
+    }
+
+    private async Task ReleaseEngineAsync(LibVLC engine, Task[] retirements)
+    {
+        try
+        {
+            await Task.WhenAll(retirements).ConfigureAwait(false);
+            await Task.Run(engine.Dispose).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is VLCException or InvalidOperationException)
+        {
+            _logger?.LogWarning("VLC engine cleanup failed: {Failure}", ex.GetType().Name);
+        }
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || _closed)
+        {
+            return;
+        }
+
         _closed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
         _clock.Stop();
-        StopPlayer();
-        _engine?.Dispose();
-        base.OnClosed(e);
+        RetirePlayer();
+        Video.Dispose();
+        if (_engine is { } engine)
+        {
+            _ = ReleaseEngineAsync(engine, _retirements.ToArray());
+        }
     }
 }
