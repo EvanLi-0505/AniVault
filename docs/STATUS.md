@@ -1,6 +1,17 @@
 # Implementation status
 
-**2.5.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.6.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.6.0
+
+- Click the video to pause or resume. During playback, the on-video controls, panels
+  and pointer hide after two seconds of inactivity and reappear with pointer input.
+- Online and offline episode choices are grouped in a collapsible section on title details.
+- Download episodes to a chosen local folder with per-episode progress and cancellation.
+  Completed episodes open from the detail page with or without online viewing enabled.
+- Verification: zero build warnings and errors, 208 tests, and a portable startup smoke test.
+  Desktop verification covered collapse/expand, click-to-pause/resume, idle hide and wake,
+  and playback of downloaded MP4 and HLS samples with online viewing disabled.
 
 ## 2.5.0
 

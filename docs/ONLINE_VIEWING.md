@@ -6,6 +6,18 @@ already knows the episode count, choose an episode to look up and play it, or pr
 The panel prioritizes a source with in-app lines. If titles are ambiguous, choose the
 matching title and load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.
+Click the video to pause or resume. While playing, the controls hide after two seconds
+of inactivity. Move the pointer over the player to show them again.
+
+## Download for offline playback
+
+Expand **Online episodes** and select **Download season**. Choose a local destination.
+Completed episodes appear under **Downloaded episodes** and can be played with online
+viewing turned off. Downloading to the same destination again reuses completed episodes.
+Closing the title page or canceling preserves completed files and stops the current download.
+MP4, MKV, WebM, and supported unencrypted on-demand HLS are downloadable.
+External website pages, live playlists and encrypted streams require their original player.
+Keep HLS episode folders intact so the local playlist can find its segments.
 
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
   key. Save it in **Settings → Network / online access → Viewing sources and YouTube API key**.
@@ -60,6 +72,14 @@ Switch to another source or update its saved URL if a site stops responding.
 如果名字匹配不唯一，先选择正确的作品，再点「加载剧集」。
 播放器右上角的「换源」按来源分组列出当前集的线路，「剧集」用于切换集数。
 「查找选项和手动链接」可修改搜索词或粘贴直链。
+
+单击播放画面可暂停或继续。播放时鼠标静止两秒，画面上的控制栏和侧栏会隐藏。
+移动鼠标后可以继续操作。详情页的「在线观看剧集」标题可以折叠整块面板。
+
+点「下载全集」并选择本地文件夹。已完成的剧集出现在「离线剧集」下，关闭在线观看后也能播放。
+取消或离开详情页会停止下载，已完成的剧集会保留。再次选择同一保存位置时会跳过已下载的集数。
+支持 MP4、WebM、MKV 及兼容的未加密 HLS 点播。普通网页、直播和加密线路请使用原平台。
+HLS 播放列表和分段文件应保留在同一个剧集目录。
 
 「设置 → 网络 / 在线访问」里的「允许在线观看」默认勾选。关闭后会停止应用内播放，
 并禁用查找和打开链接。已打开的浏览器标签页可在浏览器里关闭。

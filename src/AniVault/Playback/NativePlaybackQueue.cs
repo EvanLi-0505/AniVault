@@ -11,13 +11,24 @@ public sealed record NativePlaybackEntry(PlaybackEpisode Episode, IReadOnlyList<
 {
     public override string ToString() => Episode.Title;
 }
-public sealed record NativePlaybackQueue(string Title, IReadOnlyList<NativePlaybackEntry> Entries);
+public sealed record NativePlaybackQueue(string Title, IReadOnlyList<NativePlaybackEntry> Entries, bool IsOffline = false);
 
 public static class NativePlaybackQueues
 {
+    public static NativePlaybackQueue FromOffline(string title, string sourceName, IReadOnlyList<OfflineEpisode> episodes)
+    {
+        var entries = episodes.Select(item =>
+        {
+            var address = new Uri(item.Path);
+            var episode = new PlaybackEpisode(item.Title, address, item.Number);
+            return new NativePlaybackEntry(episode, [new(sourceName, new(address))]);
+        }).ToArray();
+        return new NativePlaybackQueue(title, entries, IsOffline: true);
+    }
+
     public static NativePlaybackQueue Create(
         string title, PlaybackSource source, IReadOnlyList<PlaybackEpisode> episodes,
-        IReadOnlyList<PlaybackResult> results)
+        IReadOnlyList<PlaybackResult> results, bool includeOtherEpisodes = false)
     {
         var entries = new List<NativePlaybackEntry>();
         foreach (var episode in episodes)
@@ -41,6 +52,31 @@ public static class NativePlaybackQueues
 
             entries.Add(new NativePlaybackEntry(episode, lines.DistinctBy(line =>
                 (line.Stream.Url, line.Stream.Provider == PlaybackProvider.None ? null : line.Stream.Name)).ToArray()));
+        }
+
+        if (includeOtherEpisodes && episodes.All(episode => episode.Number is > 0))
+        {
+            var present = entries.Select(entry => entry.Episode.Number!.Value).ToHashSet();
+            foreach (var result in results.Where(result => result.Source != source))
+            {
+                foreach (var group in result.Episodes.Where(episode => episode.Number is > 0 && episode.CanPlayInApp)
+                             .GroupBy(episode => episode.Number!.Value))
+                {
+                    if (entries.Count >= 150)
+                    {
+                        break;
+                    }
+
+                    var candidates = group.Take(2).ToArray();
+                    if (candidates.Length == 1 && present.Add(group.Key))
+                    {
+                        var candidate = candidates[0];
+                        entries.Add(new NativePlaybackEntry(candidate,
+                            candidate.NativeStreams.Select(stream => new NativePlaybackLine(result.Source.Name, stream)).ToArray()));
+                    }
+                }
+            }
+            return new NativePlaybackQueue(title, entries.OrderBy(entry => entry.Episode.Number).ToArray());
         }
 
         return new NativePlaybackQueue(title, entries);

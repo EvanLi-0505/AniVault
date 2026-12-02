@@ -129,7 +129,15 @@ internal static class ServiceCollectionExtensions
             UseCookies = false,
         })
         .RemoveAllLoggers();
+        services.AddHttpClient(PlaybackCache.ClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+            })
+            .RemoveAllLoggers();
         services.AddSingleton<IPlaybackCatalog, PlaybackCatalog>();
+        services.AddSingleton<IPlaybackCache, PlaybackCache>();
         services.AddSingleton<IPlaybackLauncher, PlaybackLauncher>();
         services.AddSingleton<INativePlaybackLauncher, NativePlaybackLauncher>();
         services.AddTransient<PlaybackViewModel>();

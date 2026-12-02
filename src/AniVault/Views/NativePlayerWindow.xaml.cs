@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
@@ -29,10 +30,14 @@ public partial class NativePlayerWindow : Window
     private bool _ended;
     private bool _switching;
     private WindowState? _beforeFullScreen;
+    private long _lastPointerActivity = Stopwatch.GetTimestamp();
+    private Point? _lastPointerPosition;
+    private bool _chromeHidden;
 
     public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog)
     {
         _catalog = catalog;
+        IsOffline = queue.IsOffline;
         _start = entry;
         _loc = LocalizationService.Instance;
         InitializeComponent();
@@ -45,6 +50,8 @@ public partial class NativePlayerWindow : Window
         _clock.Tick += UpdatePlaybackControls;
         Loaded += OnLoaded;
     }
+
+    public bool IsOffline { get; }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -110,14 +117,16 @@ public partial class NativePlayerWindow : Window
                 return;
             }
 
-            if (!await _catalog.IsEnabledAsync() || _closed)
+            if (!IsOffline && !await _catalog.IsEnabledAsync() || _closed)
             {
                 SetStatus("Playback.Disabled");
                 return;
             }
 
             SetStatus("Player.Buffering");
-            var address = await _catalog.ResolveStreamAsync(line.Stream, _lifetime.Token);
+            var address = IsOffline
+                ? GetOfflineAddress(line.Stream.Url)
+                : await _catalog.ResolveStreamAsync(line.Stream, _lifetime.Token);
             if (_closed)
             {
                 return;
@@ -142,16 +151,19 @@ public partial class NativePlayerWindow : Window
             Video.MediaPlayer = player;
             player.Playing += (_, _) => OnPlayerEvent(player, () =>
             {
+                RevealChrome();
                 SetStatus(null);
                 RefreshSubtitles();
             });
             player.EncounteredError += (_, _) => OnPlayerEvent(player, () =>
             {
+                RevealChrome();
                 _ended = true;
                 SetStatus("Player.StreamFailed");
             });
             player.EndReached += (_, _) => OnPlayerEvent(player, () =>
             {
+                RevealChrome();
                 _ended = true;
                 SetStatus("Player.Ended");
             });
@@ -173,7 +185,8 @@ public partial class NativePlayerWindow : Window
             SetStatus("Player.EngineFailed");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
-                                   or RegexMatchTimeoutException or OperationCanceledException)
+                                   or InvalidDataException or UnauthorizedAccessException or RegexMatchTimeoutException
+                                   or OperationCanceledException)
         {
             if (!_closed)
             {
@@ -203,6 +216,11 @@ public partial class NativePlayerWindow : Window
     private void UpdatePlaybackControls(object? sender, EventArgs e)
     {
         var player = _player;
+        var playing = player?.IsPlaying == true;
+        var usingControls = Seek.IsMouseCaptureWithin || Volume.IsMouseCaptureWithin
+            || Speed.IsDropDownOpen || Subtitles.IsDropDownOpen;
+        var idle = Stopwatch.GetElapsedTime(_lastPointerActivity) >= TimeSpan.FromSeconds(2);
+        SetChromeHidden(playing && !_switching && !usingControls && idle);
         var length = Math.Max(0, player?.Length ?? 0);
         var time = Math.Max(0, player?.Time ?? 0);
         if (_resume is { } resume)
@@ -241,7 +259,16 @@ public partial class NativePlayerWindow : Window
         return duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss") : duration.ToString(@"mm\:ss");
     }
 
-    private async void PlayPauseClicked(object sender, RoutedEventArgs e)
+    private async void PlayPauseClicked(object sender, RoutedEventArgs e) => await TogglePlaybackAsync();
+
+    private async void OnVideoClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        RevealChrome();
+        await TogglePlaybackAsync();
+    }
+
+    private async Task TogglePlaybackAsync()
     {
         if (_switching)
         {
@@ -256,8 +283,9 @@ public partial class NativePlayerWindow : Window
         else if (_player is { IsPlaying: true } playing)
         {
             playing.SetPause(true);
+            RevealChrome();
         }
-        else if (_player is { } player && await _catalog.IsEnabledAsync() && ReferenceEquals(player, _player))
+        else if (_player is { } player && (IsOffline || await _catalog.IsEnabledAsync()) && ReferenceEquals(player, _player))
         {
             player.SetPause(false);
         }
@@ -358,17 +386,59 @@ public partial class NativePlayerWindow : Window
         FullButton.Content = Text(_beforeFullScreen is null ? "Player.FullScreen" : "Player.ExitFullScreen");
     }
 
-    private void OnPlayerKey(object sender, KeyEventArgs e)
+    private async void OnPlayerKey(object sender, KeyEventArgs e)
     {
+        RevealChrome();
         if (e.Key == Key.F11 || (e.Key == Key.Escape && _beforeFullScreen is not null))
         {
             ChangeFullScreen();
             e.Handled = true;
         }
+        else if (e.Key == Key.Space && Keyboard.FocusedElement is not
+                 (System.Windows.Controls.Primitives.ButtonBase or Slider or ComboBox or ListBoxItem))
+        {
+            e.Handled = true;
+            await TogglePlaybackAsync();
+        }
+    }
+
+    private void OnPlayerPointerMove(object sender, MouseEventArgs e)
+    {
+        var position = e.GetPosition(Overlay);
+        if (position != _lastPointerPosition)
+        {
+            _lastPointerPosition = position;
+            RevealChrome();
+        }
+    }
+
+    private void RevealChrome()
+    {
+        _lastPointerActivity = Stopwatch.GetTimestamp();
+        SetChromeHidden(false);
+    }
+
+    private void SetChromeHidden(bool hidden)
+    {
+        if (_chromeHidden == hidden)
+        {
+            return;
+        }
+
+        _chromeHidden = hidden;
+        var state = hidden ? Visibility.Hidden : Visibility.Visible;
+        ChromeHeader.Visibility = ChromeAside.Visibility = ChromeFooter.Visibility = state;
+        Cursor = Overlay.Cursor = hidden ? Cursors.None : Cursors.Arrow;
     }
 
     private void SetStatus(string? key) => Status.Text = key is null ? string.Empty : Text(key);
     private string Text(string key) => _loc?.Text(key) ?? key;
+
+    private static Uri? GetOfflineAddress(Uri address) => address.IsAbsoluteUri && address.IsFile && !address.IsUnc
+        && File.Exists(address.LocalPath)
+        && (!address.LocalPath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) || OfflineHls.IsLocalPlaylist(address.LocalPath))
+        ? address
+        : null;
 
     private void StopPlayer()
     {

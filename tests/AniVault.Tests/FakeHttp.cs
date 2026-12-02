@@ -31,6 +31,15 @@ public sealed class FakeHttpClientFactory : IHttpClientFactory
         return this;
     }
 
+    public FakeHttpClientFactory OnContent(string urlContains, string content, string mediaType)
+    {
+        _rules.Add((urlContains, _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(content, System.Text.Encoding.UTF8, mediaType),
+        }));
+        return this;
+    }
+
     public HttpClient CreateClient(string name) => new(new Handler(_rules));
 
     private sealed class Handler : HttpMessageHandler

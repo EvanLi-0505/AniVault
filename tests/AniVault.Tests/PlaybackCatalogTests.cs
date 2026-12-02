@@ -82,7 +82,8 @@ public sealed class PlaybackCatalogTests
         ]);
         var launcher = new FakeLauncher();
         var native = new FakeNativeLauncher();
-        var panel = new PlaybackViewModel(catalog, launcher, native, new LocalizationService(settings));
+        var panel = new PlaybackViewModel(catalog, launcher, native, new LocalizationService(settings),
+            new EmptyCache(), new DialogService());
 
         await panel.LoadAsync("A & B");
         Assert.Empty(panel.Episodes);
@@ -191,7 +192,8 @@ public sealed class PlaybackCatalogTests
         var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
         var browser = new FakeLauncher();
         var native = new FakeNativeLauncher();
-        var panel = new PlaybackViewModel(catalog, browser, native, new LocalizationService(settings));
+        var panel = new PlaybackViewModel(catalog, browser, native, new LocalizationService(settings),
+            new EmptyCache(), new DialogService());
 
         await panel.LoadAsync("Example Anime", episodeCount: 1);
         var localChoice = Assert.Single(panel.EpisodeChoices);
@@ -260,6 +262,13 @@ public sealed class PlaybackCatalogTests
             return Task.FromResult(true);
         }
 
-        public void Close() { }
+        public void CloseOnline() { }
+    }
+
+    private sealed class EmptyCache : IPlaybackCache
+    {
+        public Task<OfflineSeason> LoadAsync(int mediaId) => Task.FromResult(new OfflineSeason(null, []));
+        public Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
+            IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -19,7 +19,8 @@ public sealed record PlaybackEpisodeChoice(int? Number, string Title, PlaybackEp
 }
 
 public sealed partial class PlaybackViewModel(
-    IPlaybackCatalog catalog, IPlaybackLauncher launcher, INativePlaybackLauncher native, ILocalizationService loc) : ViewModelBase
+    IPlaybackCatalog catalog, IPlaybackLauncher launcher, INativePlaybackLauncher native, ILocalizationService loc,
+    IPlaybackCache cache, IDialogService dialogs) : ViewModelBase
 {
     [ObservableProperty] private bool _enabled;
     [ObservableProperty] private string _searchTitle = string.Empty;
@@ -51,7 +52,7 @@ public sealed partial class PlaybackViewModel(
     private readonly Dictionary<PlaybackSource, (PlaybackPlaylist Playlist, IReadOnlyList<PlaybackEpisode> Episodes)> _loaded = new();
 
     public async Task LoadAsync(string title, int? episodeCount = null, IReadOnlyList<Episode>? localEpisodes = null,
-        IReadOnlyList<string>? knownAliases = null)
+        IReadOnlyList<string>? knownAliases = null, int mediaId = 0)
     {
         CancelLookup();
         _results = [];
@@ -75,6 +76,8 @@ public sealed partial class PlaybackViewModel(
         SelectedSource = Sources.FirstOrDefault();
         OnSelectedSourceChanged(SelectedSource);
         RefreshChoices();
+        _mediaId = mediaId;
+        await RefreshOfflineAsync();
     }
 
     partial void OnSelectedSourceChanged(PlaybackSource? value)
@@ -155,6 +158,7 @@ public sealed partial class PlaybackViewModel(
     {
         FindCommand.Cancel();
         LoadPlaylistCommand.Cancel();
+        DownloadSeasonCommand.Cancel();
     }
 
     [RelayCommand]
@@ -276,12 +280,17 @@ public sealed partial class PlaybackViewModel(
     {
         if (episode is { CanPlayInApp: true } && SelectedSource is { } source)
         {
-            var alternatives = _results.Select(result => _loaded.TryGetValue(result.Source, out var loaded)
-                ? result with { Episodes = loaded.Episodes } : result).ToArray();
-            return OpenNativeAsync(NativePlaybackQueues.Create(SearchTitle, source, Episodes, alternatives), episode);
+            return OpenNativeAsync(BuildOnlineQueue(source, SearchTitle), episode);
         }
 
         return OpenAsync(episode?.Url);
+    }
+
+    private NativePlaybackQueue BuildOnlineQueue(PlaybackSource source, string title, bool includeOtherEpisodes = false)
+    {
+        var alternatives = _results.Select(result => _loaded.TryGetValue(result.Source, out var loaded)
+            ? result with { Episodes = loaded.Episodes } : result).ToArray();
+        return NativePlaybackQueues.Create(title, source, Episodes, alternatives, includeOtherEpisodes);
     }
 
     [RelayCommand]

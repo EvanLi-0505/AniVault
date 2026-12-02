@@ -140,7 +140,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         if (_loaded && !value)
         {
-            _nativePlayback.Close();
+            _nativePlayback.CloseOnline();
         }
         PersistIfLoaded(SettingKeys.OnlineWatchEnabled, value.ToString());
     }

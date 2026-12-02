@@ -6,7 +6,7 @@ namespace AniVault.Playback;
 public interface INativePlaybackLauncher
 {
     Task<bool> OpenAsync(NativePlaybackQueue queue, PlaybackEpisode episode);
-    void Close();
+    void CloseOnline();
 }
 
 public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog) : INativePlaybackLauncher
@@ -15,7 +15,7 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog) : INativePl
 
     public async Task<bool> OpenAsync(NativePlaybackQueue queue, PlaybackEpisode episode)
     {
-        if (!await catalog.IsEnabledAsync())
+        if (!queue.IsOffline && !await catalog.IsEnabledAsync())
         {
             return false;
         }
@@ -26,7 +26,7 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog) : INativePl
             return false;
         }
 
-        Close();
+        _window?.Close();
         var window = new NativePlayerWindow(queue, entry, catalog) { Owner = Application.Current.MainWindow };
         window.Closed += (_, _) => _window = null;
         _window = window;
@@ -34,5 +34,11 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog) : INativePl
         return true;
     }
 
-    public void Close() => _window?.Close();
+    public void CloseOnline()
+    {
+        if (_window is { IsOffline: false } window)
+        {
+            window.Close();
+        }
+    }
 }

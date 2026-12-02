@@ -5,7 +5,7 @@
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         Width="1180" Height="740" MinWidth="740" MinHeight="460"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Background}"
-        PreviewKeyDown="OnPlayerKey">
+        PreviewKeyDown="OnPlayerKey" PreviewMouseMove="OnPlayerPointerMove">
     <Window.Resources>
         <Style x:Key="PlayerList" TargetType="ListBox">
             <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
@@ -14,13 +14,17 @@
             <Setter Property="ItemContainerStyle" Value="{StaticResource NavItem}" />
         </Style>
     </Window.Resources>
-    <Grid Margin="16">
+    <vlc:VideoView x:Name="Video">
+    <Grid x:Name="Overlay" PreviewMouseMove="OnPlayerPointerMove" PreviewKeyDown="OnPlayerKey">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <DockPanel Margin="0,0,0,12">
+        <Border Grid.RowSpan="3" Background="{DynamicResource Brush.Scrim}" Opacity="0.01"
+                MouseLeftButtonUp="OnVideoClick" />
+        <Border x:Name="ChromeHeader" Background="{DynamicResource Brush.Scrim}" Padding="16,10">
+        <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                 <Button Content="{loc:Loc Player.SwitchSource}" Style="{StaticResource Button.Ghost}" Click="ToggleSources" />
                 <Button Content="{loc:Loc Player.Episodes}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleEpisodes" />
@@ -31,15 +35,9 @@
                 <TextBlock x:Name="NowPlaying" Style="{StaticResource Text.Secondary}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
             </StackPanel>
         </DockPanel>
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Border Background="{DynamicResource Brush.Scrim}">
-                <vlc:VideoView x:Name="Video" />
-            </Border>
-            <Border x:Name="SourcePanel" Grid.Column="1" Width="318" Margin="12,0,0,0" Style="{StaticResource Card}"
+        </Border>
+        <Grid x:Name="ChromeAside" Grid.Row="1" HorizontalAlignment="Right" Margin="8">
+            <Border x:Name="SourcePanel" Width="318" Style="{StaticResource Card}"
                     Padding="12" Visibility="Collapsed">
                 <Grid x:Name="SourceList">
                     <Grid.RowDefinitions>
@@ -67,7 +65,7 @@
                     </ListBox>
                 </Grid>
             </Border>
-            <Border x:Name="EpisodePanel" Grid.Column="1" Width="318" Margin="12,0,0,0" Style="{StaticResource Card}"
+            <Border x:Name="EpisodePanel" Width="318" Style="{StaticResource Card}"
                     Padding="12" Visibility="Collapsed">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{loc:Loc Player.Episodes}" Style="{StaticResource Text.Subheading}" Margin="4,0,0,8" />
@@ -87,7 +85,7 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="12,8">
+        <Border x:Name="ChromeFooter" Grid.Row="2" Background="{DynamicResource Brush.Scrim}" Padding="16,8">
             <StackPanel>
                 <DockPanel>
                     <TextBlock x:Name="Clock" DockPanel.Dock="Right" Margin="10,0,0,0" MinWidth="106"
@@ -113,4 +111,5 @@
             </StackPanel>
         </Border>
     </Grid>
+    </vlc:VideoView>
 </Window>
