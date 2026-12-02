@@ -8,7 +8,7 @@ using AniVault.Services;
 
 namespace AniVault.Playback;
 
-public sealed record OfflineEpisode(string Title, int? Number, string Path)
+public sealed record OfflineEpisode(string Title, int? Number, string Path, int? Height = null)
 {
     public override string ToString() => Title;
 }
@@ -20,15 +20,16 @@ public sealed record PlaybackCacheResult(int Saved, int AlreadySaved, int Unavai
 public interface IPlaybackCache
 {
     Task<OfflineSeason> LoadAsync(int mediaId);
+    Task<IReadOnlyList<int>> ProbeQualitiesAsync(NativePlaybackQueue queue, CancellationToken cancellationToken);
     Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
-        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken);
+        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null);
 }
 
 public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalog, IHttpClientFactory clients) : IPlaybackCache
 {
     internal const string ClientName = "playback-download";
     private readonly SemaphoreSlim _downloadGate = new(1);
-    private sealed record EpisodeIndex(string Title, int? Number, string FileName);
+    private sealed record EpisodeIndex(string Title, int? Number, string FileName, int? Height = null);
 
     public Task<OfflineSeason> LoadAsync(int mediaId) => Task.Run(async () =>
     {
@@ -59,13 +60,57 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         }
     });
 
+    public async Task<IReadOnlyList<int>> ProbeQualitiesAsync(NativePlaybackQueue queue, CancellationToken cancellationToken)
+    {
+        if (!await catalog.IsEnabledAsync().ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        using var client = clients.CreateClient(ClientName);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        var streams = queue.Entries.Where(entry => entry.Lines.Count > 0).Take(3)
+            .SelectMany(entry => entry.Lines.Take(3)).Select(line => line.Stream).Distinct();
+        var results = await Task.WhenAll(streams.Select(stream => ProbeLineAsync(client, stream, deadline.Token))).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return results.SelectMany(heights => heights).Distinct().OrderDescending().ToArray();
+    }
+
+    private async Task<IReadOnlyList<int>> ProbeLineAsync(HttpClient client, PlaybackStream stream, CancellationToken ct)
+    {
+        try
+        {
+            var address = await catalog.ResolveStreamAsync(stream, ct).ConfigureAwait(false);
+            if (address is null || !PlaybackCatalog.IsDirectMedia(address))
+            {
+                return [];
+            }
+            if (!address.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
+            {
+                return stream.Height is > 0 and var height ? [height] : [];
+            }
+
+            var (lines, origin) = await ReadHlsAsync(client, address, stream, ct).ConfigureAwait(false);
+            var variants = OfflineHls.ReadVariants(lines, origin);
+            return variants.Count == 0 && stream.Height is > 0 and var declared && lines.Contains("#EXT-X-ENDLIST")
+                ? [declared]
+                : variants.Where(variant => variant.Height.HasValue).Select(variant => variant.Height!.Value).ToArray();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
+                                   or JsonException or RegexMatchTimeoutException or OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
     public async Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
-        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken)
+        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null)
     {
         await _downloadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await DownloadCoreAsync(mediaId, destination, queue, progress, cancellationToken).ConfigureAwait(false);
+            return await DownloadCoreAsync(mediaId, destination, queue, progress, height, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -74,25 +119,26 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     }
 
     private async Task<PlaybackCacheResult> DownloadCoreAsync(int mediaId, string destination, NativePlaybackQueue queue,
-        IProgress<PlaybackCacheProgress> progress, CancellationToken ct)
+        IProgress<PlaybackCacheProgress> progress, int? height, CancellationToken ct)
     {
         if (!await catalog.IsEnabledAsync().ConfigureAwait(false))
         {
             return new(0, 0, queue.Entries.Count);
         }
 
-        var folder = Path.Combine(Path.GetFullPath(destination), GetFolderName(queue.Title, mediaId));
+        var suffix = height is > 0 ? FormattableString.Invariant($"-{height}p") : string.Empty;
+        var folder = Path.Combine(Path.GetFullPath(destination), GetFolderName(queue.Title, mediaId) + suffix);
         if (new Uri(folder).IsUnc)
         {
             throw new IOException("Offline playback requires a local folder.");
         }
 
         Directory.CreateDirectory(folder);
-        await RegisterFolderAsync(mediaId, folder, ct).ConfigureAwait(false);
         using var client = clients.CreateClient(ClientName);
         var saved = 0;
         var existing = 0;
         var unavailable = 0;
+        var registered = false;
         var numbers = queue.Entries.GroupBy(entry => entry.Episode.Number).ToDictionary(group => group.Key ?? 0, group => group.Count());
         for (var i = 0; i < queue.Entries.Count; i++)
         {
@@ -106,16 +152,13 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             if (ReadEpisode(target) is not null)
             {
                 existing++;
-                continue;
             }
-
-            if (!await catalog.IsEnabledAsync().ConfigureAwait(false))
+            else if (!await catalog.IsEnabledAsync().ConfigureAwait(false))
             {
                 unavailable += queue.Entries.Count - i;
                 break;
             }
-
-            if (!Directory.Exists(target) && await DownloadEpisodeAsync(client, entry, target, ct).ConfigureAwait(false))
+            else if (!Directory.Exists(target) && await DownloadEpisodeAsync(client, entry, target, height, ct).ConfigureAwait(false))
             {
                 saved++;
             }
@@ -123,12 +166,19 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             {
                 unavailable++;
             }
+
+            if (!registered && saved + existing > 0)
+            {
+                await RegisterFolderAsync(mediaId, folder, CancellationToken.None).ConfigureAwait(false);
+                registered = true;
+            }
         }
         progress.Report(new(queue.Entries.Count, queue.Entries.Count, string.Empty));
         return new(saved, existing, unavailable);
     }
 
-    private async Task<bool> DownloadEpisodeAsync(HttpClient client, NativePlaybackEntry entry, string target, CancellationToken ct)
+    private async Task<bool> DownloadEpisodeAsync(HttpClient client, NativePlaybackEntry entry, string target, int? height,
+        CancellationToken ct)
     {
         foreach (var line in entry.Lines)
         {
@@ -146,23 +196,25 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                 }
 
                 var extension = Path.GetExtension(address.AbsolutePath).ToLowerInvariant();
-                if (extension is not (".mp4" or ".mkv" or ".webm" or ".m3u8"))
+                if (extension is not (".mp4" or ".mkv" or ".webm" or ".m3u8")
+                    || (extension != ".m3u8" && height.HasValue && line.Stream.Height != height))
                 {
                     continue;
                 }
 
                 Directory.CreateDirectory(temporary);
                 var name = "video" + extension;
+                var actualHeight = line.Stream.Height;
                 if (extension == ".m3u8")
                 {
-                    await SaveHlsAsync(client, address, line.Stream, temporary, name, token).ConfigureAwait(false);
+                    actualHeight = await SaveHlsAsync(client, address, line.Stream, temporary, name, height, token).ConfigureAwait(false);
                 }
                 else
                 {
                     await SaveAssetAsync(client, address, line.Stream, Path.Combine(temporary, name), token).ConfigureAwait(false);
                 }
 
-                var index = new EpisodeIndex(entry.DisplayTitle, entry.Episode.Number, name);
+                var index = new EpisodeIndex(entry.DisplayTitle, entry.Episode.Number, name, actualHeight);
                 await File.WriteAllTextAsync(Path.Combine(temporary, "episode.json"), JsonSerializer.Serialize(index), token)
                     .ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
@@ -188,23 +240,26 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         return false;
     }
 
-    private static async Task SaveHlsAsync(HttpClient client, Uri address, PlaybackStream line, string folder, string name,
-        CancellationToken ct)
+    private static async Task<int?> SaveHlsAsync(HttpClient client, Uri address, PlaybackStream line, string folder, string name,
+        int? height, CancellationToken ct)
     {
+        var actualHeight = line.Height;
         for (var depth = 0; depth < 3; depth++)
         {
-            using var response = await OpenAsync(client, address, line, ct).ConfigureAwait(false);
-            await response.Content.LoadIntoBufferAsync(OfflineHls.MaxPlaylistBytes, ct).ConfigureAwait(false);
-            var lines = OfflineHls.ReadLines(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-            var origin = response.RequestMessage?.RequestUri ?? address;
-            if (lines.Any(item => item.StartsWith("#EXT-X-SESSION-KEY:", StringComparison.Ordinal)))
+            var (lines, origin) = await ReadHlsAsync(client, address, line, ct).ConfigureAwait(false);
+            if (lines.Any(item => item.StartsWith("#EXT-X-STREAM-INF:", StringComparison.Ordinal)))
             {
-                throw new InvalidDataException("Encrypted HLS is not supported for offline playback.");
-            }
-            if (OfflineHls.SelectVariant(lines, origin) is { } variant)
-            {
-                address = variant;
+                var variant = OfflineHls.ReadVariants(lines, origin)
+                    .Where(variant => !height.HasValue || variant.Height == height)
+                    .OrderByDescending(variant => variant.Bandwidth).FirstOrDefault()
+                    ?? throw new InvalidDataException("The requested HLS variant is unavailable.");
+                actualHeight = variant.Height;
+                address = variant.Address;
                 continue;
+            }
+            if (height.HasValue && actualHeight != height)
+            {
+                throw new InvalidDataException("This playlist does not advertise the requested resolution.");
             }
 
             var plan = OfflineHls.PlanMedia(lines, origin);
@@ -219,10 +274,23 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             {
                 throw new InvalidDataException("Invalid local playlist.");
             }
-            return;
+            return actualHeight;
         }
 
         throw new InvalidDataException("Too many nested HLS playlists.");
+    }
+
+    private static async Task<(string[] Lines, Uri Origin)> ReadHlsAsync(HttpClient client, Uri address, PlaybackStream line,
+        CancellationToken ct)
+    {
+        using var response = await OpenAsync(client, address, line, ct).ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(OfflineHls.MaxPlaylistBytes, ct).ConfigureAwait(false);
+        var lines = OfflineHls.ReadLines(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        if (lines.Any(item => item.StartsWith("#EXT-X-SESSION-KEY:", StringComparison.Ordinal)))
+        {
+            throw new InvalidDataException("Encrypted HLS is not supported for offline playback.");
+        }
+        return (lines, response.RequestMessage?.RequestUri ?? address);
     }
 
     private static async Task SaveAssetAsync(HttpClient client, Uri address, PlaybackStream line, string file,
@@ -297,7 +365,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
 
             var file = new FileInfo(Path.Combine(folder, index.FileName));
             return file.Exists && file.Length > 0 && (index.FileName != "video.m3u8" || OfflineHls.IsLocalPlaylist(file.FullName))
-                ? new(index.Title, index.Number, file.FullName)
+                ? new(index.Title, index.Number, file.FullName, index.Height)
                 : null;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)

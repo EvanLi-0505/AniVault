@@ -58,6 +58,45 @@ public sealed class PlaybackCacheTests
     }
 
     [Fact]
+    public async Task Selected_Height_Uses_The_Matching_Variant_And_Skips_Unknown_Quality()
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        var http = new FakeHttpClientFactory()
+            .OnContent("master.m3u8", """
+                #EXTM3U
+                #EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=1920x1080
+                high.m3u8
+                #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=1280x720
+                medium.m3u8
+                """, "application/vnd.apple.mpegurl")
+            .OnContent("medium.m3u8", """
+                #EXTM3U
+                #EXT-X-TARGETDURATION:5
+                #EXTINF:5,
+                medium.ts
+                #EXT-X-ENDLIST
+                """, "application/vnd.apple.mpegurl")
+            .OnContent("medium.ts", "720p segment", "video/mp2t");
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var cache = new PlaybackCache(library.Paths, catalog, http);
+        var queue = new NativePlaybackQueue("Example", [Entry(1, "master.m3u8"), Entry(2, "unknown.mp4")]);
+
+        Assert.Equal([1080, 720], await cache.ProbeQualitiesAsync(queue, CancellationToken.None));
+        var outcome = await cache.DownloadAsync(1, library.Paths.DataDirectory!, queue, new InlineProgress(), CancellationToken.None, 720);
+        Assert.Equal(new PlaybackCacheResult(1, 0, 1), outcome);
+        var offline = await cache.LoadAsync(1);
+        var episode = Assert.Single(offline.Episodes);
+        Assert.Equal(720, episode.Height);
+        Assert.EndsWith("-720p", offline.Folder);
+        Assert.Equal("720p segment", await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(episode.Path)!, "segment-00000.ts")));
+
+        var unavailable = await cache.DownloadAsync(1, library.Paths.DataDirectory!, queue, new InlineProgress(), CancellationToken.None, 480);
+        Assert.Equal(2, unavailable.Unavailable);
+        Assert.Equal(offline.Folder, (await cache.LoadAsync(1)).Folder);
+    }
+
+    [Fact]
     public async Task Cancellation_Leaves_Completed_Episodes_And_Encrypted_Hls_Is_Not_Cached()
     {
         using var library = new TestLibrary();

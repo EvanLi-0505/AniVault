@@ -5,10 +5,16 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AniVault.ViewModels;
 
+public sealed record DownloadQuality(int? Height, string Label)
+{
+    public override string ToString() => Label;
+}
+
 public sealed partial class PlaybackViewModel
 {
     private int _mediaId;
     private string? _offlineFolder;
+    private NativePlaybackQueue? _downloadQueue;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOfflineEpisodes))]
@@ -16,8 +22,24 @@ public sealed partial class PlaybackViewModel
     [ObservableProperty] private bool _isDownloading;
     [ObservableProperty] private double _downloadProgress;
     [ObservableProperty] private string? _downloadMessage;
+    [ObservableProperty] private bool _isInspectingQualities;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDownloadQualities))]
+    [NotifyPropertyChangedFor(nameof(DownloadQualityHint))]
+    private IReadOnlyList<DownloadQuality> _downloadQualities = [];
+    [ObservableProperty] private DownloadQuality? _selectedDownloadQuality;
 
     public bool HasOfflineEpisodes => OfflineEpisodes.Count > 0;
+    public bool HasDownloadQualities => DownloadQualities.Count > 0;
+    public string DownloadQualityHint => loc.Text(DownloadQualities.Count > 1 ? "Playback.QualityHint" : "Playback.QualityUnknown");
+
+    [RelayCommand]
+    private void ClearDownloadSelection()
+    {
+        _downloadQueue = null;
+        DownloadQualities = [];
+        SelectedDownloadQuality = null;
+    }
 
     private async Task RefreshOfflineAsync()
     {
@@ -29,11 +51,12 @@ public sealed partial class PlaybackViewModel
     [RelayCommand]
     private async Task DownloadSeasonAsync(CancellationToken ct)
     {
-        if (IsBusy || _mediaId <= 0 || !await ConfirmEnabledAsync())
+        if (IsBusy || IsDownloading || _mediaId <= 0 || !await ConfirmEnabledAsync())
         {
             return;
         }
 
+        ClearDownloadSelection();
         if (!HasLookedUp)
         {
             await FindCommand.ExecuteAsync(null);
@@ -56,6 +79,36 @@ public sealed partial class PlaybackViewModel
             return;
         }
 
+        DownloadMessage = null;
+        IsInspectingQualities = true;
+        try
+        {
+            var heights = await cache.ProbeQualitiesAsync(queue, ct);
+            ct.ThrowIfCancellationRequested();
+            _downloadQueue = queue;
+            DownloadQualities = [new(null, loc.Text("Playback.QualityAuto")),
+                .. heights.Select(height => new DownloadQuality(height, $"{height}p"))];
+            SelectedDownloadQuality = DownloadQualities[0];
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            DownloadMessage = loc.Text("Playback.CacheCanceled");
+        }
+        finally
+        {
+            IsInspectingQualities = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConfirmDownloadAsync(CancellationToken ct)
+    {
+        if (IsBusy || IsDownloading || _mediaId <= 0 || _downloadQueue is not { } queue
+            || SelectedDownloadQuality is not { } quality || !await ConfirmEnabledAsync())
+        {
+            return;
+        }
+
         var folder = dialogs.PickFolder(loc.Text("Playback.CachePick"),
             _offlineFolder is null ? null : Path.GetDirectoryName(_offlineFolder));
         if (folder is null)
@@ -63,6 +116,7 @@ public sealed partial class PlaybackViewModel
             return;
         }
 
+        ClearDownloadSelection();
         DownloadProgress = 0;
         DownloadMessage = loc.Text("Playback.CacheStarting");
         IsDownloading = true;
@@ -79,7 +133,7 @@ public sealed partial class PlaybackViewModel
                     DownloadMessage = loc.Format("Playback.CacheProgress", state.Finished, state.Total, state.Episode);
                 }
             });
-            var outcome = await cache.DownloadAsync(_mediaId, folder, queue, progress, ct);
+            var outcome = await cache.DownloadAsync(_mediaId, folder, queue, progress, ct, quality.Height);
             DownloadMessage = loc.Format("Playback.CacheSummary", outcome.Saved, outcome.AlreadySaved, outcome.Unavailable + missing);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

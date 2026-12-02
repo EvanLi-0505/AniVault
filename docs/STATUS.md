@@ -1,6 +1,17 @@
 # Implementation status
 
-**2.6.1 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.7.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.7.0
+
+- The detail page shows sources before lookup. Automatic matching favors playable
+  streams, and manual selection keeps the chosen source. Sakura and Fengche offer
+  episode links. AGE and Bahamut open in the browser.
+- The season downloader shows resolutions advertised by compatible HLS manifests
+  and episode feeds. A fixed resolution only saves matching episodes. Downloads at
+  different resolutions use separate folders.
+- The native player offers always on top and a control lock. Play and pause show a
+  centered icon that fades in 650 ms.
 
 ## 2.6.1
 

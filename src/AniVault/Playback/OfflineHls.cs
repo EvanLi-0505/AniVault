@@ -6,6 +6,7 @@ namespace AniVault.Playback;
 
 internal sealed record HlsFile(Uri Address, string Name);
 internal sealed record HlsPlan(string Playlist, IReadOnlyList<HlsFile> Files);
+internal sealed record HlsVariant(Uri Address, long Bandwidth, int? Height);
 
 internal static partial class OfflineHls
 {
@@ -22,9 +23,9 @@ internal static partial class OfflineHls
         return lines;
     }
 
-    public static Uri? SelectVariant(string[] lines, Uri address)
+    public static IReadOnlyList<HlsVariant> ReadVariants(string[] lines, Uri address)
     {
-        var variants = new List<(Uri Address, long Bandwidth)>();
+        var variants = new List<HlsVariant>();
         for (var i = 1; i < lines.Length - 1; i++)
         {
             var tag = lines[i];
@@ -36,11 +37,13 @@ internal static partial class OfflineHls
             if (!lines[i + 1].StartsWith('#') && Resolve(address, lines[i + 1]) is { } variant)
             {
                 var bandwidth = Bandwidth().Match(tag).Groups[1].Value;
-                variants.Add((variant, long.TryParse(bandwidth, CultureInfo.InvariantCulture, out var rate) ? rate : 0));
+                var resolution = Resolution().Match(tag).Groups[1].Value;
+                variants.Add(new(variant, long.TryParse(bandwidth, CultureInfo.InvariantCulture, out var rate) ? rate : 0,
+                    int.TryParse(resolution, CultureInfo.InvariantCulture, out var height) && height > 0 ? height : null));
             }
         }
 
-        return variants.OrderByDescending(variant => variant.Bandwidth).Select(variant => variant.Address).FirstOrDefault();
+        return variants;
     }
 
     public static HlsPlan PlanMedia(string[] lines, Uri address)
@@ -143,6 +146,9 @@ internal static partial class OfflineHls
 
     [GeneratedRegex("(?:[:,])BANDWIDTH=([0-9]+)")]
     private static partial Regex Bandwidth();
+
+    [GeneratedRegex("(?:[:,])RESOLUTION=[0-9]+x([0-9]+)(?:,|$)")]
+    private static partial Regex Resolution();
 
     [GeneratedRegex("""(?:[:,])URI="([^"]+)"(?:,|$)""")]
     private static partial Regex MapUri();

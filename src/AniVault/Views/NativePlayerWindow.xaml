@@ -28,6 +28,13 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                 <Button Content="{loc:Loc Player.SwitchSource}" Style="{StaticResource Button.Ghost}" Click="ToggleSources" />
                 <Button Content="{loc:Loc Player.Episodes}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleEpisodes" />
+                <ToggleButton x:Name="PinButton" Margin="8,0,0,0" MinWidth="42"
+                              AutomationProperties.Name="{loc:Loc Player.Pin}" ToolTip="{loc:Loc Player.Pin}"
+                              Click="ToggleTopmost">
+                    <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.5"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                          Data="M 3,1 H 11 M 5,1 V 6 L 2,9 H 12 L 9,6 V 1 M 7,9 V 14" />
+                </ToggleButton>
                 <Button x:Name="FullButton" Content="{loc:Loc Player.FullScreen}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleFullScreen" />
             </StackPanel>
             <StackPanel>
@@ -130,6 +137,21 @@
                 <TextBlock x:Name="Status" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
+        <Border x:Name="PlaybackFeedback" Grid.RowSpan="3" Panel.ZIndex="2"
+                HorizontalAlignment="Center" VerticalAlignment="Center" Width="68" Height="68" CornerRadius="14"
+                Background="{DynamicResource Brush.Scrim}" Opacity="0" IsHitTestVisible="False">
+            <Grid Width="24" Height="24">
+                <Path x:Name="FeedbackPlay" Fill="{DynamicResource Brush.TextPrimary}" Data="M 5,1 L 23,12 L 5,23 Z" />
+                <Path x:Name="FeedbackPause" Fill="{DynamicResource Brush.TextPrimary}"
+                      Data="M 4,2 H 9 V 22 H 4 Z M 15,2 H 20 V 22 H 15 Z" />
+            </Grid>
+        </Border>
+        <Button x:Name="LockButton" Grid.Row="1" Panel.ZIndex="3" HorizontalAlignment="Left" VerticalAlignment="Center"
+                Margin="12,0,0,0" MinWidth="42" Style="{StaticResource Button.Ghost}" Click="ToggleLock"
+                AutomationProperties.Name="{loc:Loc Player.Lock}" ToolTip="{loc:Loc Player.Lock}">
+            <Path x:Name="LockIcon" Width="14" Height="15" Stretch="Uniform" StrokeThickness="1.5"
+                  Stroke="{DynamicResource Brush.TextPrimary}" />
+        </Button>
     </Grid>
     </vlc:VideoView>
 </Window>

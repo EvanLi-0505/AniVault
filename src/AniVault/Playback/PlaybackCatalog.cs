@@ -18,6 +18,7 @@ public sealed record PlaybackSource(
     PlaybackProvider Provider = PlaybackProvider.None)
 {
     public override string ToString() => Name;
+    public bool IsBrowserOnly => Provider == PlaybackProvider.None && ChannelId is null && UrlTemplate is null;
 
     public Uri? BuildBrowserLink(string title)
     {
@@ -27,10 +28,10 @@ public sealed record PlaybackSource(
             : PlaybackCatalog.TryHttpsUrl(BrowserTemplate?.Replace("{title}", escapedTitle, StringComparison.Ordinal));
     }
 }
-public enum PlaybackProvider { None, Xifan, Girigiri }
+public enum PlaybackProvider { None, Xifan, Girigiri, Sakura, Fengche }
 
 public sealed record PlaybackStream(Uri Url, string? Name = null, PlaybackProvider Provider = PlaybackProvider.None,
-    int? ProviderEpisodeId = null);
+    int? ProviderEpisodeId = null, int? Height = null);
 public sealed record PlaybackEpisode(
     string Title, Uri Url, int? Number = null, IReadOnlyList<PlaybackStream>? Streams = null)
 {
@@ -74,6 +75,10 @@ public sealed class PlaybackCatalog(
     [
         new("Xifan Anime Next", null, null, "https://next.xifanacg.com/", "Playback.Xifan", PlaybackProvider.Xifan),
         new("girigiri", null, null, "https://bg.girigirilove.com/", "Playback.Girigiri", PlaybackProvider.Girigiri),
+        new("Sakura Anime", null, null, "https://www.yinhuadm.xyz/vch/{title}.html", "Playback.Sakura", PlaybackProvider.Sakura),
+        new("Fengche Anime", null, null, "https://m.fcdm.org.cn/u/?wd={title}", "Playback.Fengche", PlaybackProvider.Fengche),
+        new("AGE Anime", null, null, "https://www.age.tv/", "Playback.Age"),
+        new("Bahamut Anime Crazy", null, null, "https://ani.gamer.com.tw/search.php?keyword={title}", "Playback.Bahamut"),
         new("Bilibili", null, null, "https://www.bilibili.com/anime/", "Playback.Bilibili"),
         new("Muse Asia", "UCGbshtvS9t-8CW11W7TooQg", null),
         new("Ani-One Asia", "UC0wNSTMWIL3qaorLx0jie6A", null),
@@ -174,6 +179,8 @@ public sealed class PlaybackCatalog(
         {
             PlaybackProvider.Xifan => await XifanPlayback.GetEpisodesAsync(client, playlist.Id, token),
             PlaybackProvider.Girigiri => await GirigiriPlayback.GetEpisodesAsync(client, playlist.Id, token),
+            _ when WebsiteEpisodes.Supports(source.Provider)
+                => await WebsiteEpisodes.GetEpisodesAsync(client, source.Provider, playlist.Id, token),
             _ when source.ChannelId is not null && await secrets.GetAsync(YouTubeKey, token) is { } key && IsValidYouTubeKey(key)
                 => await YouTubePlayback.GetEpisodesAsync(client, playlist.Id, key, token),
             _ => [],
@@ -218,6 +225,11 @@ public sealed class PlaybackCatalog(
             if (source.Provider == PlaybackProvider.Girigiri)
             {
                 return await GirigiriPlayback.SearchAsync(client, source, title, knownAliases, token);
+            }
+
+            if (WebsiteEpisodes.Supports(source.Provider))
+            {
+                return await WebsiteEpisodes.SearchAsync(client, source, title, knownAliases, token);
             }
 
             if (source.UrlTemplate is { } template &&
@@ -267,16 +279,18 @@ public sealed class PlaybackCatalog(
                      && value.TryGetInt32(out var n) && n > 0 ? (int?)n : null;
         var streams = item.TryGetProperty("streams", out var array) && array.ValueKind == JsonValueKind.Array
             ? array.EnumerateArray()
-                .Select(line => (Url: TryHttpsUrl(StringProperty(line, "url")), Name: StringProperty(line, "name")))
+                .Select(line => (Url: TryHttpsUrl(StringProperty(line, "url")), Name: StringProperty(line, "name"),
+                    Height: PositiveNumber(line, "height")))
                 .Where(line => line.Url is not null)
                 .DistinctBy(line => line.Url)
                 .Take(12)
-                .Select(line => new PlaybackStream(line.Url!, line.Name))
+                .Select(line => new PlaybackStream(line.Url!, line.Name, Height: line.Height))
                 .ToArray()
             : [];
 
         return (url ?? streams.FirstOrDefault()?.Url) is { } target
-            ? new PlaybackEpisode(title, target, number, streams.Length > 0 ? streams : null)
+            ? new PlaybackEpisode(title, target, number, streams.Length > 0 ? streams
+                : IsDirectMedia(target) && PositiveNumber(item, "height") is { } height ? [new(target, Height: height)] : null)
             : null;
     }
 

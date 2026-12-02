@@ -7,12 +7,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AniVault.Playback;
 using AniVault.Services;
 using LibVLCSharp.Shared;
 using Microsoft.Extensions.Logging;
 using System.Windows.Automation;
+using Geometry = System.Windows.Media.Geometry;
 
 namespace AniVault.Views;
 
@@ -40,6 +42,9 @@ public partial class NativePlayerWindow : Window
     private long _lastPointerActivity = Stopwatch.GetTimestamp();
     private Point? _lastPointerPosition;
     private bool _chromeHidden;
+    private bool _isLocked;
+    private static readonly Geometry OpenLock = Geometry.Parse("M 2,7 H 12 V 14 H 2 Z M 5,7 V 4 A 3,3 0 0 1 11,4");
+    private static readonly Geometry ClosedLock = Geometry.Parse("M 2,7 H 12 V 14 H 2 Z M 4,7 V 4 A 3,3 0 0 1 10,4 V 7");
 
     public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog, ILogger? logger = null)
     {
@@ -49,6 +54,7 @@ public partial class NativePlayerWindow : Window
         _loc = LocalizationService.Instance;
         _logger = logger;
         InitializeComponent();
+        LockIcon.Data = OpenLock;
         Title = queue.Title;
         Heading.Text = queue.Title;
         Episodes.ItemsSource = queue.Entries;
@@ -309,8 +315,8 @@ public partial class NativePlayerWindow : Window
             FailLine("Playback stalled for 18 seconds");
             return;
         }
-        var usingControls = Seek.IsMouseCaptureWithin || Volume.IsMouseCaptureWithin
-            || Speed.IsDropDownOpen;
+        var usingControls = Seek.IsMouseCaptureWithin || Volume.IsMouseCaptureWithin || Speed.IsDropDownOpen
+            || SourcePanel.IsMouseOver || EpisodePanel.IsMouseOver || SubtitlePanel.IsMouseOver;
         var idle = Stopwatch.GetElapsedTime(_lastPointerActivity) >= TimeSpan.FromSeconds(2);
         SetChromeHidden(playing && _openingSince is null && !_switching && !usingControls && idle);
         if (_resume is { } resume)
@@ -364,25 +370,63 @@ public partial class NativePlayerWindow : Window
 
     private async Task TogglePlaybackAsync()
     {
-        if (_switching || _openingSince is not null)
+        if (_isLocked || _switching || _openingSince is not null)
         {
             return;
         }
 
         if (_ended)
         {
+            ShowPlaybackFeedback(playing: true);
             _resume = null;
             await PlayLineAsync(_line);
         }
         else if (_session is { IsPlaying: true } playing)
         {
+            ShowPlaybackFeedback(playing: false);
             await RunNativeAsync(playing, player => player.SetPause(true));
             RevealChrome();
         }
-        else if (_session is { } session && (IsOffline || await _catalog.IsEnabledAsync()) && ReferenceEquals(session, _session))
+        else if (_session is { } session && (IsOffline || await _catalog.IsEnabledAsync())
+                 && !_isLocked && ReferenceEquals(session, _session))
         {
+            ShowPlaybackFeedback(playing: true);
             await RunNativeAsync(session, player => player.SetPause(false));
         }
+    }
+
+    private void ShowPlaybackFeedback(bool playing)
+    {
+        FeedbackPlay.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+        FeedbackPause.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
+        PlaybackFeedback.BeginAnimation(OpacityProperty, new DoubleAnimation(0.78, 0, TimeSpan.FromMilliseconds(650))
+        {
+            FillBehavior = FillBehavior.Stop,
+        });
+    }
+
+    private void ToggleTopmost(object sender, RoutedEventArgs e)
+    {
+        Topmost = PinButton.IsChecked == true;
+        var label = Text(Topmost ? "Player.Unpin" : "Player.Pin");
+        PinButton.ToolTip = label;
+        AutomationProperties.SetName(PinButton, label);
+    }
+
+    private void ToggleLock(object sender, RoutedEventArgs e)
+    {
+        _isLocked = !_isLocked;
+        LockIcon.Data = _isLocked ? ClosedLock : OpenLock;
+        var label = Text(_isLocked ? "Player.Unlock" : "Player.Lock");
+        LockButton.ToolTip = label;
+        AutomationProperties.SetName(LockButton, label);
+        if (_isLocked)
+        {
+            Speed.IsDropDownOpen = false;
+            SourcePanel.Visibility = EpisodePanel.Visibility = SubtitlePanel.Visibility = Visibility.Collapsed;
+            PlaybackFeedback.BeginAnimation(OpacityProperty, null);
+        }
+        RevealChrome();
     }
 
     private void SeekPointerUp(object sender, MouseButtonEventArgs e) => SeekToSlider();
@@ -528,6 +572,12 @@ public partial class NativePlayerWindow : Window
 
     private async void OnPlayerKey(object sender, KeyEventArgs e)
     {
+        if (_isLocked)
+        {
+            e.Handled = e.Key is Key.F11 or Key.Escape
+                || (e.Key is Key.Space or Key.Enter && Keyboard.FocusedElement != LockButton);
+            return;
+        }
         RevealChrome();
         if (e.Key == Key.F11 || (e.Key == Key.Escape && _beforeFullScreen is not null))
         {
@@ -560,15 +610,17 @@ public partial class NativePlayerWindow : Window
 
     private void SetChromeHidden(bool hidden)
     {
-        if (_chromeHidden == hidden)
+        hidden |= _isLocked;
+        var lockVisibility = !hidden || _isLocked ? Visibility.Visible : Visibility.Hidden;
+        if (_chromeHidden != hidden)
         {
-            return;
+            _chromeHidden = hidden;
+            var state = hidden ? Visibility.Hidden : Visibility.Visible;
+            ChromeHeader.Visibility = ChromeAside.Visibility = ChromeFooter.Visibility = state;
         }
 
-        _chromeHidden = hidden;
-        var state = hidden ? Visibility.Hidden : Visibility.Visible;
-        ChromeHeader.Visibility = ChromeAside.Visibility = ChromeFooter.Visibility = state;
-        Cursor = Overlay.Cursor = hidden ? Cursors.None : Cursors.Arrow;
+        LockButton.Visibility = lockVisibility;
+        Cursor = Overlay.Cursor = hidden && !_isLocked ? Cursors.None : Cursors.Arrow;
     }
 
     private void SetStatus(string? key) => Status.Text = key is null ? string.Empty : Text(key);

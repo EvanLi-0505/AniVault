@@ -27,6 +27,8 @@ public sealed partial class PlaybackViewModel(
     [ObservableProperty] private string? _message;
     [ObservableProperty] private bool _hasYouTubeKey;
     [ObservableProperty] private IReadOnlyList<PlaybackSource> _sources = [];
+    [ObservableProperty] private IReadOnlyList<PlaybackSource> _sourceOptions = [];
+    [ObservableProperty] private PlaybackSource? _sourcePreference;
     [ObservableProperty] private PlaybackSource? _selectedSource;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPlaylists))]
@@ -39,6 +41,7 @@ public sealed partial class PlaybackViewModel(
     private IReadOnlyList<PlaybackEpisodeChoice> _episodeChoices = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSelectHint))]
+    [NotifyPropertyChangedFor(nameof(ResolvedSourceName))]
     private bool _hasLookedUp;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPlaylists))]
@@ -49,6 +52,7 @@ public sealed partial class PlaybackViewModel(
     private IReadOnlyList<PlaybackEpisodeChoice> _localChoices = [];
     private IReadOnlyList<string> _knownAliases = [];
     private string _libraryTitle = string.Empty;
+    private PlaybackSource? _automatic;
     private readonly Dictionary<PlaybackSource, (PlaybackPlaylist Playlist, IReadOnlyList<PlaybackEpisode> Episodes)> _loaded = new();
 
     public async Task LoadAsync(string title, int? episodeCount = null, IReadOnlyList<Episode>? localEpisodes = null,
@@ -73,8 +77,10 @@ public sealed partial class PlaybackViewModel(
             .Select(source => source.NameKey is { } key ? source with { Name = loc.Text(key) } : source)
             .ToArray();
         HasYouTubeKey = await catalog.HasYouTubeKeyAsync();
-        SelectedSource = Sources.FirstOrDefault();
-        OnSelectedSourceChanged(SelectedSource);
+        _automatic = new PlaybackSource(loc.Text("Playback.AutoSource"), null, null);
+        SourceOptions = [_automatic, .. Sources];
+        SourcePreference = _automatic;
+        SelectSource(BestSource());
         RefreshChoices();
         _mediaId = mediaId;
         await RefreshOfflineAsync();
@@ -82,16 +88,56 @@ public sealed partial class PlaybackViewModel(
 
     partial void OnSelectedSourceChanged(PlaybackSource? value)
     {
+        ClearDownloadSelection();
         var result = _results.FirstOrDefault(r => r.Source == value);
         Playlists = result?.Playlists ?? [];
         SelectedPlaylist = value is not null && _loaded.TryGetValue(value, out var loaded)
             ? loaded.Playlist : result?.LoadedPlaylist ?? Playlists.FirstOrDefault();
         UpdateEpisodes(result);
         OnPropertyChanged(nameof(HasChannelSearch));
+        OnPropertyChanged(nameof(ResolvedSourceName));
+    }
+
+    partial void OnSourcePreferenceChanged(PlaybackSource? value)
+    {
+        if (value is not null)
+        {
+            SelectSource(value == _automatic ? BestSource() : value);
+        }
+        OnPropertyChanged(nameof(ResolvedSourceName));
+    }
+
+    public string? ResolvedSourceName => HasLookedUp && SourcePreference == _automatic && SelectedSource is { } source
+        && _results.Any(result => result.Source == source && (result.Episodes.Count > 0 || result.Playlists.Count > 0))
+        ? loc.Format("Playback.MatchedSource", source.Name) : null;
+
+    private PlaybackSource? BestSource()
+        => (_results.FirstOrDefault(r => r.Episodes.Any(e => e.CanPlayInApp))
+            ?? _results.FirstOrDefault(r => r.Episodes.Count > 0)
+            ?? _results.FirstOrDefault(r => r.Playlists.Count > 0)
+            ?? _results.FirstOrDefault(r => !r.Failed && r.Source.Provider != PlaybackProvider.None))?.Source
+            ?? Sources.FirstOrDefault();
+
+    private void SelectSource(PlaybackSource? source)
+    {
+        if (SelectedSource == source)
+        {
+            OnSelectedSourceChanged(source);
+        }
+        else
+        {
+            SelectedSource = source;
+        }
     }
 
     partial void OnSelectedPlaylistChanged(PlaybackPlaylist? value)
-        => UpdateEpisodes(_results.FirstOrDefault(r => r.Source == SelectedSource));
+    {
+        ClearDownloadSelection();
+        UpdateEpisodes(_results.FirstOrDefault(r => r.Source == SelectedSource));
+    }
+
+    private string? EpisodeMessage(PlaybackSource? source)
+        => source is not null && WebsiteEpisodes.Supports(source.Provider) ? loc.Text("Playback.WebsiteEpisodeHint") : null;
 
     private void UpdateEpisodes(PlaybackResult? result)
     {
@@ -100,7 +146,7 @@ public sealed partial class PlaybackViewModel(
             && loaded.Playlist == SelectedPlaylist)
         {
             Episodes = loaded.Episodes;
-            Message = Episodes.Count > 0 ? null : loc.Text("Playback.NoResults");
+            Message = Episodes.Count > 0 ? EpisodeMessage(source) : loc.Text("Playback.NoResults");
             return;
         }
 
@@ -109,9 +155,10 @@ public sealed partial class PlaybackViewModel(
         NeedsTitleConfirmation = Episodes.Count == 0 && result is { Playlists.Count: > 0 };
         Message = result switch
         {
-            _ when Episodes.Count > 0 => null,
+            _ when Episodes.Count > 0 => EpisodeMessage(SelectedSource),
             { Failed: true } => loc.Format("Playback.SourceFailed", result.Source.Name),
             { Playlists.Count: > 0 } => loc.Text("Playback.ChoosePlaylist"),
+            _ when SelectedSource?.IsBrowserOnly == true => loc.Text("Playback.BrowserSourceHint"),
             not null when SelectedSource?.ChannelId is not null && !HasYouTubeKey => loc.Text("Playback.KeyHint"),
             { Source.BrowserTemplate: not null } => loc.Text("Playback.BrowserSourceHint"),
             not null => loc.Text("Playback.NoResults"),
@@ -126,6 +173,7 @@ public sealed partial class PlaybackViewModel(
 
     partial void OnSearchTitleChanged(string value)
     {
+        ClearDownloadSelection();
         if (!HasLookedUp)
         {
             return;
@@ -159,6 +207,7 @@ public sealed partial class PlaybackViewModel(
         FindCommand.Cancel();
         LoadPlaylistCommand.Cancel();
         DownloadSeasonCommand.Cancel();
+        ConfirmDownloadCommand.Cancel();
     }
 
     [RelayCommand]
@@ -178,24 +227,13 @@ public sealed partial class PlaybackViewModel(
         IsBusy = true;
         try
         {
+            // Native results from other sources also supply switchable lines in the player.
             var results = await catalog.SearchAsync(Sources, SearchTitle.Trim(), ct, SearchTitle == _libraryTitle ? _knownAliases : []);
             ct.ThrowIfCancellationRequested();
             _results = results;
             _loaded.Clear();
             HasLookedUp = true;
-            var best = _results.FirstOrDefault(r => r.Episodes.Any(e => e.CanPlayInApp))
-                ?? _results.FirstOrDefault(r => r.Episodes.Count > 0)
-                ?? _results.FirstOrDefault(r => r.Playlists.Count > 0);
-            var source = best?.Source ?? _results.FirstOrDefault(r => !r.Failed && r.Source.Provider != PlaybackProvider.None)?.Source
-                ?? SelectedSource ?? Sources.FirstOrDefault();
-            if (source == SelectedSource)
-            {
-                OnSelectedSourceChanged(source);
-            }
-            else
-            {
-                SelectedSource = source;
-            }
+            SelectSource(SourcePreference == _automatic ? BestSource() : SourcePreference ?? BestSource());
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -217,12 +255,13 @@ public sealed partial class PlaybackViewModel(
         IsBusy = true;
         try
         {
+            ClearDownloadSelection();
             var episodes = await catalog.GetPlaylistAsync(source, playlist, ct);
             ct.ThrowIfCancellationRequested();
             _loaded[source] = (playlist, episodes);
             Episodes = episodes;
             NeedsTitleConfirmation = false;
-            Message = episodes.Count > 0 ? null : loc.Text("Playback.NoResults");
+            Message = episodes.Count > 0 ? EpisodeMessage(source) : loc.Text("Playback.NoResults");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
                                    or InvalidOperationException or RegexMatchTimeoutException or OperationCanceledException)
@@ -252,6 +291,12 @@ public sealed partial class PlaybackViewModel(
         if (choice.Episode is { } episode)
         {
             await OpenEpisodeAsync(episode);
+            return;
+        }
+
+        if (SelectedSource?.IsBrowserOnly == true)
+        {
+            await OpenChannelAsync();
             return;
         }
 

@@ -87,6 +87,13 @@ public sealed class PlaybackCatalogTests
 
         await panel.LoadAsync("A & B");
         Assert.Empty(panel.Episodes);
+        Assert.False(panel.HasLookedUp);
+        Assert.Equal(panel.Sources.Count + 1, panel.SourceOptions.Count);
+        panel.SourcePreference = panel.Sources.Single(s => s.Name == "Second");
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal("Second", panel.SelectedSource!.Name);
+        Assert.Equal("Other source", Assert.Single(panel.Episodes).Title);
+        panel.SourcePreference = panel.SourceOptions[0];
         await panel.FindCommand.ExecuteAsync(null);
         Assert.Equal("First", panel.SelectedSource!.Name);
         Assert.Equal([1, 2], panel.Episodes.Select(e => e.Number!.Value));
@@ -102,6 +109,30 @@ public sealed class PlaybackCatalogTests
         panel.SelectedSource = panel.Sources[0];
         Assert.Empty(panel.Episodes);
         Assert.NotNull(panel.Message);
+    }
+
+    [Theory]
+    [InlineData(PlaybackProvider.Sakura, "/vch/Example.html", "/v/42.html", "/p/42-1-3.html",
+        """<div class="module-card-item-title"><a href="/v/42.html"><strong>Example</strong></a></div>""",
+        """<a class="module-play-list-link" href="/p/42-1-3.html" title="Episode">03</a>""")]
+    [InlineData(PlaybackProvider.Fengche, "/u/?wd=Example", "/p/42/", "/v/42-1-3/",
+        """<a title="Example" href="/p/42/" >""",
+        """<a href="/v/42-1-3/" onclick="play(this)" id="example">03</a>""")]
+    public async Task Website_Episode_Sources_Expose_Numbered_Browser_Links(PlaybackProvider provider, string searchPath,
+        string detailsPath, string episodePath, string searchHtml, string episodeHtml)
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory().OnContent(searchPath, searchHtml, "text/html")
+            .OnContent(detailsPath, episodeHtml, "text/html");
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(item => item.Provider == provider);
+
+        var result = Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None));
+        var episode = Assert.Single(result.Episodes);
+        Assert.Equal(3, episode.Number);
+        Assert.Equal(episodePath, episode.Url.AbsolutePath);
+        Assert.False(episode.CanPlayInApp);
     }
 
     [Fact]
@@ -278,7 +309,9 @@ public sealed class PlaybackCatalogTests
     private sealed class EmptyCache : IPlaybackCache
     {
         public Task<OfflineSeason> LoadAsync(int mediaId) => Task.FromResult(new OfflineSeason(null, []));
+        public Task<IReadOnlyList<int>> ProbeQualitiesAsync(NativePlaybackQueue queue, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<int>>([]);
         public Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
-            IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken) => throw new NotSupportedException();
+            IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null) => throw new NotSupportedException();
     }
 }

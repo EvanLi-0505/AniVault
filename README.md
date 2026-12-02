@@ -7,7 +7,7 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry, no automatic network access.
 
-> Version 2.6.1 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.7.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -43,9 +43,11 @@ in **Settings → Network / online access**. Online requests start only when you
 an online feature, such as **Search online** or **Refresh metadata**.
 
 Use the **Online episodes** panel in a title's details to look up and play episodes using
-Xifan Anime Next, girigiri, or a custom source. The player groups available lines by provider.
-Direct HTTPS video streams play inside AniVault. Website links open in the default browser.
-Use **Download season** to save available episodes to a local folder for offline playback.
+Xifan Anime Next, girigiri, or a custom source. Choose a source before lookup or let AniVault
+match one automatically. Sakura and Fengche offer episode links. AGE and Bahamut open in
+the default browser. The native player groups available lines by provider and has controls
+for always on top and locking the playback controls. Use **Download season** to choose
+a reported resolution and save episodes for offline playback.
 See [Online viewing and source configuration](docs/ONLINE_VIEWING.md).
 
 **Removing AniVault** — delete the app folder (plus the shortcut if you used the installer)
