@@ -127,13 +127,16 @@ public partial class NativePlayerWindow : Window
                 ? Format("Playback.EpisodeFormat", number)
                 : Format("Player.EpisodeHeading", number, entry.DisplayTitle);
         _updatingSelection = true;
-        var items = entry.Lines.Select(line => new PlaybackLineItem(line)).ToArray();
+        var items = entry.Lines.Select(line => new PlaybackLineItem(line))
+            .Concat(entry.Presets.Select(preset => new PlaybackLineItem(preset, Text("Player.OpenEpisodeWebsite"))))
+            .ToArray();
         var grouped = new ListCollectionView(items);
         grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PlaybackLineItem.SourceName)));
         Lines.ItemsSource = grouped;
-        var selected = items.FirstOrDefault(item => item.SourceName == preferred?.SourceName && item.Line.Stream.Name == preferred?.Stream.Name)
-            ?? items.FirstOrDefault(item => item.SourceName == preferred?.SourceName)
-            ?? items.FirstOrDefault();
+        var selected = items.FirstOrDefault(item => item.Line is { } line
+                && item.SourceName == preferred?.SourceName && line.Stream.Name == preferred?.Stream.Name)
+            ?? items.FirstOrDefault(item => item.Line is not null && item.SourceName == preferred?.SourceName)
+            ?? items.FirstOrDefault(item => item.Line is not null);
         Lines.SelectedItem = selected;
         _updatingSelection = false;
         await PlayLineAsync(selected?.Line);
@@ -141,7 +144,24 @@ public partial class NativePlayerWindow : Window
 
     private async void LineChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_closed || _updatingSelection || Lines.SelectedItem is not PlaybackLineItem selected || selected.Line == _line)
+        if (_closed || _updatingSelection || Lines.SelectedItem is not PlaybackLineItem selected)
+        {
+            return;
+        }
+
+        if (selected.Line is not { } line)
+        {
+            _updatingSelection = true;
+            Lines.SelectedItem = _lineItem;
+            _updatingSelection = false;
+            if (selected.Website is { } website)
+            {
+                await OpenWebsiteAsync(website);
+            }
+            return;
+        }
+
+        if (line == _line)
         {
             return;
         }
@@ -151,7 +171,7 @@ public partial class NativePlayerWindow : Window
             _resume = (session.Time, session.Length, DateTimeOffset.UtcNow.AddSeconds(30));
         }
 
-        await PlayLineAsync(selected.Line);
+        await PlayLineAsync(line);
     }
 
     private async Task PlayLineAsync(NativePlaybackLine? line)
@@ -316,9 +336,14 @@ public partial class NativePlayerWindow : Window
             return;
         }
 
+        await OpenWebsiteAsync(line.Stream.Url);
+    }
+
+    private async Task OpenWebsiteAsync(Uri address)
+    {
         try
         {
-            if (!await _browser.OpenAsync(line.Stream.Url))
+            if (!await _browser.OpenAsync(address))
             {
                 SetStatus("Playback.OpenFailed");
             }

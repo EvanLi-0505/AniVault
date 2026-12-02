@@ -14,6 +14,7 @@
         <KeyBinding Key="Escape" Command="{Binding GoBackCommand}" />
     </UserControl.InputBindings>
 
+    <Grid>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,24">
         <StackPanel MaxWidth="960" HorizontalAlignment="Left">
 
@@ -233,4 +234,12 @@
             </Border>
         </StackPanel>
     </ScrollViewer>
+        <Border Style="{StaticResource Card}" Background="{DynamicResource Brush.SurfaceAlt}" MaxWidth="430"
+                BorderBrush="{DynamicResource Brush.StatusOnHold}" VerticalAlignment="Bottom" HorizontalAlignment="Right"
+                IsHitTestVisible="False" Margin="24" Padding="15,10"
+                Visibility="{Binding Playback.ToastMessage, Converter={StaticResource NotEmptyToVisible}}">
+            <TextBlock Text="{Binding Playback.ToastMessage}" Style="{StaticResource Text.Secondary}"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+    </Grid>
 </UserControl>

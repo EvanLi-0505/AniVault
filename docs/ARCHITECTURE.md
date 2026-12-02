@@ -57,11 +57,13 @@ view model. Its folder picker uses the download window as owner. Opening the win
 the quality check and download each start from their own command.
 Built-in provider adapters return episode lists and line descriptors. The catalogue resolves
 a descriptor after a user selects it, so temporary stream links do not go into the local library.
-The detail view supplies its local episode count, names and title aliases without a network lookup.
+The detail view supplies its local episode count, names and title aliases before any online lookup.
 The catalogue and launchers independently enforce `network.onlineWatchEnabled`,
-which defaults to enabled. Navigation reads only local settings.
-Lookups and playback start from explicit buttons and leave
-watch status, ratings, notes, and the local episode checklist to the library.
+which defaults to enabled. The app restores playback preferences locally on startup.
+Sources with opt-in episode lookup are queried after the user opens a title. The preset lookup
+runs off the UI thread, has independent deadlines per source, and uses the same unique-match
+rules as the manual search. Playback and downloads still start from explicit actions.
+Watch status, ratings, notes, and the local episode checklist stay local.
 
 The native session queues VLC commands on a worker and exposes timing and playback
 state from VLC events. The WPF window owns chrome and input. For future danmaku,

@@ -104,6 +104,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
     }
 
     public PlaybackViewModel Playback { get; }
+    internal bool AllowPresetLookup { get; set; } = true;
 
     public ObservableCollection<EpisodeRowViewModel> Episodes { get; } = new();
 
@@ -138,6 +139,10 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
             var aliases = $"{_media.OriginalTitle}\n{_media.AlternativeTitles}"
                 .Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             await Playback.LoadAsync(Title, _media.EpisodeCount, _media.Episodes, aliases, _media.Id);
+            if (AllowPresetLookup && ReferenceEquals(_navigation.CurrentViewModel, this))
+            {
+                _ = Playback.LoadPresetEpisodesCommand.ExecuteAsync(null);
+            }
         }
         catch (Exception ex)
         {

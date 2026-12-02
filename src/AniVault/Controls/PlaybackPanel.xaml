@@ -118,6 +118,14 @@
                 </Expander>
             </StackPanel>
 
+            <DockPanel Margin="0,10,0,0"
+                       Visibility="{Binding IsLoadingPresets, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Cancel}" Style="{StaticResource Button.Ghost}"
+                        Command="{Binding CancelLookupCommand}" Margin="8,0,0,0" />
+                <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Playback.PresetLoading}" Style="{StaticResource Text.Secondary}"
+                           VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ProgressBar Height="4" IsIndeterminate="True" Style="{StaticResource BusyBar}" />
+            </DockPanel>
             <DockPanel Margin="0,10,0,0">
                 <DockPanel.Style>
                     <Style TargetType="DockPanel">

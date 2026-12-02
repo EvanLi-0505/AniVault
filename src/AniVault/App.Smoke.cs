@@ -59,7 +59,11 @@ public partial class App
         var media = await _services!.GetRequiredService<IMediaService>().GetRecentlyAddedAsync(1);
         if (media.Count > 0)
         {
-            nav.NavigateToDetail<MediaDetailViewModel>(vm => vm.MediaId = media[0].Id);
+            nav.NavigateToDetail<MediaDetailViewModel>(vm =>
+            {
+                vm.MediaId = media[0].Id;
+                vm.AllowPresetLookup = false;
+            });
             await Task.Delay(600);
             _logger!.LogInformation("Smoke: opened detail for media {Id}.", media[0].Id);
         }

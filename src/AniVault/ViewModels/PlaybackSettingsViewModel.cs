@@ -18,14 +18,27 @@ public sealed partial class PlaybackSettingsViewModel(
     IPlaybackCatalog catalog, IDialogService dialogs, ILocalizationService loc) : ViewModelBase
 {
     public ObservableCollection<CustomPlaybackSource> CustomSources { get; } = [];
-    [ObservableProperty] private CustomPlaybackSource? _selectedSource;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAutoLoadCustom))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedCustom))]
+    private CustomPlaybackSource? _selectedSource;
     [ObservableProperty] private bool _hasYouTubeKey;
     [ObservableProperty] private string? _message;
     [ObservableProperty] private IReadOnlyList<BuiltInSourceChoice> _builtInSources = [];
-    [ObservableProperty] private BuiltInSourceChoice? _selectedBuiltIn;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAutoLoadBuiltIn))]
+    private BuiltInSourceChoice? _selectedBuiltIn;
     [ObservableProperty] private string _siteAddress = string.Empty;
     [ObservableProperty] private string _apiAddress = string.Empty;
     [ObservableProperty] private bool _sourceEnabled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAutoLoadBuiltIn))]
+    private bool _builtInPreset;
+    [ObservableProperty] private bool _builtInAutoLoad;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAutoLoadCustom))]
+    private bool _customPreset;
+    [ObservableProperty] private bool _customAutoLoad;
     [ObservableProperty] private string? _builtInMessage;
 
     public override async Task LoadAsync()
@@ -56,9 +69,21 @@ public sealed partial class PlaybackSettingsViewModel(
         SiteAddress = value is null ? string.Empty : EditableAddress(value.Source.Current) ?? string.Empty;
         ApiAddress = value?.Source.Current.ApiOrigin ?? string.Empty;
         SourceEnabled = value?.Source.Enabled == true;
+        BuiltInPreset = value?.Source.Current.IsPreset == true;
+        BuiltInAutoLoad = value?.Source.Current.AutoLoadEpisodes == true;
         BuiltInMessage = null;
         OnPropertyChanged(nameof(BuiltInAddressHint));
     }
+
+    partial void OnSelectedSourceChanged(CustomPlaybackSource? value)
+    {
+        CustomPreset = value?.IsPreset == true;
+        CustomAutoLoad = value?.AutoLoadEpisodes == true && CanAutoLoadCustom;
+    }
+
+    public bool CanAutoLoadBuiltIn => BuiltInPreset && SelectedBuiltIn is { Source.Current.IsBrowserOnly: false };
+    public bool CanAutoLoadCustom => CustomPreset && SelectedSource is { BrowserOnly: false };
+    public bool HasSelectedCustom => SelectedSource is not null;
 
     public string BuiltInAddressHint => loc.Text(SelectedBuiltIn?.Source.Original.Provider == PlaybackProvider.None
         ? "Playback.BrowserOverrideHint" : "Playback.OriginOverrideHint");
@@ -70,7 +95,8 @@ public sealed partial class PlaybackSettingsViewModel(
     private Task SaveBuiltInAsync() => SelectedBuiltIn is { } choice
         ? StoreBuiltInAsync(choice.Source, new BuiltInPlaybackOptions(
             Override(SiteAddress, EditableAddress(choice.Source.Original)),
-            Override(ApiAddress, choice.OriginalApi), Disabled: !SourceEnabled))
+            Override(ApiAddress, choice.OriginalApi), Disabled: !SourceEnabled,
+            IsPreset: BuiltInPreset, AutoLoadEpisodes: BuiltInAutoLoad && CanAutoLoadBuiltIn))
         : Task.CompletedTask;
 
     [RelayCommand]
@@ -114,6 +140,20 @@ public sealed partial class PlaybackSettingsViewModel(
 
     [RelayCommand]
     private Task EditSourceAsync() => SelectedSource is { } source ? EditAsync(source, source.BrowserOnly) : Task.CompletedTask;
+
+    [RelayCommand]
+    private async Task SaveCustomPresetAsync()
+    {
+        if (SelectedSource is not { } source)
+        {
+            return;
+        }
+        var replacement = source with { IsPreset = CustomPreset, AutoLoadEpisodes = CustomAutoLoad && CanAutoLoadCustom };
+        await catalog.SaveCustomSourcesAsync(CustomSources.Select(item => ReferenceEquals(item, source) ? replacement : item).ToArray());
+        await LoadAsync();
+        SelectedSource = CustomSources.FirstOrDefault(item => item == replacement);
+        Message = loc.Text("Playback.SourcesSaved");
+    }
 
     [RelayCommand]
     private async Task RemoveSourceAsync()
@@ -171,7 +211,8 @@ public sealed partial class PlaybackSettingsViewModel(
             return;
         }
 
-        var replacement = new CustomPlaybackSource(name.Trim(), url.Trim(), browserOnly);
+        var replacement = new CustomPlaybackSource(name.Trim(), url.Trim(), browserOnly,
+            original?.IsPreset == true, original?.AutoLoadEpisodes == true);
         if (!PlaybackCatalog.IsValidSource(replacement))
         {
             Message = addressHint;

@@ -69,6 +69,11 @@
                     </StackPanel>
                     <ListBox x:Name="Lines" Grid.Row="1" SelectionChanged="LineChanged"
                              TextSearch.TextPath="Label" AutomationProperties.Name="{loc:Loc Player.Sources}" Style="{StaticResource PlayerList}">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource NavItem}">
+                                <Setter Property="IsEnabled" Value="{Binding CanSelect}" />
+                            </Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.GroupStyle>
                             <GroupStyle>
                                 <GroupStyle.HeaderTemplate>
@@ -101,6 +106,18 @@
                                                     <DataTrigger Binding="{Binding Status}" Value="Failed">
                                                         <Setter Property="Text" Value="{loc:Loc Player.LineUnavailable}" />
                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="NotLoaded">
+                                                        <Setter Property="Text" Value="{loc:Loc Player.PresetNotLoaded}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="NeedsConfirmation">
+                                                        <Setter Property="Text" Value="{loc:Loc Player.PresetNeedsConfirmation}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="NoEpisode">
+                                                        <Setter Property="Text" Value="{loc:Loc Player.PresetNoEpisode}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Browser">
+                                                        <Setter Property="Text" Value="{loc:Loc Player.PresetBrowser}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>

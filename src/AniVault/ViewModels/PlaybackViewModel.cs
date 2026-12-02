@@ -8,6 +8,7 @@ using AniVault.Playback;
 using AniVault.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 
 namespace AniVault.ViewModels;
 
@@ -20,11 +21,13 @@ public sealed record PlaybackEpisodeChoice(int? Number, string Title, PlaybackEp
 
 public sealed partial class PlaybackViewModel(
     IPlaybackCatalog catalog, IPlaybackLauncher launcher, INativePlaybackLauncher native, ILocalizationService loc,
-    IPlaybackCache cache, ISeasonDownloadLauncher downloadLauncher) : ViewModelBase
+    IPlaybackCache cache, ISeasonDownloadLauncher downloadLauncher, ILogger<PlaybackViewModel>? logger = null) : ViewModelBase
 {
     [ObservableProperty] private bool _enabled;
     [ObservableProperty] private string _searchTitle = string.Empty;
     [ObservableProperty] private string? _message;
+    [ObservableProperty] private string? _toastMessage;
+    [ObservableProperty] private bool _isLoadingPresets;
     [ObservableProperty] private bool _hasYouTubeKey;
     [ObservableProperty] private IReadOnlyList<PlaybackSource> _sources = [];
     [ObservableProperty] private IReadOnlyList<PlaybackSource> _sourceOptions = [];
@@ -53,13 +56,16 @@ public sealed partial class PlaybackViewModel(
     private IReadOnlyList<string> _knownAliases = [];
     private string _libraryTitle = string.Empty;
     private PlaybackSource? _automatic;
+    private int _toastSequence;
     private readonly Dictionary<PlaybackSource, (PlaybackPlaylist Playlist, IReadOnlyList<PlaybackEpisode> Episodes)> _loaded = new();
 
     public async Task LoadAsync(string title, int? episodeCount = null, IReadOnlyList<Episode>? localEpisodes = null,
         IReadOnlyList<string>? knownAliases = null, int mediaId = 0)
     {
         CancelLookup();
+        OpenChoiceCommand.Cancel();
         CancelSeasonDownload();
+        DismissToast();
         _results = [];
         _loaded.Clear();
         HasLookedUp = false;
@@ -76,6 +82,7 @@ public sealed partial class PlaybackViewModel(
                 : new PlaybackEpisodeChoice(number, loc.Format("Playback.EpisodeFormat", number), ShowNumber: false)).ToArray();
         Sources = (await catalog.GetSourcesAsync())
             .Select(source => source.NameKey is { } key ? source with { Name = loc.Text(key) } : source)
+            .OrderByDescending(source => source.IsPreset)
             .ToArray();
         HasYouTubeKey = await catalog.HasYouTubeKeyAsync();
         _automatic = new PlaybackSource(loc.Text("Playback.AutoSource"), null, null);
@@ -115,12 +122,19 @@ public sealed partial class PlaybackViewModel(
         ? loc.Format("Playback.MatchedSource", source.Name) : null;
 
     private PlaybackSource? BestSource()
-        => (_results.FirstOrDefault(r => !WebsiteEpisodes.Supports(r.Source.Provider) && r.Episodes.Any(e => e.CanPlayInApp))
-            ?? _results.FirstOrDefault(r => r.Episodes.Any(e => e.CanPlayInApp))
-            ?? _results.FirstOrDefault(r => r.Episodes.Count > 0)
-            ?? _results.FirstOrDefault(r => r.Playlists.Count > 0)
-            ?? _results.FirstOrDefault(r => !r.Failed && r.Source.Provider != PlaybackProvider.None))?.Source
+        => BestMatch(_results.Where(result => result.Source.IsPreset))
+            ?? BestMatch(_results)
+            ?? Sources.FirstOrDefault(source => source.IsPreset && !source.IsBrowserOnly)
             ?? Sources.FirstOrDefault();
+
+    private static PlaybackSource? BestMatch(IEnumerable<PlaybackResult> results)
+    {
+        var matches = results as IReadOnlyList<PlaybackResult> ?? results.ToArray();
+        return (matches.FirstOrDefault(r => !WebsiteEpisodes.Supports(r.Source.Provider) && r.Episodes.Any(e => e.CanPlayInApp))
+            ?? matches.FirstOrDefault(r => r.Episodes.Any(e => e.CanPlayInApp))
+            ?? matches.FirstOrDefault(r => r.Episodes.Count > 0)
+            ?? matches.FirstOrDefault(r => r.Playlists.Count > 0))?.Source;
+    }
 
     private void SelectSource(PlaybackSource? source)
     {
@@ -179,6 +193,8 @@ public sealed partial class PlaybackViewModel(
 
     partial void OnSearchTitleChanged(string value)
     {
+        CancelLookup();
+        OpenChoiceCommand.Cancel();
         ClearDownloadSelection();
         if (!HasLookedUp)
         {
@@ -212,18 +228,76 @@ public sealed partial class PlaybackViewModel(
     {
         FindCommand.Cancel();
         LoadPlaylistCommand.Cancel();
+        LoadPresetEpisodesCommand.Cancel();
     }
 
     public void ClosePlaybackPanel()
     {
         CancelLookup();
+        OpenChoiceCommand.Cancel();
         CancelSeasonDownload();
+        DismissToast();
         downloadLauncher.Close(this);
+    }
+
+    [RelayCommand]
+    private async Task LoadPresetEpisodesAsync(CancellationToken ct)
+    {
+        var sources = Sources.Where(source => source.IsPreset && source.AutoLoadEpisodes).ToArray();
+        if (sources.Length == 0 || !Enabled || string.IsNullOrWhiteSpace(SearchTitle) || IsBusy)
+        {
+            return;
+        }
+
+        IsLoadingPresets = true;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            await LookupAsync(sources, deadline.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                ApplyLookupResults(sources.Select(source => new PlaybackResult(source, [], [], Failed: true)).ToArray());
+            }
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning("Preset episode lookup failed: {Failure}", ex.GetType().Name);
+            if (!ct.IsCancellationRequested)
+            {
+                ApplyLookupResults(sources.Select(source => new PlaybackResult(source, [], [], Failed: true)).ToArray());
+            }
+        }
+        finally
+        {
+            IsLoadingPresets = false;
+        }
+    }
+
+    private async Task LookupAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct)
+    {
+        var title = SearchTitle.Trim();
+        var aliases = SearchTitle == _libraryTitle ? _knownAliases : [];
+        var results = await Task.Run(() => catalog.SearchAsync(sources, title, ct, aliases), ct).WaitAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        ApplyLookupResults(results);
+    }
+
+    private void ApplyLookupResults(IReadOnlyList<PlaybackResult> results)
+    {
+        _results = results;
+        _loaded.Clear();
+        HasLookedUp = true;
+        SelectSource(SourcePreference == _automatic ? BestSource() : SourcePreference ?? BestSource());
     }
 
     [RelayCommand]
     private async Task FindAsync(CancellationToken ct)
     {
+        LoadPresetEpisodesCommand.Cancel();
         if (string.IsNullOrWhiteSpace(SearchTitle))
         {
             Message = loc.Text("Playback.EnterTitle");
@@ -239,12 +313,7 @@ public sealed partial class PlaybackViewModel(
         try
         {
             // Native results from other sources also supply switchable lines in the player.
-            var results = await catalog.SearchAsync(Sources, SearchTitle.Trim(), ct, SearchTitle == _libraryTitle ? _knownAliases : []);
-            ct.ThrowIfCancellationRequested();
-            _results = results;
-            _loaded.Clear();
-            HasLookedUp = true;
-            SelectSource(SourcePreference == _automatic ? BestSource() : SourcePreference ?? BestSource());
+            await LookupAsync(Sources, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -292,7 +361,7 @@ public sealed partial class PlaybackViewModel(
     private Task OpenChannelAsync() => OpenAsync(SelectedSource?.BuildBrowserLink(SearchTitle.Trim()));
 
     [RelayCommand]
-    private async Task OpenChoiceAsync(PlaybackEpisodeChoice? choice)
+    private async Task OpenChoiceAsync(PlaybackEpisodeChoice? choice, CancellationToken ct)
     {
         if (choice is null || IsBusy)
         {
@@ -301,6 +370,7 @@ public sealed partial class PlaybackViewModel(
 
         if (choice.Episode is { } episode)
         {
+            DismissToast();
             await OpenEpisodeAsync(episode);
             return;
         }
@@ -311,24 +381,70 @@ public sealed partial class PlaybackViewModel(
             return;
         }
 
-        if (!HasLookedUp)
+        if (IsLoadingPresets && LoadPresetEpisodesCommand.ExecutionTask is { } pending)
         {
-            await FindCommand.ExecuteAsync(null);
-            if (!HasLookedUp)
+            ShowToast("Playback.PresetLoading");
+            try
+            {
+                await pending.WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
         }
 
+        if (ct.IsCancellationRequested || IsBusy)
+        {
+            return;
+        }
+
+        if (!HasLookedUp || SelectedSource is { } source && !_results.Any(result => result.Source == source))
+        {
+            await FindCommand.ExecuteAsync(null);
+            if (!HasLookedUp || ct.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+
+        if (NeedsTitleConfirmation)
+        {
+            ShowToast("Playback.EpisodesNotLoaded");
+            return;
+        }
+
         var matches = Episodes.Where(candidate => candidate.Number == choice.Number).Take(2).ToArray();
         if (matches.Length == 1)
         {
+            DismissToast();
             await OpenEpisodeAsync(matches[0]);
         }
-        else if (Episodes.Count > 0)
+        else
         {
-            Message = loc.Text("Playback.EpisodeNotMatched");
+            ShowToast(Episodes.Count == 0 ? "Playback.EpisodesNotLoaded" : "Playback.EpisodeNotMatched");
         }
+    }
+
+    private void ShowToast(string key)
+    {
+        ToastMessage = loc.Text(key);
+        _ = DismissToastAfterDelayAsync(++_toastSequence);
+    }
+
+    private async Task DismissToastAfterDelayAsync(int sequence)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        if (sequence == _toastSequence)
+        {
+            DismissToast();
+        }
+    }
+
+    private void DismissToast()
+    {
+        _toastSequence++;
+        ToastMessage = null;
     }
 
     [RelayCommand]
@@ -345,8 +461,9 @@ public sealed partial class PlaybackViewModel(
     private NativePlaybackQueue BuildOnlineQueue(PlaybackSource source, string title, bool includeOtherEpisodes = false)
     {
         var alternatives = _results.Select(result => _loaded.TryGetValue(result.Source, out var loaded)
-            ? result with { Episodes = loaded.Episodes } : result).ToArray();
-        var queue = NativePlaybackQueues.Create(title, source, Episodes, alternatives, includeOtherEpisodes);
+            ? result with { Episodes = loaded.Episodes, LoadedPlaylist = loaded.Playlist } : result).ToArray();
+        var presets = includeOtherEpisodes ? [] : Sources.Where(candidate => candidate.IsPreset).ToArray();
+        var queue = NativePlaybackQueues.Create(title, source, Episodes, alternatives, includeOtherEpisodes, presets);
         var knownTitles = _localChoices.Where(choice => choice.Number is not null && choice.ShowNumber)
             .ToDictionary(choice => choice.Number!.Value, choice => choice.Title);
         return queue with

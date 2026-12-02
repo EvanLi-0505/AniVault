@@ -166,6 +166,11 @@
                         </StackPanel>
                         <TextBlock Text="{Binding BuiltInAddressHint}" Style="{StaticResource Text.Muted}" Margin="0,6,0,0" TextWrapping="Wrap" />
                         <CheckBox Content="{loc:Loc Playback.EnableSource}" IsChecked="{Binding SourceEnabled}" Margin="0,10,0,0" />
+                        <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding BuiltInPreset}" Margin="0,6,0,0" />
+                        <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding BuiltInAutoLoad}"
+                                  IsEnabled="{Binding CanAutoLoadBuiltIn}" Margin="16,4,0,0" />
+                        <TextBlock Text="{loc:Loc Playback.SourcePresetHint}" Style="{StaticResource Text.Muted}"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" />
                         <WrapPanel Margin="0,10,0,0">
                             <Button Content="{loc:Loc Common.Save}" Style="{StaticResource Button.Primary}" Command="{Binding SaveBuiltInCommand}" />
                             <Button Content="{loc:Loc Playback.ResetSource}" Style="{StaticResource Button.Ghost}"
@@ -197,6 +202,13 @@
                                       DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.SourceName}" Margin="0,6,0,0" />
                             <TextBlock Text="{Binding SelectedSource.UrlTemplate, TargetNullValue=''}" TextWrapping="Wrap"
                                        Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+                            <StackPanel Visibility="{Binding HasSelectedCustom, Converter={StaticResource BoolToVisibility}}">
+                                <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding CustomPreset}" Margin="0,8,0,0" />
+                                <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding CustomAutoLoad}"
+                                          IsEnabled="{Binding CanAutoLoadCustom}" Margin="16,4,0,0" />
+                                <Button Content="{loc:Loc Playback.SaveSourcePreset}" Command="{Binding SaveCustomPresetCommand}"
+                                        Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                            </StackPanel>
                             <WrapPanel Margin="0,6,0,0">
                                 <Button Content="{loc:Loc Playback.AddSource}" Style="{StaticResource Button.Ghost}" Command="{Binding AddSourceCommand}" />
                                 <Button Content="{loc:Loc Playback.AddWebsite}" Style="{StaticResource Button.Ghost}" Command="{Binding AddWebsiteCommand}" Margin="8,0,0,0" />

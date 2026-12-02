@@ -5,9 +5,9 @@
 **English** · [简体中文](README.zh-CN.md)
 
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
-SQLite storage, no web components, no telemetry, no automatic network access.
+SQLite storage, no web components, no telemetry. Startup stays offline.
 
-> Version 2.9.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.10.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -49,7 +49,8 @@ attempted line, supports always on top
 and stays open when you minimize the main window. Providers that require their own web player
 offer browser links. Use **Episode downloads** to check resolutions, choose a destination,
 and open downloaded episodes. **Settings → Playback sources** shows and lets you update or
-disable built-in sources.
+disable built-in sources. Save preferred sources as presets and optionally look up their
+episodes when you open a title.
 See [Online viewing and source configuration](docs/ONLINE_VIEWING.md).
 
 **Removing AniVault** — delete the app folder (plus the shortcut if you used the installer)

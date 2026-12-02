@@ -1,6 +1,15 @@
 # Implementation status
 
-**2.9.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.10.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.10.0
+
+- Clicking a local episode without a loaded online counterpart shows a toast.
+- Choose playback presets in Settings. The app restores preset preferences locally, and
+  an opt-in setting looks up episodes when a title opens. Automatic lookup uses unique
+  title matches, respects the online viewing switch, and gives each source its own deadline.
+- The player includes matching preset lines and displays the state of other presets for
+  the current episode, including website links when available.
 
 ## 2.9.0
 

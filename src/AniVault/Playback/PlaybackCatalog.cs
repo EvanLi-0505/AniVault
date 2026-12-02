@@ -2,20 +2,21 @@ using System.IO;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AniVault.Models;
 using AniVault.Services;
 using Microsoft.Extensions.Logging;
 
 namespace AniVault.Playback;
 
-public sealed record CustomPlaybackSource(string Name, string UrlTemplate, bool BrowserOnly = false)
+public sealed record CustomPlaybackSource(string Name, string UrlTemplate, bool BrowserOnly = false,
+    bool IsPreset = false, bool AutoLoadEpisodes = false)
 {
     public override string ToString() => Name;
 }
 public sealed record PlaybackSource(
     string Name, string? ChannelId, string? UrlTemplate, string? BrowserTemplate = null, string? NameKey = null,
-    PlaybackProvider Provider = PlaybackProvider.None, string? ApiOrigin = null)
+    PlaybackProvider Provider = PlaybackProvider.None, string? ApiOrigin = null,
+    bool IsPreset = false, bool AutoLoadEpisodes = false)
 {
     public override string ToString() => Name;
     public bool IsBrowserOnly => Provider == PlaybackProvider.None && ChannelId is null && UrlTemplate is null;
@@ -101,8 +102,9 @@ public sealed partial class PlaybackCatalog(
         var custom = await GetCustomSourcesAsync();
         var builtIn = await GetBuiltInSourcesAsync();
         return [.. custom.Select(s => s.BrowserOnly
-            ? new PlaybackSource(s.Name, null, null, s.UrlTemplate)
-            : new PlaybackSource(s.Name, null, s.UrlTemplate)), .. builtIn.Where(item => item.Enabled).Select(item => item.Current)];
+            ? new PlaybackSource(s.Name, null, null, s.UrlTemplate, IsPreset: s.IsPreset)
+            : new PlaybackSource(s.Name, null, s.UrlTemplate, IsPreset: s.IsPreset, AutoLoadEpisodes: s.IsPreset && s.AutoLoadEpisodes)),
+            .. builtIn.Where(item => item.Enabled).Select(item => item.Current)];
     }
 
     public async Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync()
@@ -241,54 +243,59 @@ public sealed partial class PlaybackCatalog(
         var token = deadline.Token;
         try
         {
-            if (source.Provider == PlaybackProvider.Xifan)
-            {
-                return await XifanPlayback.SearchAsync(client, source, title, knownAliases, token);
-            }
-
-            if (source.Provider == PlaybackProvider.Girigiri)
-            {
-                return await GirigiriPlayback.SearchAsync(client, source, title, knownAliases, token);
-            }
-
-            if (WebsiteEpisodes.Supports(source.Provider))
-            {
-                return await WebsiteEpisodes.SearchAsync(client, source, title, knownAliases, token);
-            }
-
-            if (source.UrlTemplate is { } template &&
-                TryHttpsUrl(template.Replace("{title}", Uri.EscapeDataString(title), StringComparison.Ordinal)) is { } endpoint)
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-                using var document = await ReadJsonAsync(client, request, token);
-                if (document.RootElement.ValueKind != JsonValueKind.Object
-                    || !document.RootElement.TryGetProperty("episodes", out var array) || array.ValueKind != JsonValueKind.Array)
-                {
-                    throw new JsonException("Playback source must return an episodes array.");
-                }
-
-                var episodes = array.EnumerateArray()
-                    .Where(item => item.ValueKind == JsonValueKind.Object)
-                    .Select(ReadEpisode)
-                    .OfType<PlaybackEpisode>()
-                    .DistinctBy(item => item.Url)
-                    .Take(150)
-                    .OrderBy(item => item.Number ?? int.MaxValue)
-                    .ToArray();
-                return new PlaybackResult(source, episodes, []);
-            }
-
-            return source.ChannelId is not null && key is not null && IsValidYouTubeKey(key)
-                ? await YouTubePlayback.SearchAsync(client, source, title, key, token)
-                : new PlaybackResult(source, [], []);
+            return await SearchSourceCoreAsync(client, source, title, key, knownAliases, token).WaitAsync(token);
         }
-        catch (Exception ex) when ((ex is HttpRequestException or IOException or JsonException or InvalidOperationException or RegexMatchTimeoutException
-                                    or OperationCanceledException) && !ct.IsCancellationRequested)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger?.LogWarning("Episode lookup for {Source} failed: {Reason}", source.Name,
                 ex is OperationCanceledException ? "Lookup timed out" : ex.GetType().Name);
             return new PlaybackResult(source, [], [], Failed: true);
         }
+    }
+
+    private static async Task<PlaybackResult> SearchSourceCoreAsync(
+        HttpClient client, PlaybackSource source, string title, string? key, IReadOnlyList<string> knownAliases, CancellationToken token)
+    {
+        if (source.Provider == PlaybackProvider.Xifan)
+        {
+            return await XifanPlayback.SearchAsync(client, source, title, knownAliases, token);
+        }
+
+        if (source.Provider == PlaybackProvider.Girigiri)
+        {
+            return await GirigiriPlayback.SearchAsync(client, source, title, knownAliases, token);
+        }
+
+        if (WebsiteEpisodes.Supports(source.Provider))
+        {
+            return await WebsiteEpisodes.SearchAsync(client, source, title, knownAliases, token);
+        }
+
+        if (source.UrlTemplate is { } template &&
+            TryHttpsUrl(template.Replace("{title}", Uri.EscapeDataString(title), StringComparison.Ordinal)) is { } endpoint)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            using var document = await ReadJsonAsync(client, request, token);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("episodes", out var array) || array.ValueKind != JsonValueKind.Array)
+            {
+                throw new JsonException("Playback source must return an episodes array.");
+            }
+
+            var episodes = array.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.Object)
+                .Select(ReadEpisode)
+                .OfType<PlaybackEpisode>()
+                .DistinctBy(item => item.Url)
+                .Take(150)
+                .OrderBy(item => item.Number ?? int.MaxValue)
+                .ToArray();
+            return new PlaybackResult(source, episodes, []);
+        }
+
+        return source.ChannelId is not null && key is not null && IsValidYouTubeKey(key)
+            ? await YouTubePlayback.SearchAsync(client, source, title, key, token)
+            : new PlaybackResult(source, [], []);
     }
 
     private static PlaybackEpisode? ReadEpisode(JsonElement item)

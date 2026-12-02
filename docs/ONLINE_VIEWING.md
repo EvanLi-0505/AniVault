@@ -39,6 +39,12 @@ new HTTPS origin of a compatible site. The adapter keeps its existing episode ro
 Xifan and girigiri also show a separate API origin. **Restore defaults** restores both
 addresses and enables the source.
 
+Mark a source as a preset to keep it at the top of the source picker and listed in the player.
+Enable automatic episode lookup separately to search that source when you open a title.
+Opening the app restores local settings. If a title requires confirmation, select it in the
+detail page and use **Load episodes**. Failed and timed-out sources can be edited or disabled
+in Settings.
+
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
   key. Save it in **Settings → Playback sources → Custom sources and YouTube API key**.
   The key is encrypted for the current Windows user. Channel search and Bilibili Anime open in
@@ -116,6 +122,9 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
 「设置 → 播放源管理」位于元数据提供方下方。可查看内置来源的原始网址、修改地址或停用来源。
 使用逐集接口的内置来源可替换 HTTPS 根地址，原有搜索和播放路径保持适用。稀饭和 girigiri 也可以单独修改 API 地址。
 点「恢复默认」可还原原始地址并重新启用来源。
+勾选「启动后使用此来源预设」后，来源会优先显示在详情页选择框，也会列在播放器的换源列表中。
+再勾选自动查找，可在打开详情时加载能唯一匹配的剧集。作品有歧义时，请在详情页确认并加载剧集。
+某个来源超时后可以继续尝试其他来源，也可以在设置中修改地址或停用。
 
 - 哔哩哔哩番剧和 YouTube 频道可在浏览器打开。Muse Asia 和 Ani-One Asia 的应用内查询
   需要在设置中填写 YouTube Data API v3 密钥。可观看的内容受平台和地区限制。

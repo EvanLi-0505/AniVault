@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Threading;
 using AniVault.Models;
 using AniVault.Playback;
@@ -68,10 +69,13 @@ public sealed class PlaybackCatalogTests
         var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
         var original = (await catalog.GetBuiltInSourcesAsync()).Single(item => item.Original.Provider == PlaybackProvider.Fengche);
         Assert.False(await catalog.SaveBuiltInSourceAsync(original.Id, new("https://mirror.example/some/path")));
-        Assert.True(await catalog.SaveBuiltInSourceAsync(original.Id, new("https://mirror.example/")));
+        Assert.True(await catalog.SaveBuiltInSourceAsync(original.Id,
+            new("https://mirror.example/", IsPreset: true, AutoLoadEpisodes: true)));
 
         var saved = (await catalog.GetBuiltInSourcesAsync()).Single(item => item.Id == original.Id);
         Assert.Equal(original.Original.BrowserTemplate, saved.Original.BrowserTemplate);
+        Assert.True(saved.Current.IsPreset);
+        Assert.True(saved.Current.AutoLoadEpisodes);
         Assert.Equal("https://mirror.example/u/?wd=Example", saved.Current.BuildBrowserLink("Example")!.AbsoluteUri);
         var source = Assert.Single(await catalog.GetSourcesAsync(), item => item.Provider == PlaybackProvider.Fengche);
         var lookup = Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None));
@@ -86,6 +90,106 @@ public sealed class PlaybackCatalogTests
         Assert.Null(await catalog.ResolveStreamAsync(stream, CancellationToken.None));
         Assert.True(await catalog.SaveBuiltInSourceAsync(original.Id, new()));
         Assert.Contains(await catalog.GetSourcesAsync(), item => item == original.Original);
+    }
+
+    [Fact]
+    public async Task Clicking_A_Local_Episode_With_Unconfirmed_Title_Shows_A_Toast()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory().On("/api.php/Vod/get_list", """
+            {"info":{"rows":[{"vod_id":12,"vod_name":"Example Season Two"},{"vod_id":13,"vod_name":"Example Special"}]}}
+            """);
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var lancer = new FakeNativeLauncher();
+        var loc = new LocalizationService(settings);
+        var panel = new PlaybackViewModel(catalog, new FakeLauncher(), lancer, loc, new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 1);
+        panel.SourcePreference = panel.Sources.Single(source => source.Provider == PlaybackProvider.Girigiri);
+        await panel.FindCommand.ExecuteAsync(null);
+
+        Assert.True(panel.NeedsTitleConfirmation);
+        await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
+        Assert.Equal(loc.Text("Playback.EpisodesNotLoaded"), panel.ToastMessage);
+        Assert.Null(lancer.Queue);
+        panel.ClosePlaybackPanel();
+        Assert.Null(panel.ToastMessage);
+    }
+
+    [Fact]
+    public async Task Presets_Stay_Local_Until_Lookup_And_A_Stalled_Source_Does_Not_Block_Playback()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new PresetHttpFactory();
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        await catalog.SaveCustomSourcesAsync([
+            new("Stalled", "https://stall.example/?title={title}", IsPreset: true, AutoLoadEpisodes: true),
+            new("Working", "https://working.example/?title={title}", IsPreset: true, AutoLoadEpisodes: true),
+            new("Other line", "https://alternate.example/?title={title}", IsPreset: true, AutoLoadEpisodes: true),
+            new("Manual", "https://manual.example/?title={title}", IsPreset: true),
+            new("Website", "https://browser.example/?title={title}", BrowserOnly: true, IsPreset: true, AutoLoadEpisodes: true),
+        ]);
+        var native = new FakeNativeLauncher();
+        var panel = new PlaybackViewModel(catalog, new FakeLauncher(), native, new LocalizationService(settings),
+            new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 1);
+        Assert.Empty(http.RequestedHosts);
+
+        var loading = panel.LoadPresetEpisodesCommand.ExecuteAsync(null);
+        try
+        {
+            await http.StalledStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.True(panel.IsLoadingPresets);
+            Assert.False(panel.IsBusy);
+            await loading.WaitAsync(TimeSpan.FromSeconds(11));
+            Assert.Equal("Working", panel.SelectedSource!.Name);
+            Assert.Equal(["alternate.example", "stall.example", "working.example"], http.RequestedHosts.Order());
+
+            await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
+            var entry = Assert.Single(native.Queue!.Entries);
+            Assert.Equal(["Working", "Other line"], entry.Lines.Select(line => line.SourceName));
+            Assert.Contains(entry.Presets, item => item is { SourceName: "Stalled", State: PlaybackPresetState.Failed });
+            Assert.Contains(entry.Presets, item => item is { SourceName: "Manual", State: PlaybackPresetState.NotLoaded });
+            Assert.Contains(entry.Presets, item => item is { SourceName: "Website", State: PlaybackPresetState.Browser, Website.Host: "browser.example" });
+
+            await settings.SetAsync(SettingKeys.OnlineWatchEnabled, "false");
+            await panel.LoadAsync("Example", episodeCount: 1);
+            await panel.LoadPresetEpisodesCommand.ExecuteAsync(null);
+            Assert.Equal(3, http.RequestedHosts.Count);
+        }
+        finally
+        {
+            http.StalledResponse.TrySetCanceled();
+        }
+    }
+
+    private sealed class PresetHttpFactory : IHttpClientFactory
+    {
+        public System.Collections.Concurrent.ConcurrentBag<string> RequestedHosts { get; } = [];
+        public TaskCompletionSource StalledStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<HttpResponseMessage> StalledResponse { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public HttpClient CreateClient(string name) => new(new Handler(this));
+
+        private sealed class Handler(PresetHttpFactory factory) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var host = request.RequestUri!.Host;
+                factory.RequestedHosts.Add(host);
+                if (host == "stall.example")
+                {
+                    factory.StalledStarted.TrySetResult();
+                    return factory.StalledResponse.Task;
+                }
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""{"episodes":[{"number":1,"title":"Episode 1","url":"https://{{host}}/episode.mp4"}]}"""),
+                });
+            }
+        }
     }
 
     [Fact]

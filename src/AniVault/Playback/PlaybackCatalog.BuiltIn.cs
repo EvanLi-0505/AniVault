@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace AniVault.Playback;
 
-public sealed record BuiltInPlaybackOptions(string? Address = null, string? ApiOrigin = null, bool Disabled = false);
+public sealed record BuiltInPlaybackOptions(string? Address = null, string? ApiOrigin = null, bool Disabled = false,
+    bool IsPreset = false, bool AutoLoadEpisodes = false);
 
 public sealed record BuiltInPlaybackSource(PlaybackSource Original, PlaybackSource Current, bool Enabled)
 {
@@ -78,7 +79,13 @@ public sealed partial class PlaybackCatalog
         var browser = options.Address is not { } address ? source.BrowserTemplate
             : source.Provider == PlaybackProvider.None ? address
             : ReplaceOrigin(source, address);
-        var modified = source with { BrowserTemplate = browser, ApiOrigin = options.ApiOrigin ?? source.ApiOrigin };
+        var modified = source with
+        {
+            BrowserTemplate = browser,
+            ApiOrigin = options.ApiOrigin ?? source.ApiOrigin,
+            IsPreset = options.IsPreset,
+            AutoLoadEpisodes = options.IsPreset && options.AutoLoadEpisodes && !source.IsBrowserOnly,
+        };
         return new(source, modified, !options.Disabled);
     }
 
