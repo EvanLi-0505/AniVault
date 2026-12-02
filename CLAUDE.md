@@ -78,6 +78,6 @@ multi-select batch import, an always-editable editor category override, an expli
 "compress oversized artwork" tool, a collapsible filter panel, a per-title hideable episode list,
 poster-card loading skeletons, tag search (Tags page + filter panel), automatic rating tiers (神作 … 烂作) with a tier filter, a 二刷中
 (rewatching) status and a "rating to update" list, portable packaging + installer, light/dark themes, and full
-English / 中文 localization (runtime toggle in Settings → Appearance). Version **2.8.0** adds
-a separate episode download window, independent player minimization, and more episode sources. See
+English / 中文 localization (runtime toggle in Settings → Appearance). Version **2.9.0** adds
+per-line playback status and management of built-in playback sources. See
 `docs/STATUS.md` for the authoritative list and what remains.

@@ -10,25 +10,24 @@ namespace AniVault.Playback;
 
 internal static partial class GirigiriPlayback
 {
-    private static readonly Uri Site = new("https://bg.girigirilove.com/");
-    private const string SearchEndpoint = "https://m3u8.girigirilove.com/api.php/Vod/get_list?offset=0&limit=24&vod_name=";
+    private const string SearchPath = "api.php/Vod/get_list?offset=0&limit=24&vod_name=";
 
     public static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
         IReadOnlyList<string> knownAliases, CancellationToken ct)
     {
-        var matches = await SearchTitlesAsync(client, title, ct);
+        var matches = await SearchTitlesAsync(client, source, title, ct);
         if (matches.Length == 0 && title.Split(['，', ',', '、', '。', '！', '？'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault(part => part.Length >= 4) is { } phrase && phrase != title)
         {
-            matches = await SearchTitlesAsync(client, phrase, ct);
+            matches = await SearchTitlesAsync(client, source, phrase, ct);
         }
 
-        return await LoadExactMatchAsync(source, title, knownAliases, matches, (id, token) => GetEpisodesAsync(client, id, token), ct);
+        return await LoadExactMatchAsync(source, title, knownAliases, matches, (id, token) => GetEpisodesAsync(client, source, id, token), ct);
     }
 
-    private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, string title, CancellationToken ct)
+    private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, PlaybackSource source, string title, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, SearchEndpoint + Uri.EscapeDataString(title));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(source.ApiOrigin!), SearchPath + Uri.EscapeDataString(title)));
         using var response = await ReadJsonAsync(client, request, ct);
         if (response.RootElement.ValueKind != JsonValueKind.Object || !response.RootElement.TryGetProperty("info", out var info))
         {
@@ -41,14 +40,15 @@ internal static partial class GirigiriPlayback
                 StringProperty(row, "vod_name")!)).DistinctBy(row => row.Id).Take(24).ToArray();
     }
 
-    public static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, string id, CancellationToken ct)
+    public static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, PlaybackSource source, string id, CancellationToken ct)
     {
         if (!int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var subjectId) || subjectId <= 0)
         {
             return [];
         }
 
-        var html = await ReadPageAsync(client, new Uri(Site, $"GV{subjectId}/"), ct);
+        var site = source.WebsiteOrigin!;
+        var html = await ReadPageAsync(client, new Uri(site, $"GV{subjectId}/"), ct);
         var tab = LineTabs().Match(html);
         var names = tab.Success ? LineName().Matches(tab.Groups[1].Value)
             .Select(m => WebUtility.HtmlDecode(m.Groups[1].Value).Trim()).ToArray() : [];
@@ -68,7 +68,7 @@ internal static partial class GirigiriPlayback
             }
 
             var label = line <= names.Length && names[line - 1].Length > 0 ? names[line - 1] : line.ToString(CultureInfo.InvariantCulture);
-            streams.Add(new PlaybackStream(new Uri(Site, $"playGV{subjectId}-{line}-{number}/"), label, PlaybackProvider.Girigiri));
+            streams.Add(new PlaybackStream(new Uri(site, $"playGV{subjectId}-{line}-{number}/"), label, PlaybackProvider.Girigiri));
         }
 
         return episodes.Take(150).Select(pair => new PlaybackEpisode(
@@ -77,7 +77,7 @@ internal static partial class GirigiriPlayback
 
     public static async Task<Uri?> ResolveAsync(HttpClient client, Uri page, CancellationToken ct)
     {
-        if (page.Host != Site.Host || !page.IsDefaultPort || !PlaybackPath().IsMatch(page.AbsolutePath))
+        if (page.Query.Length != 0 || page.Fragment.Length != 0 || !PlaybackPath().IsMatch(page.AbsolutePath))
         {
             return null;
         }

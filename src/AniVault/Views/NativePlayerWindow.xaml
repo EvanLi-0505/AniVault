@@ -9,9 +9,22 @@
     <Window.Resources>
         <Style x:Key="PlayerList" TargetType="ListBox">
             <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
             <Setter Property="ItemContainerStyle" Value="{StaticResource NavItem}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <Border Background="{TemplateBinding Background}">
+                            <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                          VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
     <vlc:VideoView x:Name="Video">
@@ -54,20 +67,49 @@
                         <TextBlock Text="{loc:Loc Player.Sources}" Style="{StaticResource Text.Subheading}" />
                         <TextBlock x:Name="CurrentLine" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                     </StackPanel>
-                    <ListBox x:Name="Lines" Grid.Row="1" DisplayMemberPath="ChoiceLabel" SelectionChanged="LineChanged"
-                             AutomationProperties.Name="{loc:Loc Player.Sources}" Style="{StaticResource PlayerList}">
+                    <ListBox x:Name="Lines" Grid.Row="1" SelectionChanged="LineChanged"
+                             TextSearch.TextPath="Label" AutomationProperties.Name="{loc:Loc Player.Sources}" Style="{StaticResource PlayerList}">
                         <ListBox.GroupStyle>
                             <GroupStyle>
                                 <GroupStyle.HeaderTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" Margin="6,12,6,4" Style="{StaticResource Text.Secondary}" />
+                                        <TextBlock Text="{Binding Name}" Margin="8,12,8,4" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" Style="{StaticResource Text.Secondary}" />
                                     </DataTemplate>
                                 </GroupStyle.HeaderTemplate>
                                 <GroupStyle.Panel>
-                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
                                 </GroupStyle.Panel>
                             </GroupStyle>
                         </ListBox.GroupStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" FontSize="12">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Secondary}">
+                                                <Setter Property="Text" Value="{loc:Loc Player.LineUnchecked}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Connecting">
+                                                        <Setter Property="Text" Value="{loc:Loc Player.LineConnecting}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.StatusWatching}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Reachable">
+                                                        <Setter Property="Text" Value="{loc:Loc Player.LineReachable}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.StatusCompleted}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Failed">
+                                                        <Setter Property="Text" Value="{loc:Loc Player.LineUnavailable}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
                     </ListBox>
                 </Grid>
             </Border>

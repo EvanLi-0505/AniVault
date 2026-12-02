@@ -11,6 +11,7 @@ provide browser links for each episode.
 AGE and Bahamut provide website shortcuts. If titles are ambiguous, choose the matching title and
 load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.
+Each line reports its latest playback attempt. Untried lines show **Unchecked**.
 Click the video to pause or resume. While playing, the controls hide after two seconds
 of inactivity. Move the pointer over the player to show them again. Use the pin icon to
 keep the window on top. The lock button hides the controls and leaves the unlock button visible.
@@ -30,8 +31,16 @@ MP4, MKV, WebM, and supported unencrypted on-demand HLS are downloadable.
 External website pages, live playlists and encrypted streams require their original player.
 Keep HLS episode folders intact so the local playlist can find its segments.
 
+## Manage playback sources
+
+Open **Settings → Playback sources**, below metadata providers, to see the original site
+address, update the address, or disable a built-in source. For episode adapters, enter the
+new HTTPS origin of a compatible site. The adapter keeps its existing episode routes.
+Xifan and girigiri also show a separate API origin. **Restore defaults** restores both
+addresses and enables the source.
+
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
-  key. Save it in **Settings → Network / online access → Viewing sources and YouTube API key**.
+  key. Save it in **Settings → Playback sources → Custom sources and YouTube API key**.
   The key is encrypted for the current Windows user. Channel search and Bilibili Anime open in
   your browser and work without a key. Video availability depends on the provider and your region.
 - Choose **Add website** to save an HTTPS website. Include `{title}` in its path or query if the
@@ -86,6 +95,7 @@ Switch to another source or update its saved URL if a site stops responding.
 森之屋、海星和七色番提供逐集网页链接。AGE 和巴哈姆特提供网站入口。
 如果名字匹配不唯一，先选择正确的作品，再点「加载剧集」。
 播放器右上角的「换源」按来源分组列出当前集的线路，「剧集」用于切换集数。
+线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。
 「查找选项和手动链接」可修改搜索词或粘贴直链。
 
 单击播放画面可暂停或继续。播放时鼠标静止两秒，画面上的控制栏和侧栏会隐藏。
@@ -102,6 +112,10 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
 
 「设置 → 网络 / 在线访问」里的「允许在线观看」默认勾选。关闭后会停止应用内播放，
 并禁用查找和打开链接。已打开的浏览器标签页可在浏览器里关闭。
+
+「设置 → 播放源管理」位于元数据提供方下方。可查看内置来源的原始网址、修改地址或停用来源。
+使用逐集接口的内置来源可替换 HTTPS 根地址，原有搜索和播放路径保持适用。稀饭和 girigiri 也可以单独修改 API 地址。
+点「恢复默认」可还原原始地址并重新启用来源。
 
 - 哔哩哔哩番剧和 YouTube 频道可在浏览器打开。Muse Asia 和 Ani-One Asia 的应用内查询
   需要在设置中填写 YouTube Data API v3 密钥。可观看的内容受平台和地区限制。

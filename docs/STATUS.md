@@ -1,6 +1,15 @@
 # Implementation status
 
-**2.8.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.9.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.9.0
+
+- The player's source panel keeps its theme during slow or failed line switches.
+  Providers and lines are arranged vertically. Each line shows the status of its latest
+  playback attempt for the current episode.
+- Settings has a Playback sources card below metadata providers. It displays the original
+  website and API addresses, supports compatible HTTPS address changes, and allows built-in
+  sources to be disabled or restored. Custom sources and the YouTube key live on the same card.
 
 ## 2.8.0
 

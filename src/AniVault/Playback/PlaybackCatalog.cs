@@ -15,18 +15,19 @@ public sealed record CustomPlaybackSource(string Name, string UrlTemplate, bool 
 }
 public sealed record PlaybackSource(
     string Name, string? ChannelId, string? UrlTemplate, string? BrowserTemplate = null, string? NameKey = null,
-    PlaybackProvider Provider = PlaybackProvider.None)
+    PlaybackProvider Provider = PlaybackProvider.None, string? ApiOrigin = null)
 {
     public override string ToString() => Name;
     public bool IsBrowserOnly => Provider == PlaybackProvider.None && ChannelId is null && UrlTemplate is null;
 
+    public string? BrowserAddressTemplate => BrowserTemplate ?? (ChannelId is { } channel
+        ? $"https://www.youtube.com/channel/{channel}/search?query={{title}}" : null);
+
     public Uri? BuildBrowserLink(string title)
-    {
-        var escapedTitle = Uri.EscapeDataString(title);
-        return ChannelId is { } channel
-            ? new Uri($"https://www.youtube.com/channel/{channel}/search?query={escapedTitle}")
-            : PlaybackCatalog.TryHttpsUrl(BrowserTemplate?.Replace("{title}", escapedTitle, StringComparison.Ordinal));
-    }
+        => PlaybackCatalog.TryHttpsUrl(BrowserAddressTemplate?.Replace("{title}", Uri.EscapeDataString(title), StringComparison.Ordinal));
+
+    internal Uri? WebsiteOrigin => BuildBrowserLink(string.Empty) is { } address
+        ? new Uri(address.GetLeftPart(UriPartial.Authority) + "/") : null;
 }
 public enum PlaybackProvider { None, Xifan, Girigiri, Sakura, Fengche, SakuraOne, Jibi, Senzhiwu, Fanqie, Haixing, Qisefan }
 
@@ -52,6 +53,8 @@ public interface IPlaybackCatalog
 {
     Task<bool> IsEnabledAsync();
     Task<IReadOnlyList<PlaybackSource>> GetSourcesAsync();
+    Task<IReadOnlyList<BuiltInPlaybackSource>> GetBuiltInSourcesAsync();
+    Task<bool> SaveBuiltInSourceAsync(string id, BuiltInPlaybackOptions options);
     Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync();
     Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources);
     Task<bool> HasYouTubeKeyAsync();
@@ -62,7 +65,7 @@ public interface IPlaybackCatalog
     Task<Uri?> ResolveStreamAsync(PlaybackStream stream, CancellationToken ct);
 }
 
-public sealed class PlaybackCatalog(
+public sealed partial class PlaybackCatalog(
     IHttpClientFactory clients, ISettingsService settings, ISecureSettingsService secrets,
     ILogger<PlaybackCatalog>? logger = null) : IPlaybackCatalog
 {
@@ -73,8 +76,8 @@ public sealed class PlaybackCatalog(
 
     private static readonly PlaybackSource[] BuiltInSources =
     [
-        new("Xifan Anime Next", null, null, "https://next.xifanacg.com/", "Playback.Xifan", PlaybackProvider.Xifan),
-        new("girigiri", null, null, "https://bg.girigirilove.com/", "Playback.Girigiri", PlaybackProvider.Girigiri),
+        new("Xifan Anime Next", null, null, "https://next.xifanacg.com/", "Playback.Xifan", PlaybackProvider.Xifan, "https://api.xifanacg.com/"),
+        new("girigiri", null, null, "https://bg.girigirilove.com/", "Playback.Girigiri", PlaybackProvider.Girigiri, "https://m3u8.girigirilove.com/"),
         new("Sakura Anime", null, null, "https://www.yinhuadm.xyz/vch/{title}.html", "Playback.Sakura", PlaybackProvider.Sakura),
         new("Sakura Anime (yhdm.one)", null, null, "https://yhdm.one/search?q={title}", "Playback.SakuraOne", PlaybackProvider.SakuraOne),
         new("Fengche Anime", null, null, "https://m.fcdm.org.cn/u/?wd={title}", "Playback.Fengche", PlaybackProvider.Fengche),
@@ -96,9 +99,10 @@ public sealed class PlaybackCatalog(
     public async Task<IReadOnlyList<PlaybackSource>> GetSourcesAsync()
     {
         var custom = await GetCustomSourcesAsync();
+        var builtIn = await GetBuiltInSourcesAsync();
         return [.. custom.Select(s => s.BrowserOnly
             ? new PlaybackSource(s.Name, null, null, s.UrlTemplate)
-            : new PlaybackSource(s.Name, null, s.UrlTemplate)), .. BuiltInSources];
+            : new PlaybackSource(s.Name, null, s.UrlTemplate)), .. builtIn.Where(item => item.Enabled).Select(item => item.Current)];
     }
 
     public async Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync()
@@ -183,10 +187,10 @@ public sealed class PlaybackCatalog(
         var token = deadline.Token;
         return source.Provider switch
         {
-            PlaybackProvider.Xifan => await XifanPlayback.GetEpisodesAsync(client, playlist.Id, token),
-            PlaybackProvider.Girigiri => await GirigiriPlayback.GetEpisodesAsync(client, playlist.Id, token),
+            PlaybackProvider.Xifan => await XifanPlayback.GetEpisodesAsync(client, source, playlist.Id, token),
+            PlaybackProvider.Girigiri => await GirigiriPlayback.GetEpisodesAsync(client, source, playlist.Id, token),
             _ when WebsiteEpisodes.Supports(source.Provider)
-                => await WebsiteEpisodes.GetEpisodesAsync(client, source.Provider, playlist.Id, token),
+                => await WebsiteEpisodes.GetEpisodesAsync(client, source, playlist.Id, token),
             _ when source.ChannelId is not null && await secrets.GetAsync(YouTubeKey, token) is { } key && IsValidYouTubeKey(key)
                 => await YouTubePlayback.GetEpisodesAsync(client, playlist.Id, key, token),
             _ => [],
@@ -206,12 +210,25 @@ public sealed class PlaybackCatalog(
             return address;
         }
 
+        if (BuiltInSources.FirstOrDefault(source => source.Provider == stream.Provider) is not { } original)
+        {
+            return null;
+        }
+
+        var overrides = await ReadBuiltInOptionsAsync(ct);
+        var configured = ApplyBuiltInOptions(original, overrides.GetValueOrDefault(SourceId(original)));
+        if (!configured.Enabled || configured.Current.WebsiteOrigin is not { } site
+            || Uri.Compare(site, address, UriComponents.SchemeAndServer, UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) != 0)
+        {
+            return null;
+        }
+
         using var client = clients.CreateClient(ClientName);
         return stream.Provider switch
         {
-            PlaybackProvider.Xifan => await XifanPlayback.ResolveAsync(client, stream, ct),
+            PlaybackProvider.Xifan => await XifanPlayback.ResolveAsync(client, configured.Current, stream, ct),
             PlaybackProvider.Girigiri => await GirigiriPlayback.ResolveAsync(client, address, ct),
-            _ when WebsiteEpisodes.HasDirectLines(stream.Provider) => await WebsiteEpisodes.ResolveAsync(client, stream.Provider, address, ct),
+            _ when WebsiteEpisodes.HasDirectLines(stream.Provider) => await WebsiteEpisodes.ResolveAsync(client, configured.Current, address, ct),
             _ => null,
         };
     }

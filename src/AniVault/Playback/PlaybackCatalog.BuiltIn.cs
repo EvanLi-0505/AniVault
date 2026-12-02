@@ -1,0 +1,100 @@
+using System.Text.Json;
+
+namespace AniVault.Playback;
+
+public sealed record BuiltInPlaybackOptions(string? Address = null, string? ApiOrigin = null, bool Disabled = false);
+
+public sealed record BuiltInPlaybackSource(PlaybackSource Original, PlaybackSource Current, bool Enabled)
+{
+    public string Id => Original.NameKey ?? Original.ChannelId!;
+}
+
+public sealed partial class PlaybackCatalog
+{
+    private const string BuiltInSettingsKey = "playback.builtInSources";
+    private readonly SemaphoreSlim _builtInWriteGate = new(1);
+
+    public async Task<IReadOnlyList<BuiltInPlaybackSource>> GetBuiltInSourcesAsync()
+    {
+        var options = await ReadBuiltInOptionsAsync();
+        return BuiltInSources.Select(source => ApplyBuiltInOptions(source, options.GetValueOrDefault(SourceId(source)))).ToArray();
+    }
+
+    public async Task<bool> SaveBuiltInSourceAsync(string id, BuiltInPlaybackOptions options)
+    {
+        var source = BuiltInSources.FirstOrDefault(candidate => SourceId(candidate) == id);
+        if (source is null || !IsValidBuiltInOptions(source, options))
+        {
+            return false;
+        }
+
+        await _builtInWriteGate.WaitAsync();
+        try
+        {
+            var saved = await ReadBuiltInOptionsAsync();
+            if (options == new BuiltInPlaybackOptions())
+            {
+                saved.Remove(id);
+            }
+            else
+            {
+                saved[id] = options;
+            }
+            await settings.SetAsync(BuiltInSettingsKey, saved.Count == 0 ? null : JsonSerializer.Serialize(saved));
+            return true;
+        }
+        finally
+        {
+            _builtInWriteGate.Release();
+        }
+    }
+
+    private static string SourceId(PlaybackSource source) => source.NameKey ?? source.ChannelId!;
+
+    private async Task<Dictionary<string, BuiltInPlaybackOptions>> ReadBuiltInOptionsAsync(CancellationToken ct = default)
+    {
+        var json = await settings.GetAsync(BuiltInSettingsKey, ct);
+        if (json is not null)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<Dictionary<string, BuiltInPlaybackOptions>>(json) ?? [];
+            }
+            catch (JsonException)
+            {
+                // Use the shipped settings if a saved preference is malformed.
+            }
+        }
+
+        return [];
+    }
+
+    private static BuiltInPlaybackSource ApplyBuiltInOptions(PlaybackSource source, BuiltInPlaybackOptions? options)
+    {
+        if (options is null || !IsValidBuiltInOptions(source, options))
+        {
+            return new(source, source, true);
+        }
+        var browser = options.Address is not { } address ? source.BrowserTemplate
+            : source.Provider == PlaybackProvider.None ? address
+            : ReplaceOrigin(source, address);
+        var modified = source with { BrowserTemplate = browser, ApiOrigin = options.ApiOrigin ?? source.ApiOrigin };
+        return new(source, modified, !options.Disabled);
+    }
+
+    private static bool IsValidBuiltInOptions(PlaybackSource source, BuiltInPlaybackOptions options)
+        => (options.Address is null || (source.Provider == PlaybackProvider.None
+            ? IsValidSource(new CustomPlaybackSource(source.Name, options.Address, BrowserOnly: true))
+            : IsHttpsOrigin(options.Address)))
+        && (options.ApiOrigin is null || source.ApiOrigin is not null && IsHttpsOrigin(options.ApiOrigin));
+
+    private static bool IsHttpsOrigin(string value)
+        => value.Length <= 2048 && TryHttpsUrl(value) is
+            { HostNameType: UriHostNameType.Dns, IsLoopback: false, AbsolutePath: "/", Query.Length: 0, Fragment.Length: 0 };
+
+    private static string ReplaceOrigin(PlaybackSource source, string address)
+    {
+        var original = source.WebsiteOrigin!.GetLeftPart(UriPartial.Authority);
+        return TryHttpsUrl(address)!.GetLeftPart(UriPartial.Authority) + source.BrowserTemplate![original.Length..];
+    }
+}

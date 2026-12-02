@@ -8,15 +8,13 @@ namespace AniVault.Playback;
 
 internal static class XifanPlayback
 {
-    private const string Site = "https://next.xifanacg.com";
-    private const string Api = "https://api.xifanacg.com";
     // The provider publishes this anonymous client key in its public frontend configuration.
     private const string PublishableKey = "sb_publishable_OBIVAWACIX6lPXrO98_z24_HcsmalkA";
 
     public static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
         IReadOnlyList<string> knownAliases, CancellationToken ct)
     {
-        using var response = await PostAsync(client, "/rest/v1/rpc/search_animes", new
+        using var response = await PostAsync(client, source, "rest/v1/rpc/search_animes", new
         {
             search_term = title,
             page_number = 1,
@@ -35,17 +33,17 @@ internal static class XifanPlayback
             .Select(row => new PlaybackPlaylist(PositiveNumber(row, "id")!.Value.ToString(CultureInfo.InvariantCulture),
                 StringProperty(row, "title")!))
             .DistinctBy(row => row.Id).Take(12).ToArray();
-        return await LoadExactMatchAsync(source, title, knownAliases, matches, (id, token) => GetEpisodesAsync(client, id, token), ct);
+        return await LoadExactMatchAsync(source, title, knownAliases, matches, (id, token) => GetEpisodesAsync(client, source, id, token), ct);
     }
 
-    public static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, string id, CancellationToken ct)
+    public static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, PlaybackSource provider, string id, CancellationToken ct)
     {
         if (!int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var subjectId) || subjectId <= 0)
         {
             return [];
         }
 
-        using var response = await PostAsync(client, "/rest/v1/rpc/get_anime_detail", new { p_id = subjectId }, ct);
+        using var response = await PostAsync(client, provider, "rest/v1/rpc/get_anime_detail", new { p_id = subjectId }, ct);
         var episodes = new SortedDictionary<int, (string Title, List<PlaybackStream> Lines)>();
         foreach (var source in ArrayItems(response.RootElement, "sources").Take(12))
         {
@@ -69,7 +67,7 @@ internal static class XifanPlayback
                     episodes.Add(number, episode);
                 }
 
-                var page = new Uri(FormattableString.Invariant($"{Site}/anime/{subjectId}/play/{episodeId}"));
+                var page = new Uri(provider.WebsiteOrigin!, FormattableString.Invariant($"anime/{subjectId}/play/{episodeId}"));
                 episode.Lines.Add(new PlaybackStream(page, lineName, PlaybackProvider.Xifan, episodeId));
             }
         }
@@ -78,14 +76,14 @@ internal static class XifanPlayback
             pair.Key, pair.Value.Lines.Distinct().ToArray())).ToArray();
     }
 
-    public static async Task<Uri?> ResolveAsync(HttpClient client, PlaybackStream stream, CancellationToken ct)
+    public static async Task<Uri?> ResolveAsync(HttpClient client, PlaybackSource source, PlaybackStream stream, CancellationToken ct)
     {
         if (stream.ProviderEpisodeId is not > 0)
         {
             return null;
         }
 
-        using var response = await PostAsync(client, "/functions/v1/issue-web-playback",
+        using var response = await PostAsync(client, source, "functions/v1/issue-web-playback",
             new { action = "fallback", episode_id = stream.ProviderEpisodeId.Value }, ct);
         foreach (var candidate in ArrayItems(response.RootElement, "candidates"))
         {
@@ -100,12 +98,15 @@ internal static class XifanPlayback
         return null;
     }
 
-    private static async Task<JsonDocument> PostAsync(HttpClient client, string path, object body, CancellationToken ct)
+    private static async Task<JsonDocument> PostAsync(HttpClient client, PlaybackSource source, string path, object body, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, Api + path) { Content = JsonContent.Create(body) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(source.ApiOrigin!), path))
+        {
+            Content = JsonContent.Create(body),
+        };
         request.Headers.Add("apikey", PublishableKey);
         request.Headers.Authorization = new("Bearer", PublishableKey);
-        request.Headers.Add("Origin", Site);
+        request.Headers.Add("Origin", source.WebsiteOrigin!.GetLeftPart(UriPartial.Authority));
         return await ReadJsonAsync(client, request, ct);
     }
 }

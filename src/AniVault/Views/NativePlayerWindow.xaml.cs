@@ -11,6 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AniVault.Playback;
 using AniVault.Services;
+using AniVault.ViewModels;
 using LibVLCSharp.Shared;
 using Microsoft.Extensions.Logging;
 using System.Windows.Automation;
@@ -31,6 +32,7 @@ public partial class NativePlayerWindow : Window
     private LibVLC? _engine;
     private NativePlaybackSession? _session;
     private NativePlaybackLine? _line;
+    private PlaybackLineItem? _lineItem;
     private Window? _overlayWindow;
     private long? _openingSince;
     private bool _updatingSubtitles;
@@ -125,19 +127,21 @@ public partial class NativePlayerWindow : Window
                 ? Format("Playback.EpisodeFormat", number)
                 : Format("Player.EpisodeHeading", number, entry.DisplayTitle);
         _updatingSelection = true;
-        var grouped = new ListCollectionView(entry.Lines.ToArray());
-        grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NativePlaybackLine.SourceName)));
+        var items = entry.Lines.Select(line => new PlaybackLineItem(line)).ToArray();
+        var grouped = new ListCollectionView(items);
+        grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PlaybackLineItem.SourceName)));
         Lines.ItemsSource = grouped;
-        Lines.SelectedItem = entry.Lines.FirstOrDefault(l => l.SourceName == preferred?.SourceName && l.Stream.Name == preferred?.Stream.Name)
-            ?? entry.Lines.FirstOrDefault(l => l.SourceName == preferred?.SourceName)
-            ?? entry.Lines.FirstOrDefault();
+        var selected = items.FirstOrDefault(item => item.SourceName == preferred?.SourceName && item.Line.Stream.Name == preferred?.Stream.Name)
+            ?? items.FirstOrDefault(item => item.SourceName == preferred?.SourceName)
+            ?? items.FirstOrDefault();
+        Lines.SelectedItem = selected;
         _updatingSelection = false;
-        await PlayLineAsync(Lines.SelectedItem as NativePlaybackLine);
+        await PlayLineAsync(selected?.Line);
     }
 
     private async void LineChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_closed || _updatingSelection || Lines.SelectedItem is not NativePlaybackLine line || line == _line)
+        if (_closed || _updatingSelection || Lines.SelectedItem is not PlaybackLineItem selected || selected.Line == _line)
         {
             return;
         }
@@ -147,7 +151,7 @@ public partial class NativePlayerWindow : Window
             _resume = (session.Time, session.Length, DateTimeOffset.UtcNow.AddSeconds(30));
         }
 
-        await PlayLineAsync(line);
+        await PlayLineAsync(selected.Line);
     }
 
     private async Task PlayLineAsync(NativePlaybackLine? line)
@@ -162,6 +166,11 @@ public partial class NativePlayerWindow : Window
         try
         {
             RetirePlayer();
+            if (_lineItem?.Status == PlaybackLineStatus.Connecting)
+            {
+                _lineItem.Status = PlaybackLineStatus.Unchecked;
+            }
+            _lineItem = Lines.SelectedItem as PlaybackLineItem;
             _line = line;
             EpisodeWebsite.Visibility = Visibility.Collapsed;
             CurrentLine.Text = line?.Label ?? string.Empty;
@@ -172,6 +181,7 @@ public partial class NativePlayerWindow : Window
                 return;
             }
 
+            SetLineStatus(PlaybackLineStatus.Connecting);
             SetStatus("Player.Buffering");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(8));
@@ -227,6 +237,7 @@ public partial class NativePlayerWindow : Window
             _logger?.LogWarning("VLC startup failed: {Failure}", ex.GetType().Name);
             RetirePlayer();
             _ended = true;
+            SetLineStatus(PlaybackLineStatus.Failed);
             SetStatus("Player.EngineFailed");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
@@ -284,9 +295,18 @@ public partial class NativePlayerWindow : Window
         RetirePlayer();
         _ended = true;
         RevealChrome();
+        SetLineStatus(PlaybackLineStatus.Failed);
         Status.Text = IsOffline ? Text("Playback.CacheMissing") : Format("Player.LineFailed", name);
         EpisodeWebsite.Visibility = !IsOffline && _line is { } line && WebsiteEpisodes.HasDirectLines(line.Stream.Provider)
             ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SetLineStatus(PlaybackLineStatus status)
+    {
+        if (_lineItem is { } item)
+        {
+            item.Status = status;
+        }
     }
 
     private async void OpenEpisodeWebsite(object sender, RoutedEventArgs e)
@@ -328,6 +348,7 @@ public partial class NativePlayerWindow : Window
             if (time > 0)
             {
                 _openingSince = null;
+                SetLineStatus(PlaybackLineStatus.Reachable);
                 SetStatus(null);
             }
             else if (Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(12))

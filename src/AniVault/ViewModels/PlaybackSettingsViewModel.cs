@@ -6,6 +6,14 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AniVault.ViewModels;
 
+public sealed record BuiltInSourceChoice(BuiltInPlaybackSource Source, string Name)
+{
+    public string? OriginalUrl => Source.Original.BrowserAddressTemplate;
+    public string? OriginalApi => Source.Original.ApiOrigin;
+    public bool HasApi => OriginalApi is not null;
+    public override string ToString() => Name;
+}
+
 public sealed partial class PlaybackSettingsViewModel(
     IPlaybackCatalog catalog, IDialogService dialogs, ILocalizationService loc) : ViewModelBase
 {
@@ -13,9 +21,16 @@ public sealed partial class PlaybackSettingsViewModel(
     [ObservableProperty] private CustomPlaybackSource? _selectedSource;
     [ObservableProperty] private bool _hasYouTubeKey;
     [ObservableProperty] private string? _message;
+    [ObservableProperty] private IReadOnlyList<BuiltInSourceChoice> _builtInSources = [];
+    [ObservableProperty] private BuiltInSourceChoice? _selectedBuiltIn;
+    [ObservableProperty] private string _siteAddress = string.Empty;
+    [ObservableProperty] private string _apiAddress = string.Empty;
+    [ObservableProperty] private bool _sourceEnabled;
+    [ObservableProperty] private string? _builtInMessage;
 
     public override async Task LoadAsync()
     {
+        await LoadBuiltInsAsync(SelectedBuiltIn?.Source.Id);
         CustomSources.Clear();
         foreach (var source in await catalog.GetCustomSourcesAsync())
         {
@@ -25,6 +40,71 @@ public sealed partial class PlaybackSettingsViewModel(
         SelectedSource = CustomSources.FirstOrDefault();
         HasYouTubeKey = await catalog.HasYouTubeKeyAsync();
     }
+
+    private async Task LoadBuiltInsAsync(string? selectedId)
+    {
+        BuiltInSources = (await catalog.GetBuiltInSourcesAsync()).Select(source =>
+        {
+            var name = source.Original.NameKey is { } key ? loc.Text(key) : source.Original.Name;
+            return new BuiltInSourceChoice(source, source.Enabled ? name : loc.Format("Playback.DisabledSourceFormat", name));
+        }).ToArray();
+        SelectedBuiltIn = BuiltInSources.FirstOrDefault(item => item.Source.Id == selectedId) ?? BuiltInSources.FirstOrDefault();
+    }
+
+    partial void OnSelectedBuiltInChanged(BuiltInSourceChoice? value)
+    {
+        SiteAddress = value is null ? string.Empty : EditableAddress(value.Source.Current) ?? string.Empty;
+        ApiAddress = value?.Source.Current.ApiOrigin ?? string.Empty;
+        SourceEnabled = value?.Source.Enabled == true;
+        BuiltInMessage = null;
+        OnPropertyChanged(nameof(BuiltInAddressHint));
+    }
+
+    public string BuiltInAddressHint => loc.Text(SelectedBuiltIn?.Source.Original.Provider == PlaybackProvider.None
+        ? "Playback.BrowserOverrideHint" : "Playback.OriginOverrideHint");
+
+    private static string? EditableAddress(PlaybackSource source) => source.Provider == PlaybackProvider.None
+        ? source.BrowserAddressTemplate : source.WebsiteOrigin?.AbsoluteUri;
+
+    [RelayCommand]
+    private Task SaveBuiltInAsync() => SelectedBuiltIn is { } choice
+        ? StoreBuiltInAsync(choice.Source, new BuiltInPlaybackOptions(
+            Override(SiteAddress, EditableAddress(choice.Source.Original)),
+            Override(ApiAddress, choice.OriginalApi), Disabled: !SourceEnabled))
+        : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task ResetBuiltInAsync() => SelectedBuiltIn is { } choice
+        ? StoreBuiltInAsync(choice.Source, new BuiltInPlaybackOptions())
+        : Task.CompletedTask;
+
+    private async Task StoreBuiltInAsync(BuiltInPlaybackSource source, BuiltInPlaybackOptions options)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        IsBusy = true;
+        try
+        {
+            if (await catalog.SaveBuiltInSourceAsync(source.Id, options))
+            {
+                await LoadBuiltInsAsync(source.Id);
+                BuiltInMessage = loc.Text("Playback.SourcesSaved");
+            }
+            else
+            {
+                BuiltInMessage = loc.Text("Playback.InvalidSourceAddress");
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private static string? Override(string value, string? original)
+        => string.IsNullOrWhiteSpace(value) || value.Trim() == original ? null : value.Trim();
 
     [RelayCommand]
     private Task AddSourceAsync() => EditAsync(null, browserOnly: false);

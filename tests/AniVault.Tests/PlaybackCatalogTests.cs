@@ -56,6 +56,57 @@ public sealed class PlaybackCatalogTests
     }
 
     [Fact]
+    public async Task BuiltIn_Origin_Controls_Search_Episodes_And_Stream_Resolution()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory()
+            .OnContent("mirror.example/u/?wd=Example", """<a title="Example" href="/p/42/" >""", "text/html")
+            .OnContent("mirror.example/p/42/", """<a href="/v/42-1-3/" onclick="play(this)" id="episode">03</a>""", "text/html")
+            .OnContent("mirror.example/v/42-1-3/", """<script>player_aaaa={"encrypt":0,"url":"https://cdn.example.org/episode.m3u8"}</script>""",
+                "text/html");
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var original = (await catalog.GetBuiltInSourcesAsync()).Single(item => item.Original.Provider == PlaybackProvider.Fengche);
+        Assert.False(await catalog.SaveBuiltInSourceAsync(original.Id, new("https://mirror.example/some/path")));
+        Assert.True(await catalog.SaveBuiltInSourceAsync(original.Id, new("https://mirror.example/")));
+
+        var saved = (await catalog.GetBuiltInSourcesAsync()).Single(item => item.Id == original.Id);
+        Assert.Equal(original.Original.BrowserTemplate, saved.Original.BrowserTemplate);
+        Assert.Equal("https://mirror.example/u/?wd=Example", saved.Current.BuildBrowserLink("Example")!.AbsoluteUri);
+        var source = Assert.Single(await catalog.GetSourcesAsync(), item => item.Provider == PlaybackProvider.Fengche);
+        var lookup = Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None));
+        var episode = Assert.Single(lookup.Episodes);
+        Assert.Equal("https://mirror.example/v/42-1-3/", episode.Url.AbsoluteUri);
+        var stream = Assert.Single(episode.NativeStreams);
+        Assert.Equal("https://cdn.example.org/episode.m3u8", (await catalog.ResolveStreamAsync(stream, CancellationToken.None))?.AbsoluteUri);
+        Assert.Null(await catalog.ResolveStreamAsync(stream with { Url = new Uri("https://m.fcdm.org.cn/v/42-1-3/") }, CancellationToken.None));
+
+        Assert.True(await catalog.SaveBuiltInSourceAsync(original.Id, new("https://mirror.example/", Disabled: true)));
+        Assert.DoesNotContain(await catalog.GetSourcesAsync(), item => item.Provider == PlaybackProvider.Fengche);
+        Assert.Null(await catalog.ResolveStreamAsync(stream, CancellationToken.None));
+        Assert.True(await catalog.SaveBuiltInSourceAsync(original.Id, new()));
+        Assert.Contains(await catalog.GetSourcesAsync(), item => item == original.Original);
+    }
+
+    [Fact]
+    public async Task BuiltIn_Api_Origin_Can_Be_Changed_Independently()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var factory = new FakeHttpClientFactory().OnRequest("new-api.example/rest/v1/rpc/search_animes", request =>
+        {
+            Assert.Equal("https://new-site.example", Assert.Single(request.Headers.GetValues("Origin")));
+            return "[]";
+        });
+        var catalog = new PlaybackCatalog(factory, settings, new SecureSettingsService(settings));
+        var original = (await catalog.GetBuiltInSourcesAsync()).Single(item => item.Original.Provider == PlaybackProvider.Xifan);
+        Assert.True(await catalog.SaveBuiltInSourceAsync(original.Id, new("https://new-site.example/", "https://new-api.example/")));
+        var current = (await catalog.GetSourcesAsync()).Single(item => item.Provider == PlaybackProvider.Xifan);
+        Assert.False(Assert.Single(await catalog.SearchAsync([current], "Example", CancellationToken.None)).Failed);
+        Assert.Equal("https://api.xifanacg.com/", original.Original.ApiOrigin);
+    }
+
+    [Fact]
     public async Task Auto_Selects_Available_Source_And_Manual_Switch_Keeps_Episodes_Separate()
     {
         using var db = new TestDatabase();

@@ -11,18 +11,18 @@ namespace AniVault.Playback;
 internal static partial class WebsiteEpisodes
 {
     private const int MaxPageBytes = 2 * 1024 * 1024;
-    private sealed record Website(Uri Site, string Details, Regex Titles, Regex Episodes, Regex? NativePath = null);
+    private sealed record Website(string Details, Regex Titles, Regex Episodes, Regex? NativePath = null);
 
     private static readonly IReadOnlyDictionary<PlaybackProvider, Website> Sites = new Dictionary<PlaybackProvider, Website>
     {
-        [PlaybackProvider.Sakura] = new(new("https://www.yinhuadm.xyz/"), "v/{0}.html", SakuraTitles(), SakuraEpisodes(), SakuraNativePath()),
-        [PlaybackProvider.SakuraOne] = new(new("https://yhdm.one/"), "vod/{0}.html", SakuraOneTitles(), SakuraOneEpisodes(), SakuraOneNativePath()),
-        [PlaybackProvider.Fengche] = new(new("https://m.fcdm.org.cn/"), "p/{0}/", FengcheTitles(), FengcheEpisodes(), FengcheNativePath()),
-        [PlaybackProvider.Jibi] = new(new("https://www.jibi.cc/"), "index.php/vod/detail/id/{0}.html", CmsTitles(), CmsEpisodes(), CmsNativePath()),
-        [PlaybackProvider.Fanqie] = new(new("https://www.fqdm.cc/"), "index.php/vod/detail/id/{0}.html", CmsTitles(), CmsEpisodes(), CmsNativePath()),
-        [PlaybackProvider.Senzhiwu] = new(new("https://senfun.in/"), "voddetail/{0}.html", SenTitles(), SenEpisodes()),
-        [PlaybackProvider.Haixing] = new(new("https://www.haixingdmx.com/"), "view/{0}.html", StarTitles(), StarEpisodes()),
-        [PlaybackProvider.Qisefan] = new(new("https://www.7sefun.top/"), "voddetail/{0}.html", SevenTitles(), SevenEpisodes()),
+        [PlaybackProvider.Sakura] = new("v/{0}.html", SakuraTitles(), SakuraEpisodes(), SakuraNativePath()),
+        [PlaybackProvider.SakuraOne] = new("vod/{0}.html", SakuraOneTitles(), SakuraOneEpisodes(), SakuraOneNativePath()),
+        [PlaybackProvider.Fengche] = new("p/{0}/", FengcheTitles(), FengcheEpisodes(), FengcheNativePath()),
+        [PlaybackProvider.Jibi] = new("index.php/vod/detail/id/{0}.html", CmsTitles(), CmsEpisodes(), CmsNativePath()),
+        [PlaybackProvider.Fanqie] = new("index.php/vod/detail/id/{0}.html", CmsTitles(), CmsEpisodes(), CmsNativePath()),
+        [PlaybackProvider.Senzhiwu] = new("voddetail/{0}.html", SenTitles(), SenEpisodes()),
+        [PlaybackProvider.Haixing] = new("view/{0}.html", StarTitles(), StarEpisodes()),
+        [PlaybackProvider.Qisefan] = new("voddetail/{0}.html", SevenTitles(), SevenEpisodes()),
     };
 
     internal static bool Supports(PlaybackProvider provider) => Sites.ContainsKey(provider);
@@ -41,7 +41,7 @@ internal static partial class WebsiteEpisodes
         PlaybackPlaylist[] matches = [];
         foreach (var term in terms.Distinct(StringComparer.OrdinalIgnoreCase).Take(4))
         {
-            if (source.BuildBrowserLink(term) is not { } address || !IsOnSite(site, address))
+            if (source.BuildBrowserLink(term) is not { } address)
             {
                 break;
             }
@@ -56,10 +56,10 @@ internal static partial class WebsiteEpisodes
         }
 
         return await PlaybackCatalog.LoadExactMatchAsync(source, title, aliases, matches,
-            (id, token) => GetEpisodesAsync(client, source.Provider, id, token), ct);
+            (id, token) => GetEpisodesAsync(client, source, id, token), ct);
     }
 
-    internal static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, PlaybackProvider provider,
+    internal static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, PlaybackSource source,
         string id, CancellationToken ct)
     {
         if (id.Length is < 1 or > 16 || !id.All(char.IsAsciiHexDigit))
@@ -67,14 +67,15 @@ internal static partial class WebsiteEpisodes
             return [];
         }
 
-        var site = Sites[provider];
-        var html = await ReadPageAsync(client, new Uri(site.Site, string.Format(CultureInfo.InvariantCulture, site.Details, id)), ct);
+        var site = Sites[source.Provider];
+        var origin = source.WebsiteOrigin!;
+        var html = await ReadPageAsync(client, new Uri(origin, string.Format(CultureInfo.InvariantCulture, site.Details, id)), ct);
         return site.Episodes.Matches(html)
             .Where(match => match.Groups["id"].Value == id)
             .Select(match => new
             {
                 Number = int.TryParse(match.Groups["number"].Value, CultureInfo.InvariantCulture, out var number) ? number : 0,
-                Url = new Uri(site.Site, match.Groups["path"].Value),
+                Url = new Uri(origin, match.Groups["path"].Value),
                 Line = match.Groups["line"].Value,
             })
             .Where(row => row.Number > 0)
@@ -83,14 +84,14 @@ internal static partial class WebsiteEpisodes
             .Take(150)
             .Select(group => new PlaybackEpisode(group.Key.ToString(CultureInfo.InvariantCulture), group.First().Url, group.Key,
                 site.NativePath is not null ? group.DistinctBy(row => row.Url).Take(12)
-                    .Select(row => new PlaybackStream(row.Url, row.Line, provider)).ToArray() : []))
+                    .Select(row => new PlaybackStream(row.Url, row.Line, source.Provider)).ToArray() : []))
             .ToArray();
     }
 
-    internal static async Task<Uri?> ResolveAsync(HttpClient client, PlaybackProvider provider, Uri page, CancellationToken ct)
+    internal static async Task<Uri?> ResolveAsync(HttpClient client, PlaybackSource source, Uri page, CancellationToken ct)
     {
-        var site = Sites[provider];
-        if (site.NativePath is not { } path || !IsOnSite(site, page) || page.Query.Length != 0 || page.Fragment.Length != 0)
+        var site = Sites[source.Provider];
+        if (site.NativePath is not { } path || page.Query.Length != 0 || page.Fragment.Length != 0)
         {
             return null;
         }
@@ -101,9 +102,10 @@ internal static partial class WebsiteEpisodes
             return null;
         }
 
-        if (provider == PlaybackProvider.SakuraOne)
+        if (source.Provider == PlaybackProvider.SakuraOne)
         {
-            var endpoint = new Uri(site.Site, $"_get_plays/{match.Groups["id"].Value}/ep{match.Groups["number"].Value}");
+            var origin = source.WebsiteOrigin!;
+            var endpoint = new Uri(origin, $"_get_plays/{match.Groups["id"].Value}/ep{match.Groups["number"].Value}");
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
@@ -111,7 +113,7 @@ internal static partial class WebsiteEpisodes
             using var data = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
             var addresses = PlaybackCatalog.ArrayItems(data.RootElement, "video_plays")
                 .Select(item => ReadDirectUrl(item, "play_data")).OfType<Uri>().Distinct().Take(12).ToArray();
-            return await PreferReachableStreamAsync(client, site.Site, addresses, ct);
+            return await PreferReachableStreamAsync(client, origin, addresses, ct);
         }
 
         var html = await ReadPageAsync(client, page, ct);
@@ -190,9 +192,6 @@ internal static partial class WebsiteEpisodes
             return null;
         }
     }
-
-    private static bool IsOnSite(Website site, Uri page) =>
-        page.Scheme == Uri.UriSchemeHttps && page.Host == site.Site.Host && page.IsDefaultPort && page.UserInfo.Length == 0;
 
     private static async Task<string> ReadPageAsync(HttpClient client, Uri address, CancellationToken ct)
     {
