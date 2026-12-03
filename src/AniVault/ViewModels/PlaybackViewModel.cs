@@ -64,6 +64,7 @@ public sealed partial class PlaybackViewModel(
     {
         CancelLookup();
         OpenChoiceCommand.Cancel();
+        OpenEpisodeWebsiteCommand.Cancel();
         CancelSeasonDownload();
         DismissToast();
         _results = [];
@@ -110,6 +111,7 @@ public sealed partial class PlaybackViewModel(
 
     partial void OnSourcePreferenceChanged(PlaybackSource? value)
     {
+        OpenEpisodeWebsiteCommand.Cancel();
         if (value is not null)
         {
             SelectSource(value == _automatic ? BestSource() : value);
@@ -195,6 +197,7 @@ public sealed partial class PlaybackViewModel(
     {
         CancelLookup();
         OpenChoiceCommand.Cancel();
+        OpenEpisodeWebsiteCommand.Cancel();
         ClearDownloadSelection();
         if (!HasLookedUp)
         {
@@ -235,6 +238,7 @@ public sealed partial class PlaybackViewModel(
     {
         CancelLookup();
         OpenChoiceCommand.Cancel();
+        OpenEpisodeWebsiteCommand.Cancel();
         CancelSeasonDownload();
         DismissToast();
         downloadLauncher.Close(this);
@@ -295,7 +299,9 @@ public sealed partial class PlaybackViewModel(
     }
 
     [RelayCommand]
-    private async Task FindAsync(CancellationToken ct)
+    private Task FindAsync(CancellationToken ct) => FindSourcesAsync(Sources, ct);
+
+    private async Task FindSourcesAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct)
     {
         LoadPresetEpisodesCommand.Cancel();
         if (string.IsNullOrWhiteSpace(SearchTitle))
@@ -312,8 +318,7 @@ public sealed partial class PlaybackViewModel(
         IsBusy = true;
         try
         {
-            // Native results from other sources also supply switchable lines in the player.
-            await LookupAsync(Sources, ct);
+            await LookupAsync(sources, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -379,17 +384,53 @@ public sealed partial class PlaybackViewModel(
             return;
         }
 
-        if (choice.Episode is { } episode)
-        {
-            DismissToast();
-            await OpenEpisodeAsync(episode);
-            return;
-        }
-
-        if (SelectedSource?.IsBrowserOnly == true)
+        if (choice.Episode is null && SelectedSource?.IsBrowserOnly == true)
         {
             await OpenChannelAsync();
             return;
+        }
+
+        if (await ResolveEpisodeChoiceAsync(choice, ct) is { } episode)
+        {
+            DismissToast();
+            await OpenEpisodeAsync(episode);
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenEpisodeWebsiteAsync(PlaybackEpisodeChoice? choice, CancellationToken ct)
+    {
+        if (choice is null || IsBusy)
+        {
+            return;
+        }
+
+        var episode = choice.Episode;
+        if (episode is null && SelectedSource?.IsBrowserOnly != true)
+        {
+            episode = await ResolveEpisodeChoiceAsync(choice, ct, forWebsite: true);
+            if (episode is null || ct.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+        if (episode is null || PlaybackCatalog.TryHttpsUrl(episode.Url.OriginalString) is not { } page
+            || PlaybackCatalog.IsDirectMedia(page)
+            || episode.NativeStreams.Any(stream => stream.Provider == PlaybackProvider.None && stream.Url == page))
+        {
+            ShowToast("Playback.EpisodeWebsiteUnavailable");
+            return;
+        }
+        DismissToast();
+        await OpenAsync(page);
+    }
+
+    private async Task<PlaybackEpisode?> ResolveEpisodeChoiceAsync(PlaybackEpisodeChoice choice, CancellationToken ct,
+        bool forWebsite = false)
+    {
+        if (choice.Episode is { } episode)
+        {
+            return episode;
         }
 
         if (IsLoadingPresets && LoadPresetEpisodesCommand.ExecutionTask is { } pending)
@@ -401,40 +442,44 @@ public sealed partial class PlaybackViewModel(
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                return;
+                return null;
             }
         }
 
         if (ct.IsCancellationRequested || IsBusy)
         {
-            return;
+            return null;
         }
 
         if (!HasLookedUp || SelectedSource is { } source && !_results.Any(result => result.Source == source))
         {
-            await FindCommand.ExecuteAsync(null);
+            if (forWebsite && SourcePreference is { } selected && selected != _automatic)
+            {
+                await FindSourcesAsync([selected], ct);
+            }
+            else
+            {
+                await FindCommand.ExecuteAsync(null);
+            }
             if (!HasLookedUp || ct.IsCancellationRequested)
             {
-                return;
+                return null;
             }
         }
 
         if (NeedsTitleConfirmation)
         {
             ShowToast("Playback.EpisodesNotLoaded");
-            return;
+            return null;
         }
 
         var matches = Episodes.Where(candidate => candidate.Number == choice.Number).Take(2).ToArray();
         if (matches.Length == 1)
         {
-            DismissToast();
-            await OpenEpisodeAsync(matches[0]);
+            return matches[0];
         }
-        else
-        {
-            ShowToast(Episodes.Count == 0 ? "Playback.EpisodesNotLoaded" : "Playback.EpisodeNotMatched");
-        }
+        ShowToast(Episodes.Count == 0 ? "Playback.EpisodesNotLoaded" : "Playback.EpisodeNotMatched");
+        return null;
     }
 
     private void ShowToast(string key)

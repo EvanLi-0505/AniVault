@@ -578,6 +578,62 @@ public sealed class PlaybackCatalogTests
         Assert.Contains(panel.SelectedSource.Name, panel.Message);
     }
 
+    [Fact]
+    public async Task Episode_Website_Shortcut_Uses_The_Selected_Source_Without_Resolving_A_Stream()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var requests = new List<string>();
+        var http = new FakeHttpClientFactory().OnRequest("chosen.example", request =>
+        {
+            requests.Add(request.RequestUri!.AbsolutePath);
+            return """
+                {"episodes":[{"title":"First","number":1,"url":"https://chosen.example/watch/first"},
+                             {"title":"Second","number":2,"url":"https://chosen.example/watch/second",
+                              "streams":[{"url":"https://cdn.example/second.mp4"}]}]}
+                """;
+        });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        await catalog.SaveCustomSourcesAsync([new("Chosen", "https://chosen.example/find?title={title}")]);
+        var browser = new FakeLauncher();
+        var native = new FakeNativeLauncher();
+        var panel = new PlaybackViewModel(catalog, browser, native, new LocalizationService(settings),
+            new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 2);
+        panel.SourcePreference = panel.Sources.Single(source => source.Name == "Chosen");
+
+        await panel.OpenEpisodeWebsiteCommand.ExecuteAsync(panel.EpisodeChoices[1]);
+
+        Assert.Equal(new Uri("https://chosen.example/watch/second"), browser.Opened);
+        Assert.Equal(["/find"], requests);
+        Assert.Null(native.OpenedEpisode);
+    }
+
+    [Theory]
+    [InlineData("https://cdn.example/stream.m3u8")]
+    [InlineData("https://cdn.example/stream")]
+    public async Task Episode_Website_Shortcut_Does_Not_Open_A_Media_Stream(string stream)
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory().On("feed.example",
+            $$"""{"episodes":[{"title":"First","number":1,"streams":[{"url":"{{stream}}"}]}]}""");
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        await catalog.SaveCustomSourcesAsync([new("Feed", "https://feed.example/find?title={title}")]);
+        var browser = new FakeLauncher();
+        var native = new FakeNativeLauncher();
+        var loc = new LocalizationService(settings);
+        var panel = new PlaybackViewModel(catalog, browser, native, loc, new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 1);
+        panel.SourcePreference = panel.Sources.Single(source => source.Name == "Feed");
+
+        await panel.OpenEpisodeWebsiteCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
+
+        Assert.Null(browser.Opened);
+        Assert.Null(native.OpenedEpisode);
+        Assert.Equal(loc.Text("Playback.EpisodeWebsiteUnavailable"), panel.ToastMessage);
+    }
+
     private sealed class FakeLauncher : IPlaybackLauncher
     {
         public Uri? Opened { get; private set; }

@@ -75,29 +75,39 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Width="175" Height="42" Margin="0,0,8,8" HorizontalContentAlignment="Stretch"
-                                    Command="{Binding DataContext.OpenChoiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}"
-                                    Style="{StaticResource Button.Ghost}">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource Brush.Primary}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="▶" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding OpensBrowser}" Value="True">
-                                                        <Setter Property="Text" Value="↗" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                    <TextBlock DockPanel.Dock="Left" Text="{Binding DisplayNumber, StringFormat={}{0:00}, TargetNullValue=''}"
-                                               Style="{StaticResource Text.Muted}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
+                            <Grid Width="192" Height="42" Margin="0,0,8,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="36" />
+                                </Grid.ColumnDefinitions>
+                                <Button Margin="0,0,4,0" HorizontalContentAlignment="Stretch"
+                                        Command="{Binding DataContext.OpenChoiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}"
+                                        Style="{StaticResource Button.Ghost}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Brush.Primary}" Text="▶">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OpensBrowser}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding DisplayNumber, StringFormat={}{0:00}, TargetNullValue=''}"
+                                                   Style="{StaticResource Text.Muted}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Button>
+                                <Button Grid.Column="1" Padding="0" Content="↗"
+                                        Style="{StaticResource Button.Ghost}"
+                                        Command="{Binding DataContext.OpenEpisodeWebsiteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" ToolTip="{loc:Loc Player.OpenEpisodeWebsite}"
+                                        AutomationProperties.Name="{loc:Loc Player.OpenEpisodeWebsite}" />
+                            </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

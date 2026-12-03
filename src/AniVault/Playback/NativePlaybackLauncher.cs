@@ -48,21 +48,36 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
         if (_window is { } previous)
         {
             previous.Close();
+            await previous.WhenHidden;
             try
             {
-                await previous.WhenClosed.WaitAsync(TimeSpan.FromSeconds(5));
+                await previous.WhenClosed.WaitAsync(TimeSpan.FromMilliseconds(750));
             }
             catch (TimeoutException)
             {
-                logger.LogWarning("A new player was deferred while the previous VLC window was closing.");
-                return false;
+                logger.LogWarning("Opening with a fresh video surface while the hidden VLC window finishes closing.");
             }
             if (!queue.IsOffline && !await catalog.IsEnabledAsync())
             {
                 return false;
             }
         }
-        var window = new NativePlayerWindow(queue, entry, catalog, browser, logger, danmaku, precache);
+        ShowWindow(queue, entry);
+        return true;
+    }
+
+    private void ShowWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, NativePlayerWindow? previous = null,
+        NativePlaybackLine? line = null, Uri? uncachedAddress = null)
+    {
+        var window = new NativePlayerWindow(queue, entry, catalog, browser, logger, danmaku, precache)
+        {
+            RecoverPlaybackAsync = (current, nextEntry, nextLine, address) =>
+                RecoverAsync(current, queue, nextEntry, nextLine, address),
+        };
+        if (previous is not null && line is not null)
+        {
+            window.RestorePlaybackState(previous, line, uncachedAddress);
+        }
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_window, window))
@@ -72,7 +87,34 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
         };
         _window = window;
         window.Show();
-        return true;
+    }
+
+    private async Task<bool> RecoverAsync(NativePlayerWindow previous, NativePlaybackQueue queue,
+        NativePlaybackEntry entry, NativePlaybackLine line, Uri? uncachedAddress)
+    {
+        if (!ReferenceEquals(_window, previous) || !await _opening.WaitAsync(0))
+        {
+            return false;
+        }
+        try
+        {
+            if ((!queue.IsOffline && !await catalog.IsEnabledAsync()) || !previous.IsVisible || previous.IsClosing)
+            {
+                return false;
+            }
+            previous.Close();
+            await previous.WhenHidden;
+            if (!queue.IsOffline && !await catalog.IsEnabledAsync())
+            {
+                return false;
+            }
+            ShowWindow(queue, entry, previous, line, uncachedAddress);
+            return true;
+        }
+        finally
+        {
+            _opening.Release();
+        }
     }
 
     public void CloseOnline()

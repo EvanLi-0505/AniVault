@@ -154,6 +154,7 @@
   "Playback.SelectHint": "Select an episode to look it up and play it.",
   "Playback.EpisodeFormat": "Episode {0:00}",
   "Playback.EpisodeNotMatched": "This episode could not be matched. Choose from the available episodes.",
+  "Playback.EpisodeWebsiteUnavailable": "This source has no webpage for this episode.",
   "Playback.Advanced": "Search options and manual link",
   "Playback.BrowserSourceHint": "Open this source in your browser to browse available titles.",
   "Playback.AddWebsite": "Add website",

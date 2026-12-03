@@ -8,6 +8,8 @@ provide in-app lines. Fengche, both Sakura sources, Jibi and Fanqie list episode
 HTTPS streams advertised by the site's player. The `yhdm.one` source checks the published candidates
 for availability first. Failed lines offer **Open episode in browser**. Senzhiwu, Haixing, Qisefan, MuteFun and Dida
 provide browser links for each episode.
+Use the ↗ beside an episode to open its page at the selected source. If the source only provides
+a stream or a title-level search link, AniVault shows a message when the episode page is unavailable.
 AGE and Bahamut provide website shortcuts. If titles are ambiguous, choose the matching title and
 load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.

@@ -1,6 +1,12 @@
 # Implementation status
 
-**2.11.2 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.11.3 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.11.3
+
+- When a VLC session stalls during a source or episode change, retry the requested line on a new
+  embedded video surface. Reopening the player can proceed while the hidden session cleans up.
+- The arrow beside each online episode opens its page at the selected source when available.
 
 ## 2.11.2
 

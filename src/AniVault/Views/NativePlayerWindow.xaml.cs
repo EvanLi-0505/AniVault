@@ -35,10 +35,13 @@ public partial class NativePlayerWindow : Window
     private readonly ILocalizationService? _loc;
     private readonly ILogger? _logger;
     private Task _retirement = Task.CompletedTask;
+    private readonly TaskCompletionSource _windowHidden = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _windowClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private LibVLC? _engine;
     private NativePlaybackSession? _session;
     private NativePlaybackLine? _line;
+    private NativePlaybackLine? _initialLine;
+    private Uri? _initialUncachedAddress;
     private Uri? _activeAddress;
     private PlaybackLineItem? _lineItem;
     private Window? _overlayWindow;
@@ -88,7 +91,35 @@ public partial class NativePlayerWindow : Window
     }
 
     public bool IsOffline { get; }
+    internal bool IsClosing => _closed;
+    internal Task WhenHidden => _windowHidden.Task;
     internal Task WhenClosed => _windowClosed.Task;
+    internal Func<NativePlayerWindow, NativePlaybackEntry, NativePlaybackLine, Uri?, Task<bool>>? RecoverPlaybackAsync { get; init; }
+
+    internal void RestorePlaybackState(NativePlayerWindow previous, NativePlaybackLine line, Uri? uncachedAddress)
+    {
+        _initialLine = line;
+        _initialUncachedAddress = uncachedAddress;
+        _resume = previous._resume;
+        Volume.Value = previous.Volume.Value;
+        Speed.SelectedItem = previous.Speed.SelectedItem;
+        PinButton.IsChecked = previous.Topmost;
+        UpdateTopmost();
+        var bounds = previous.RestoreBounds;
+        if (!bounds.IsEmpty)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = bounds.Left;
+            Top = bounds.Top;
+            Width = bounds.Width;
+            Height = bounds.Height;
+        }
+        WindowState = previous._beforeFullScreen ?? previous.WindowState;
+        if (previous._beforeFullScreen is not null)
+        {
+            ChangeFullScreen();
+        }
+    }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -144,8 +175,15 @@ public partial class NativePlayerWindow : Window
             return;
         }
 
-        var preferred = _line;
-        _resume = null;
+        var initialLine = _initialLine;
+        var preferred = initialLine ?? _line;
+        var uncachedAddress = _initialUncachedAddress;
+        _initialLine = null;
+        _initialUncachedAddress = null;
+        if (initialLine is null)
+        {
+            _resume = null;
+        }
         ClearEpisodeDanmaku();
         NowPlaying.Text = entry.Episode.Number is not { } number ? entry.DisplayTitle
             : PlaybackEpisodeTitles.IsNumberOnly(entry.DisplayTitle, number)
@@ -158,13 +196,14 @@ public partial class NativePlayerWindow : Window
         var grouped = new ListCollectionView(items);
         grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PlaybackLineItem.SourceName)));
         Lines.ItemsSource = grouped;
-        var selected = items.FirstOrDefault(item => item.Line is { } line
+        var selected = items.FirstOrDefault(item => initialLine is not null && item.Line == initialLine)
+            ?? items.FirstOrDefault(item => item.Line is { } line
                 && item.SourceName == preferred?.SourceName && line.Stream.Name == preferred?.Stream.Name)
             ?? items.FirstOrDefault(item => item.Line is not null && item.SourceName == preferred?.SourceName)
             ?? items.FirstOrDefault(item => item.Line is not null);
         Lines.SelectedItem = selected;
         _updatingSelection = false;
-        await PlayLineAsync(selected?.Line);
+        await PlayLineAsync(selected?.Line, allowPrecache: uncachedAddress is null, resolvedAddress: uncachedAddress);
     }
 
     private async void LineChanged(object sender, SelectionChangedEventArgs e)
@@ -234,10 +273,19 @@ public partial class NativePlayerWindow : Window
             }
             catch (TimeoutException)
             {
+                _logger?.LogWarning("VLC did not release its video surface within five seconds of switching.");
+                if (!_closed && Episodes.SelectedItem is NativePlaybackEntry entry && RecoverPlaybackAsync is { } recover
+                    && await recover(this, entry, line, resolvedAddress))
+                {
+                    return;
+                }
+                if (_closed)
+                {
+                    return;
+                }
                 _ended = true;
                 SetLineStatus(PlaybackLineStatus.Failed);
                 SetStatus("Player.StoppingPrevious");
-                _logger?.LogWarning("Previous VLC session has not released the video surface after five seconds.");
                 return;
             }
             if (_closed)
@@ -622,7 +670,9 @@ public partial class NativePlayerWindow : Window
         });
     }
 
-    private void ToggleTopmost(object sender, RoutedEventArgs e)
+    private void ToggleTopmost(object sender, RoutedEventArgs e) => UpdateTopmost();
+
+    private void UpdateTopmost()
     {
         Topmost = PinButton.IsChecked == true;
         var label = Text(Topmost ? "Player.Unpin" : "Player.Pin");
@@ -982,6 +1032,7 @@ public partial class NativePlayerWindow : Window
         {
             overlay.Hide();
         }
+        _windowHidden.TrySetResult();
         try
         {
             await retirement.WaitAsync(TimeSpan.FromSeconds(5));
@@ -1004,6 +1055,7 @@ public partial class NativePlayerWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
+        _windowHidden.TrySetResult();
         _windowClosed.TrySetResult();
     }
 

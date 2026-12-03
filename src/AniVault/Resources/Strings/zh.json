@@ -154,6 +154,7 @@
   "Playback.SelectHint": "点击一集即可查找并播放。",
   "Playback.EpisodeFormat": "第 {0:00} 集",
   "Playback.EpisodeNotMatched": "未找到与此集对应的线路，请从现有剧集中选择。",
+  "Playback.EpisodeWebsiteUnavailable": "当前信源没有提供这一集的网页链接。",
   "Playback.Advanced": "查找选项和手动链接",
   "Playback.BrowserSourceHint": "请在浏览器中打开此来源，查看该平台提供的作品。",
   "Playback.AddWebsite": "添加网站",

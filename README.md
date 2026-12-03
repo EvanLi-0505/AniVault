@@ -9,7 +9,7 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry. Startup stays offline.
 
-> Version 2.11.2 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.11.3 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -52,7 +52,8 @@ and stays open when you minimize the main window. Providers that require their o
 offer browser links. Use **Episode downloads** to check resolutions, choose a destination,
 and open downloaded episodes. **Settings → Playback sources** shows and lets you update or
 disable built-in sources. Save preferred sources as presets and optionally look up their
-episodes when you open a title.
+episodes when you open a title. The ↗ next to an episode opens its page at the selected source
+when available.
 
 ![AniVault streaming the Sintel trailer with sample danmaku and the source panel](docs/images/online-player.jpg)
 
@@ -160,6 +161,7 @@ The playback screenshot uses the [Sintel trailer](https://studio.blender.org/pro
 - 2.11.0 支持弹幕、进度条悬停预览、三击全屏、可选全集 ZIP、实时接收速率和播放预缓存。新增 2k 动漫、嘀嗒影视，以及手动导入的 Animeko 搜索入口。
 - 2.11.1 修复勾选特效报错，区分 HLS 媒体读取速率和实际网络接收速率。
 - 2.11.2 修复切换或关闭播放器时 VLC 视频可能另开窗口的问题。稀饭取址接口限流时会提示等待时间，并提供本集网页入口。
+- 2.11.3 修复旧线路卡住后无法换源或重新打开剧集的问题。详情页每集旁的 ↗ 可打开当前信源的本集网页。
 
 ### 下载与使用
 
