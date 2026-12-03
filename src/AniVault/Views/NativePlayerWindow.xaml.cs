@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
@@ -25,6 +26,10 @@ public partial class NativePlayerWindow : Window
     private readonly IPlaybackLauncher _browser;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _clock;
+    private readonly DispatcherTimer _videoClickTimer;
+    private int _videoClicks;
+    private Point _videoClickAnchor;
+    private long _videoClickStarted;
     private readonly NativePlaybackEntry _start;
     private readonly ILocalizationService? _loc;
     private readonly ILogger? _logger;
@@ -50,7 +55,7 @@ public partial class NativePlayerWindow : Window
     private static readonly Geometry ClosedLock = Geometry.Parse("M 2,7 H 12 V 14 H 2 Z M 4,7 V 4 A 3,3 0 0 1 10,4 V 7");
 
     public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog,
-        IPlaybackLauncher browser, ILogger? logger = null)
+        IPlaybackLauncher browser, ILogger? logger = null, IDanmakuSource? danmaku = null, IOnlinePrecache? precache = null)
     {
         _catalog = catalog;
         _browser = browser;
@@ -58,7 +63,12 @@ public partial class NativePlayerWindow : Window
         _start = entry;
         _loc = LocalizationService.Instance;
         _logger = logger;
+        _danmaku = danmaku;
+        _precache = precache;
         InitializeComponent();
+        OnlineDanmaku.Visibility = IsOffline || danmaku is null ? Visibility.Collapsed : Visibility.Visible;
+        NetworkButton.Visibility = IsOffline ? Visibility.Collapsed : Visibility.Visible;
+        PrecacheHint.Visibility = PrecacheMode.Visibility = precache is null ? Visibility.Collapsed : Visibility.Visible;
         LockIcon.Data = OpenLock;
         Title = queue.Title;
         Heading.Text = queue.Title;
@@ -67,16 +77,24 @@ public partial class NativePlayerWindow : Window
         Speed.SelectedItem = 1.0;
         _clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _clock.Tick += UpdatePlaybackControls;
+        _videoClickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+        _videoClickTimer.Tick += ConfirmVideoClick;
         Loaded += OnLoaded;
     }
 
     public bool IsOffline { get; }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
         _clock.Start();
-        Episodes.SelectedItem = _start;
+        Episodes.IsEnabled = false;
+        await RestorePrecacheModeAsync();
+        if (!_closed)
+        {
+            Episodes.IsEnabled = true;
+            Episodes.SelectedItem = _start;
+        }
     }
 
     private void OnOverlayLoaded(object sender, RoutedEventArgs e)
@@ -122,6 +140,7 @@ public partial class NativePlayerWindow : Window
 
         var preferred = _line;
         _resume = null;
+        ClearEpisodeDanmaku();
         NowPlaying.Text = entry.Episode.Number is not { } number ? entry.DisplayTitle
             : PlaybackEpisodeTitles.IsNumberOnly(entry.DisplayTitle, number)
                 ? Format("Playback.EpisodeFormat", number)
@@ -174,7 +193,7 @@ public partial class NativePlayerWindow : Window
         await PlayLineAsync(line);
     }
 
-    private async Task PlayLineAsync(NativePlaybackLine? line)
+    private async Task PlayLineAsync(NativePlaybackLine? line, bool allowPrecache = true)
     {
         if (_switching || _closed)
         {
@@ -219,14 +238,34 @@ public partial class NativePlayerWindow : Window
                 return;
             }
 
-            if (_engine is null)
+            var cached = await TryPrecacheAsync(address, line.Stream, allowPrecache);
+            if (_closed)
             {
-                Core.Initialize(Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64"));
-                _engine = new LibVLC("--no-lua", "--no-metadata-network-access", "--no-video-title-show");
+                if (cached is not null)
+                {
+                    await Task.Run(cached.Dispose);
+                }
+                return;
             }
 
-            var engine = _engine;
-            var session = new NativePlaybackSession(new MediaPlayer(engine));
+            NativePlaybackSession session;
+            try
+            {
+                if (_engine is null)
+                {
+                    Core.Initialize(Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64"));
+                    _engine = new LibVLC("--no-lua", "--no-metadata-network-access", "--no-video-title-show");
+                }
+                session = new NativePlaybackSession(new MediaPlayer(_engine), cached);
+            }
+            catch
+            {
+                if (cached is not null)
+                {
+                    await Task.Run(cached.Dispose);
+                }
+                throw;
+            }
             _session = session;
             _openingSince = Stopwatch.GetTimestamp();
             Video.MediaPlayer = session.Player;
@@ -249,7 +288,7 @@ public partial class NativePlayerWindow : Window
                 _openingSince = null;
                 SetStatus("Player.Ended");
             });
-            _ = StartMediaAsync(session, engine, address, line.Stream);
+            _ = StartMediaAsync(session, _engine, address, line.Stream);
         }
         catch (Exception ex) when (ex is VLCException or DllNotFoundException
                                    or EntryPointNotFoundException or BadImageFormatException)
@@ -286,7 +325,8 @@ public partial class NativePlayerWindow : Window
         {
             var started = await session.InvokeAsync(player =>
             {
-                using var media = new LibVLCSharp.Shared.Media(engine, address);
+                using var media = session.Cache is { } caching ? new LibVLCSharp.Shared.Media(engine, caching.Input)
+                    : new LibVLCSharp.Shared.Media(engine, address);
                 if (stream.Provider == PlaybackProvider.Girigiri || WebsiteEpisodes.HasDirectLines(stream.Provider))
                 {
                     media.AddOption($":http-referrer={stream.Url.GetLeftPart(UriPartial.Authority)}/");
@@ -312,6 +352,15 @@ public partial class NativePlayerWindow : Window
     {
         var name = _line?.Label ?? Text("Player.Sources");
         _logger?.LogWarning("Playback line {Line} failed: {Reason}", name, reason);
+        if (_session is { Cache: not null } cached && _line is { } current && !_switching)
+        {
+            if (cached.Time > 0 && cached.Length > 0)
+            {
+                _resume = (cached.Time, cached.Length, DateTimeOffset.UtcNow.AddSeconds(30));
+            }
+            _ = PlayLineAsync(current, allowPrecache: false);
+            return;
+        }
         RetirePlayer();
         _ended = true;
         RevealChrome();
@@ -387,8 +436,9 @@ public partial class NativePlayerWindow : Window
             FailLine("Playback stalled for 18 seconds");
             return;
         }
-        var usingControls = Seek.IsMouseCaptureWithin || Volume.IsMouseCaptureWithin || Speed.IsDropDownOpen
-            || SourcePanel.IsMouseOver || EpisodePanel.IsMouseOver || SubtitlePanel.IsMouseOver;
+        var usingControls = Seek.IsMouseOver || Seek.IsMouseCaptureWithin || Volume.IsMouseCaptureWithin || Speed.IsDropDownOpen
+            || SourcePanel.IsMouseOver || EpisodePanel.IsMouseOver || SubtitlePanel.IsMouseOver
+            || DanmakuPanel.IsVisible || NetworkPanel.IsVisible;
         var idle = Stopwatch.GetElapsedTime(_lastPointerActivity) >= TimeSpan.FromSeconds(2);
         SetChromeHidden(playing && _openingSince is null && !_switching && !usingControls && idle);
         if (_resume is { } resume)
@@ -402,7 +452,8 @@ public partial class NativePlayerWindow : Window
                 _resume = null;
                 if (NativePlaybackQueues.CanResume(resume.Time, resume.Length, length))
                 {
-                    _ = RunNativeAsync(session, player => player.Time = resume.Time);
+                    _pendingCommentSeek = (resume.Time, Stopwatch.GetTimestamp());
+                    _ = RunNativeAsync(session, _ => session.Seek(resume.Time));
                 }
             }
         }
@@ -415,6 +466,11 @@ public partial class NativePlayerWindow : Window
         }
 
         Clock.Text = $"{FormatTime(time)} / {FormatTime(length)}";
+        SampleNetwork(session);
+        if (SeekPreview.IsOpen)
+        {
+            SeekCurrentTime.Text = Format("Player.SeekCurrent", FormatTime(time));
+        }
         PlayIcon.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
         PauseIcon.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
         var action = Text(playing ? "Player.Pause" : "Player.Play");
@@ -431,13 +487,48 @@ public partial class NativePlayerWindow : Window
         return duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss") : duration.ToString(@"mm\:ss");
     }
 
-    private async void PlayPauseClicked(object sender, RoutedEventArgs e) => await TogglePlaybackAsync();
+    private async void PlayPauseClicked(object sender, RoutedEventArgs e)
+    {
+        _videoClickTimer.Stop();
+        _videoClicks = 0;
+        await TogglePlaybackAsync();
+    }
 
-    private async void OnVideoClick(object sender, MouseButtonEventArgs e)
+    private void OnVideoClick(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
+        if (_isLocked)
+        {
+            return;
+        }
         RevealChrome();
-        await TogglePlaybackAsync();
+        var point = e.GetPosition(Overlay);
+        if (_videoClicks == 0 || (point - _videoClickAnchor).Length > 24
+            || Stopwatch.GetElapsedTime(_videoClickStarted) > TimeSpan.FromMilliseconds(640))
+        {
+            _videoClicks = 0;
+            _videoClickAnchor = point;
+            _videoClickStarted = Stopwatch.GetTimestamp();
+        }
+        _videoClickTimer.Stop();
+        if (++_videoClicks == 3)
+        {
+            _videoClicks = 0;
+            ChangeFullScreen();
+            return;
+        }
+        _videoClickTimer.Start();
+    }
+
+    private async void ConfirmVideoClick(object? sender, EventArgs e)
+    {
+        _videoClickTimer.Stop();
+        var clicks = _videoClicks;
+        _videoClicks = 0;
+        if (clicks == 1)
+        {
+            await TogglePlaybackAsync();
+        }
     }
 
     private async Task TogglePlaybackAsync()
@@ -494,15 +585,43 @@ public partial class NativePlayerWindow : Window
         AutomationProperties.SetName(LockButton, label);
         if (_isLocked)
         {
+            _videoClickTimer.Stop();
+            _videoClicks = 0;
             Speed.IsDropDownOpen = false;
             SourcePanel.Visibility = EpisodePanel.Visibility = SubtitlePanel.Visibility = Visibility.Collapsed;
+            DanmakuPanel.Visibility = NetworkPanel.Visibility = Visibility.Collapsed;
+            Density.IsDropDownOpen = false;
             PlaybackFeedback.BeginAnimation(OpacityProperty, null);
         }
         RevealChrome();
     }
 
     private void SeekPointerUp(object sender, MouseButtonEventArgs e) => SeekToSlider();
-    private void SeekKeyUp(object sender, KeyEventArgs e) => SeekToSlider();
+    private void SeekKeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown)
+        {
+            SeekToSlider();
+        }
+    }
+
+    private void UpdateSeekPreview(object sender, MouseEventArgs e)
+    {
+        if (_isLocked || !Seek.IsEnabled || _session is not { Length: > 0 } session
+            || Seek.Template.FindName("PART_Track", Seek) is not Track track)
+        {
+            SeekPreview.IsOpen = false;
+            return;
+        }
+
+        var target = Math.Clamp(track.ValueFromPoint(e.GetPosition(track)), Seek.Minimum, Seek.Maximum);
+        SeekTargetTime.Text = Format("Player.SeekTarget", FormatTime((long)target));
+        SeekCurrentTime.Text = Format("Player.SeekCurrent", FormatTime(session.Time));
+        SeekPreview.HorizontalOffset = Math.Clamp(e.GetPosition(Seek).X - 48, 0, Math.Max(0, Seek.ActualWidth - 110));
+        SeekPreview.IsOpen = true;
+    }
+
+    private void HideSeekPreview(object sender, MouseEventArgs e) => SeekPreview.IsOpen = false;
 
     private void SeekToSlider()
     {
@@ -510,7 +629,8 @@ public partial class NativePlayerWindow : Window
         {
             _resume = null;
             var position = (long)Seek.Value;
-            _ = RunNativeAsync(session, player => player.Time = position);
+            _pendingCommentSeek = (position, Stopwatch.GetTimestamp());
+            _ = RunNativeAsync(session, _ => session.Seek(position));
         }
     }
 
@@ -618,6 +738,8 @@ public partial class NativePlayerWindow : Window
         SourcePanel.Visibility = show && panel == SourcePanel ? Visibility.Visible : Visibility.Collapsed;
         EpisodePanel.Visibility = show && panel == EpisodePanel ? Visibility.Visible : Visibility.Collapsed;
         SubtitlePanel.Visibility = show && panel == SubtitlePanel ? Visibility.Visible : Visibility.Collapsed;
+        DanmakuPanel.Visibility = show && panel == DanmakuPanel ? Visibility.Visible : Visibility.Collapsed;
+        NetworkPanel.Visibility = show && panel == NetworkPanel ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => ChangeFullScreen();
@@ -694,6 +816,10 @@ public partial class NativePlayerWindow : Window
             _chromeHidden = hidden;
             var state = hidden ? Visibility.Hidden : Visibility.Visible;
             ChromeHeader.Visibility = ChromeAside.Visibility = ChromeFooter.Visibility = state;
+            if (hidden)
+            {
+                SeekPreview.IsOpen = false;
+            }
         }
 
         LockButton.Visibility = lockVisibility;
@@ -776,6 +902,9 @@ public partial class NativePlayerWindow : Window
         _lifetime.Cancel();
         _lifetime.Dispose();
         _clock.Stop();
+        StopDanmaku();
+        _videoClickTimer.Stop();
+        SeekPreview.IsOpen = false;
         RetirePlayer();
         Video.Dispose();
         if (_engine is { } engine)

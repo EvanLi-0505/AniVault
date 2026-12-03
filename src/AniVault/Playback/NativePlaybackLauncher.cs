@@ -9,7 +9,8 @@ public interface INativePlaybackLauncher
     void CloseOnline();
 }
 
-public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLauncher browser, ILogger<NativePlaybackLauncher> logger)
+public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLauncher browser, ILogger<NativePlaybackLauncher> logger,
+    IDanmakuSource? danmaku = null, IOnlinePrecache? precache = null)
     : INativePlaybackLauncher
 {
     private NativePlayerWindow? _window;
@@ -28,7 +29,7 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
         }
 
         _window?.Close();
-        var window = new NativePlayerWindow(queue, entry, catalog, browser, logger);
+        var window = new NativePlayerWindow(queue, entry, catalog, browser, logger, danmaku, precache);
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_window, window))

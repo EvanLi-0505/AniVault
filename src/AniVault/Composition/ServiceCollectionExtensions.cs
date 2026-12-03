@@ -115,12 +115,13 @@ internal static class ServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddPlaybackServices(this IServiceCollection services)
+    public static IServiceCollection AddPlaybackServices(this IServiceCollection services, string appVersion)
     {
         services.AddHttpClient(PlaybackCatalog.ClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(12);
             client.MaxResponseContentBufferSize = 1024 * 1024;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"AniVault/{appVersion}");
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         })
         .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler
@@ -129,7 +130,11 @@ internal static class ServiceCollectionExtensions
             UseCookies = false,
         })
         .RemoveAllLoggers();
-        services.AddHttpClient(PlaybackCache.ClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
+        services.AddHttpClient(PlaybackCache.ClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"AniVault/{appVersion}");
+        })
             .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler
             {
                 AllowAutoRedirect = false,
@@ -138,6 +143,19 @@ internal static class ServiceCollectionExtensions
             .RemoveAllLoggers();
         services.AddSingleton<IPlaybackCatalog, PlaybackCatalog>();
         services.AddSingleton<IPlaybackCache, PlaybackCache>();
+        services.AddHttpClient(DanmakuSource.ClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(8);
+            client.MaxResponseContentBufferSize = DanmakuTrack.MaxDocumentSize;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"AniVault/{appVersion}");
+        }).ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler
+        {
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        }).RemoveAllLoggers();
+        services.AddSingleton<IDanmakuSource, DanmakuSource>();
+        services.AddSingleton<IOnlinePrecache, OnlinePrecache>();
         services.AddSingleton<IPlaybackLauncher, PlaybackLauncher>();
         services.AddSingleton<INativePlaybackLauncher, NativePlaybackLauncher>();
         services.AddSingleton<ISeasonDownloadLauncher, SeasonDownloadLauncher>();

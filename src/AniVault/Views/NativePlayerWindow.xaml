@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:AniVault.Utilities"
+        xmlns:controls="clr-namespace:AniVault.Controls"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         Width="1180" Height="740" MinWidth="740" MinHeight="460"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Brush.Background}"
@@ -36,11 +37,18 @@
         </Grid.RowDefinitions>
         <Border Grid.RowSpan="3" Background="{DynamicResource Brush.Scrim}" Opacity="0.01"
                 MouseLeftButtonUp="OnVideoClick" />
+        <controls:DanmakuOverlay x:Name="Comments" Grid.RowSpan="3" IsHitTestVisible="False" ClipToBounds="True" />
         <Border x:Name="ChromeHeader" Background="{DynamicResource Brush.Scrim}" Padding="16,10">
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                 <Button Content="{loc:Loc Player.SwitchSource}" Style="{StaticResource Button.Ghost}" Click="ToggleSources" />
                 <Button Content="{loc:Loc Player.Episodes}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleEpisodes" />
+                <Button Content="{loc:Loc Player.Danmaku}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Click="ToggleDanmaku" />
+                <Button x:Name="NetworkButton" Margin="8,0,0,0" MinWidth="42" Style="{StaticResource Button.Ghost}"
+                        AutomationProperties.Name="{loc:Loc Player.Network}" ToolTip="{loc:Loc Player.Network}" Click="ToggleNetwork">
+                    <Path Width="16" Height="14" Stretch="Uniform" StrokeThickness="2" StrokeStartLineCap="Round"
+                          Stroke="{DynamicResource Brush.TextPrimary}" Data="M 2,13 V 10 M 7,13 V 6 M 12,13 V 2" />
+                </Button>
                 <ToggleButton x:Name="PinButton" Margin="8,0,0,0" MinWidth="42"
                               AutomationProperties.Name="{loc:Loc Player.Pin}" ToolTip="{loc:Loc Player.Pin}"
                               Click="ToggleTopmost">
@@ -162,6 +170,43 @@
                              SelectionChanged="SubtitleChanged" />
                 </DockPanel>
             </Border>
+            <Border x:Name="DanmakuPanel" Width="318" VerticalAlignment="Top" Style="{StaticResource Card}"
+                    Padding="12" Visibility="Collapsed">
+                <StackPanel>
+                    <CheckBox x:Name="ShowComments" Content="{loc:Loc Player.ShowDanmaku}" IsChecked="True"
+                              Click="ShowDanmakuChanged" />
+                    <TextBlock Text="{loc:Loc Player.DanmakuDensity}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
+                    <ComboBox x:Name="Density" AutomationProperties.Name="{loc:Loc Player.DanmakuDensity}"
+                              SelectedIndex="1" SelectionChanged="DanmakuDensityChanged">
+                        <ComboBoxItem Content="{loc:Loc Player.DanmakuLow}" />
+                        <ComboBoxItem Content="{loc:Loc Player.DanmakuMedium}" />
+                        <ComboBoxItem Content="{loc:Loc Player.DanmakuHigh}" />
+                        <ComboBoxItem Content="{loc:Loc Player.DanmakuAll}" />
+                    </ComboBox>
+                    <Button Margin="0,10,0,0" Content="{loc:Loc Player.DanmakuImport}" Style="{StaticResource Button.Ghost}"
+                            Click="ImportDanmaku" />
+                    <StackPanel x:Name="OnlineDanmaku" Margin="0,10,0,0">
+                        <TextBlock Text="{loc:Loc Player.DanmakuCid}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,4" />
+                        <DockPanel>
+                            <Button x:Name="FetchComments" DockPanel.Dock="Right" Margin="6,0,0,0"
+                                    Content="{loc:Loc Player.DanmakuFetch}" Style="{StaticResource Button.Ghost}" Click="FetchDanmaku" />
+                            <TextBox x:Name="CommentCid" MaxLength="19" AutomationProperties.Name="{loc:Loc Player.DanmakuCid}" />
+                        </DockPanel>
+                    </StackPanel>
+                    <TextBlock x:Name="DanmakuStatus" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="NetworkPanel" Width="318" VerticalAlignment="Top" Style="{StaticResource Card}"
+                    Padding="12" Visibility="Collapsed">
+                <StackPanel>
+                    <CheckBox x:Name="MonitorNetwork" Content="{loc:Loc Player.NetworkMonitor}" Click="MonitorNetworkChanged" />
+                    <TextBlock x:Name="NetworkSpeed" Style="{StaticResource Text.Subheading}" Margin="0,10,0,4" />
+                    <TextBlock Text="{loc:Loc Player.NetworkHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                    <CheckBox x:Name="PrecacheMode" Margin="0,12,0,4" Content="{loc:Loc Player.Precache}" Click="PrecacheModeChanged" />
+                    <TextBlock x:Name="PrecacheHint" Text="{loc:Loc Player.PrecacheHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="PrecacheState" Margin="0,5,0,0" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </Grid>
 
         <Border x:Name="ChromeFooter" Grid.Row="2" Background="{DynamicResource Brush.Scrim}" Padding="16,8">
@@ -169,9 +214,21 @@
                 <DockPanel>
                     <TextBlock x:Name="Clock" DockPanel.Dock="Right" Margin="10,0,0,0" MinWidth="106"
                                VerticalAlignment="Center" Style="{StaticResource Text.Secondary}" />
+                    <Grid>
                     <Slider x:Name="Seek" VerticalAlignment="Center" Minimum="0" Maximum="1" IsMoveToPointEnabled="True"
                             IsEnabled="False" AutomationProperties.Name="{loc:Loc Player.Seek}"
-                            PreviewMouseLeftButtonUp="SeekPointerUp" KeyUp="SeekKeyUp" />
+                            PreviewMouseLeftButtonUp="SeekPointerUp" KeyUp="SeekKeyUp"
+                            MouseMove="UpdateSeekPreview" MouseLeave="HideSeekPreview" />
+                    <Popup x:Name="SeekPreview" PlacementTarget="{Binding ElementName=Seek}" Placement="Relative"
+                           AllowsTransparency="True" IsHitTestVisible="False" VerticalOffset="-55">
+                        <Border Style="{StaticResource Card}" Padding="8,4">
+                            <StackPanel>
+                                <TextBlock x:Name="SeekTargetTime" Style="{StaticResource Text.Secondary}" />
+                                <TextBlock x:Name="SeekCurrentTime" Style="{StaticResource Text.Muted}" />
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                    </Grid>
                 </DockPanel>
                 <DockPanel Margin="0,8,0,0">
                     <Button x:Name="FullButton" DockPanel.Dock="Right" MinWidth="42" Margin="8,0,0,0"

@@ -21,9 +21,7 @@ public sealed partial class EpisodeRowViewModel : ObservableObject
         Number = episode.EpisodeNumber;
         Title = episode.Title;
 
-        _suppressPersist = true;
-        IsWatched = episode.IsWatched;
-        _suppressPersist = false;
+        _isWatched = episode.IsWatched;
     }
 
     public int Id { get; }
@@ -33,6 +31,13 @@ public sealed partial class EpisodeRowViewModel : ObservableObject
     public string? Title { get; }
 
     public string Label => $"EP {Number:00}";
+
+    internal void RestoreWatched(bool value)
+    {
+        _suppressPersist = true;
+        IsWatched = value;
+        _suppressPersist = false;
+    }
 
     partial void OnIsWatchedChanged(bool value)
     {

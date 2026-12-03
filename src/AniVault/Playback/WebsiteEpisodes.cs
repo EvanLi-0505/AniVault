@@ -23,6 +23,8 @@ internal static partial class WebsiteEpisodes
         [PlaybackProvider.Senzhiwu] = new("voddetail/{0}.html", SenTitles(), SenEpisodes()),
         [PlaybackProvider.Haixing] = new("view/{0}.html", StarTitles(), StarEpisodes()),
         [PlaybackProvider.Qisefan] = new("voddetail/{0}.html", SevenTitles(), SevenEpisodes()),
+        [PlaybackProvider.Mutefun] = new("voddetail/{0}.html", SevenTitles(), MutefunEpisodes()),
+        [PlaybackProvider.Dida] = new("detail/{0}.html", DidaTitles(), DidaEpisodes()),
     };
 
     internal static bool Supports(PlaybackProvider provider) => Sites.ContainsKey(provider);
@@ -38,25 +40,43 @@ internal static partial class WebsiteEpisodes
         {
             terms = terms.Append(prefix);
         }
-        PlaybackPlaylist[] matches = [];
+        var matches = new List<PlaybackPlaylist>();
         foreach (var term in terms.Distinct(StringComparer.OrdinalIgnoreCase).Take(4))
         {
-            if (source.BuildBrowserLink(term) is not { } address)
+            if (source.Provider == PlaybackProvider.Mutefun)
+            {
+                matches.AddRange(await SearchMutefunAsync(client, source, term, ct));
+            }
+            else if (source.BuildBrowserLink(term) is { } address)
+            {
+                var html = await ReadPageAsync(client, address, ct);
+                matches.AddRange(site.Titles.Matches(html).Take(24).Select(match => new PlaybackPlaylist(
+                    match.Groups["id"].Value, WebUtility.HtmlDecode(match.Groups["title"].Value).Trim())));
+            }
+            else
             {
                 break;
             }
-            var html = await ReadPageAsync(client, address, ct);
-            matches = site.Titles.Matches(html).Take(24).Select(match => new PlaybackPlaylist(
-                    match.Groups["id"].Value, WebUtility.HtmlDecode(match.Groups["title"].Value).Trim()))
-                .DistinctBy(match => match.Id).ToArray();
-            if (matches.Length > 0)
+            if (PlaybackCatalog.ExactMatches(title, aliases, matches.DistinctBy(match => match.Id)).Length > 0)
             {
                 break;
             }
         }
 
-        return await PlaybackCatalog.LoadExactMatchAsync(source, title, aliases, matches,
+        return await PlaybackCatalog.LoadExactMatchAsync(source, title, aliases, matches.DistinctBy(match => match.Id).ToArray(),
             (id, token) => GetEpisodesAsync(client, source, id, token), ct);
+    }
+
+    private static async Task<IReadOnlyList<PlaybackPlaylist>> SearchMutefunAsync(HttpClient client, PlaybackSource source,
+        string term, CancellationToken ct)
+    {
+        var endpoint = new Uri(source.WebsiteOrigin!, $"index.php/ajax/suggest?mid=1&wd={Uri.EscapeDataString(term)}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        using var document = await PlaybackCatalog.ReadJsonAsync(client, request, ct);
+        return PlaybackCatalog.ArrayItems(document.RootElement, "list")
+            .Select(row => (Id: PlaybackCatalog.PositiveNumber(row, "id"), Title: PlaybackCatalog.StringProperty(row, "name")))
+            .Where(row => row.Id is not null && row.Title is { Length: > 0 })
+            .Take(24).Select(row => new PlaybackPlaylist(row.Id!.Value.ToString(CultureInfo.InvariantCulture), row.Title!)).ToArray();
     }
 
     internal static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, PlaybackSource source,
@@ -148,15 +168,17 @@ internal static partial class WebsiteEpisodes
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
-        var pending = addresses.Select(address => ProbeStreamAsync(client, site, address, timeout.Token)).ToList();
-        while (pending.Count > 0)
+        foreach (var address in addresses.Take(3))
         {
-            var done = await Task.WhenAny(pending);
-            pending.Remove(done);
-            if (await done is { } reachable)
+            using var probe = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            probe.CancelAfter(TimeSpan.FromMilliseconds(900));
+            if (await ProbeStreamAsync(client, site, address, probe.Token) is { } reachable)
             {
-                timeout.Cancel();
                 return reachable;
+            }
+            if (timeout.IsCancellationRequested)
+            {
+                break;
             }
         }
 
@@ -247,6 +269,18 @@ internal static partial class WebsiteEpisodes
 
     [GeneratedRegex("""<a\s+href="(?<path>/vodplay/(?<id>[0-9]+)-[0-9]+-(?<number>[0-9]+)\.html)"\s+title="第\s*[0-9]+[集话話]"[^>]*>""", RegexOptions.CultureInvariant, 300)]
     private static partial Regex SevenEpisodes();
+
+    [GeneratedRegex("""<a[^>]*\shref="(?<path>/vodplay/(?<id>[0-9]+)-(?<line>[0-9]+)-(?<number>[0-9]+)\.html)"[^>]*>\s*(?:<span[^>]*>\s*)?(?:第\s*[0-9]+\s*[集话話]|[0-9]+)\s*(?:</span>\s*)?</a>""",
+        RegexOptions.CultureInvariant, 300)]
+    private static partial Regex MutefunEpisodes();
+
+    [GeneratedRegex("""<a\s+class="searchkey"\s+href="/detail/(?<id>[0-9]+)\.html"[^>]*>(?<title>[^<]+)</a>""",
+        RegexOptions.CultureInvariant, 300)]
+    private static partial Regex DidaTitles();
+
+    [GeneratedRegex("""<a[^>]*\shref="(?<path>/play/(?<id>[0-9]+)-(?<line>[0-9]+)-(?<number>[0-9]+)\.html)"[^>]*>\s*第\s*[0-9]+\s*[集话話]\s*</a>""",
+        RegexOptions.CultureInvariant, 300)]
+    private static partial Regex DidaEpisodes();
 
     [GeneratedRegex("""\bplayer_aaaa\s*=\s*(?<json>\{[^\r\n<>]*\})\s*;?\s*</script>""", RegexOptions.CultureInvariant, 300)]
     private static partial Regex PublicPlayerData();

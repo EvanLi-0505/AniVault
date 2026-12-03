@@ -109,25 +109,37 @@ internal static partial class OfflineHls
         }
     }
 
-    public static bool IsLocalPlaylist(string path)
+    public static bool IsLocalPlaylist(string path) => GetLocalAssets(path) is not null;
+
+    public static IReadOnlyList<string>? GetLocalAssets(string path)
     {
         if (new FileInfo(path).Length > MaxPlaylistBytes)
         {
-            return false;
+            return null;
         }
 
         var lines = ReadLines(File.ReadAllText(path));
         var folder = Path.GetDirectoryName(path)!;
-        return lines.Contains("#EXT-X-ENDLIST") && lines.Skip(1).All(line =>
+        if (!lines.Contains("#EXT-X-ENDLIST"))
+        {
+            return null;
+        }
+        var assets = new List<string>();
+        foreach (var line in lines.Skip(1))
         {
             if (IsLocalTag(line) || SegmentDuration().IsMatch(line))
             {
-                return true;
+                continue;
             }
 
             var name = line.StartsWith("#EXT-X-MAP:", StringComparison.Ordinal) ? ExactMap().Match(line).Groups[1].Value : line;
-            return LocalName().IsMatch(name) && File.Exists(Path.Combine(folder, name));
-        });
+            if (!LocalName().IsMatch(name) || !File.Exists(Path.Combine(folder, name)))
+            {
+                return null;
+            }
+            assets.Add(name);
+        }
+        return assets;
     }
 
     private static Uri? Resolve(Uri origin, string value) =>

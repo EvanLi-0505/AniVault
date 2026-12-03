@@ -15,14 +15,25 @@ internal static partial class GirigiriPlayback
     public static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
         IReadOnlyList<string> knownAliases, CancellationToken ct)
     {
-        var matches = await SearchTitlesAsync(client, source, title, ct);
-        if (matches.Length == 0 && title.Split(['，', ',', '、', '。', '！', '？'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .LastOrDefault(part => part.Length >= 4) is { } phrase && phrase != title)
+        var phrase = title.Split(['，', ',', '、', '。', '！', '？'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .LastOrDefault(part => part.Length >= 4);
+        var terms = knownAliases.Prepend(title);
+        if (phrase is not null)
         {
-            matches = await SearchTitlesAsync(client, source, phrase, ct);
+            terms = terms.Append(phrase);
         }
 
-        return await LoadExactMatchAsync(source, title, knownAliases, matches, (id, token) => GetEpisodesAsync(client, source, id, token), ct);
+        var matches = new List<PlaybackPlaylist>();
+        foreach (var term in terms.Where(term => term.Length is > 0 and <= 250).Distinct(StringComparer.OrdinalIgnoreCase).Take(4))
+        {
+            matches.AddRange(await SearchTitlesAsync(client, source, term, ct));
+            if (ExactMatches(title, knownAliases, matches.DistinctBy(match => match.Id)).Length > 0)
+            {
+                break;
+            }
+        }
+        return await LoadExactMatchAsync(source, title, knownAliases, matches.DistinctBy(match => match.Id).ToArray(),
+            (id, token) => GetEpisodesAsync(client, source, id, token), ct);
     }
 
     private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, PlaybackSource source, string title, CancellationToken ct)

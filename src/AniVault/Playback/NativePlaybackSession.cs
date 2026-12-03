@@ -13,9 +13,10 @@ internal sealed class NativePlaybackSession
     private volatile bool _isPlaying;
     private volatile bool _seekable;
 
-    public NativePlaybackSession(MediaPlayer player)
+    public NativePlaybackSession(MediaPlayer player, IPrecachedMedia? cache = null)
     {
         Player = player;
+        Cache = cache;
         player.TimeChanged += (_, args) =>
         {
             if (Interlocked.Exchange(ref _time, args.Time) != args.Time)
@@ -28,14 +29,22 @@ internal sealed class NativePlaybackSession
         player.Playing += (_, _) =>
         {
             _isPlaying = true;
+            Cache?.SetPaused(false);
             MarkProgress();
         };
-        player.Paused += (_, _) => _isPlaying = false;
-        player.EndReached += (_, _) => _isPlaying = false;
-        player.EncounteredError += (_, _) => _isPlaying = false;
+        player.Paused += (_, _) => PauseInput();
+        player.EndReached += (_, _) => PauseInput();
+        player.EncounteredError += (_, _) => PauseInput();
+    }
+
+    private void PauseInput()
+    {
+        _isPlaying = false;
+        Cache?.SetPaused(true);
     }
 
     public MediaPlayer Player { get; }
+    public IPrecachedMedia? Cache { get; }
     public long Time => Math.Max(0, Interlocked.Read(ref _time));
     public long Length => Math.Max(0, Interlocked.Read(ref _length));
     public long LastProgress => Interlocked.Read(ref _lastProgress);
@@ -43,6 +52,14 @@ internal sealed class NativePlaybackSession
     public bool IsSeekable => _seekable;
 
     private void MarkProgress() => Interlocked.Exchange(ref _lastProgress, System.Diagnostics.Stopwatch.GetTimestamp());
+
+    // LibVLC can defer the TimeChanged event until playback resumes from a paused seek.
+    public void Seek(long time)
+    {
+        Player.Time = time;
+        Interlocked.Exchange(ref _time, time);
+        MarkProgress();
+    }
 
     // These methods are called from the owning window's dispatcher.
     public Task<T> InvokeAsync<T>(Func<MediaPlayer, T> action)
@@ -62,6 +79,7 @@ internal sealed class NativePlaybackSession
     public Task RetireAsync()
     {
         _retired.Cancel();
+        Cache?.Cancel();
         var previous = _commands;
         return Task.Run(async () =>
         {
@@ -72,8 +90,12 @@ internal sealed class NativePlaybackSession
             }
             finally
             {
-                Player.Dispose();
-                _retired.Dispose();
+                try { Player.Dispose(); }
+                finally
+                {
+                    Cache?.Dispose();
+                    _retired.Dispose();
+                }
             }
         });
     }

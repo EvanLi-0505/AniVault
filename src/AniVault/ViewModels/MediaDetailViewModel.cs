@@ -200,17 +200,10 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
             Episodes.Add(new EpisodeRowViewModel(episode, PersistEpisodeWatchedAsync));
         }
 
-        var watched = media.Episodes.Count(e => e.IsWatched);
-        var total = media.EpisodeCount ?? media.Episodes.Count;
         HasEpisodes = media.Episodes.Count > 0;
         EpisodeListHidden = media.EpisodeListHidden;
         CanGenerateEpisodes = !HasEpisodes && media.EpisodeCount is > 0;
-        EpisodeProgressLabel = total > 0
-            ? _loc.Format("Detail.EpisodeProgressFormat", watched, total)
-            : _loc.Text("Detail.NoEpisodeList");
-        // Not while rewatching: the episodes are usually all still ticked from the first watch.
-        ShowCompleteSuggestion = HasEpisodes && watched == media.Episodes.Count
-            && media.Status is not (WatchStatus.Completed or WatchStatus.Rewatching);
+        UpdateEpisodeProgress(media);
 
         _ = RefreshCanRefreshAsync(media);
         _ = LoadArtworkAsync(media);
@@ -485,16 +478,45 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         }
     }
 
+    private readonly SemaphoreSlim _episodeWrites = new(1);
+
+    private void UpdateEpisodeProgress(Media media)
+    {
+        var watched = media.Episodes.Count(episode => episode.IsWatched);
+        var total = media.EpisodeCount ?? media.Episodes.Count;
+        EpisodeProgressLabel = total > 0
+            ? _loc.Format("Detail.EpisodeProgressFormat", watched, total)
+            : _loc.Text("Detail.NoEpisodeList");
+        ShowCompleteSuggestion = HasEpisodes && watched == media.Episodes.Count
+            && media.Status is not (WatchStatus.Completed or WatchStatus.Rewatching);
+    }
+
     private async Task PersistEpisodeWatchedAsync(int episodeId, bool isWatched)
     {
+        await _episodeWrites.WaitAsync();
         try
         {
             await _mediaService.SetEpisodeWatchedAsync(episodeId, isWatched);
-            await ReloadAsync();
+            if (_media is { } media && media.Episodes.FirstOrDefault(episode => episode.Id == episodeId) is { } updated)
+            {
+                updated.IsWatched = isWatched;
+                updated.WatchedAt = isWatched ? DateTime.UtcNow : null;
+                UpdateEpisodeProgress(media);
+            }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to update episode {EpisodeId}.", episodeId);
+            if (_media?.Episodes.FirstOrDefault(episode => episode.Id == episodeId) is { } rollback
+                && Episodes.FirstOrDefault(row => row.Id == episodeId) is { } row && row.IsWatched == isWatched)
+            {
+                row.RestoreWatched(rollback.IsWatched);
+            }
+            _dialogService.ShowError(_loc.Text("Detail.SaveActionFailed"));
+        }
+        finally
+        {
+            _episodeWrites.Release();
         }
     }
 

@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using AniVault.Models;
 using AniVault.Playback;
@@ -43,6 +44,16 @@ public sealed class PlaybackCacheTests
         Assert.Equal(2, progress.Last!.Finished);
         Assert.Equal(new PlaybackCacheResult(0, 2, 0),
             await service.DownloadAsync(42, destination, queue, progress, CancellationToken.None));
+        var packaged = await service.DownloadAsync(42, destination, queue, progress, CancellationToken.None,
+            createArchive: true);
+        Assert.NotNull(packaged.ArchivePath);
+        Assert.Equal(destination, Path.GetDirectoryName(packaged.ArchivePath));
+        using (var archive = ZipFile.OpenRead(packaged.ArchivePath))
+        {
+            Assert.NotNull(archive.GetEntry("episode-n000001/video.mp4"));
+            Assert.NotNull(archive.GetEntry("episode-n000002/video.m3u8"));
+            Assert.NotNull(archive.GetEntry("episode-n000002/segment-00001.m4s"));
+        }
 
         await settings.SetAsync(SettingKeys.OnlineWatchEnabled, "false");
         var offline = await new PlaybackCache(library.Paths, catalog, http).LoadAsync(42);

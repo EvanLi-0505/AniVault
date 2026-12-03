@@ -23,6 +23,7 @@ public sealed partial class PlaybackViewModel
     [ObservableProperty] private double _downloadProgress;
     [ObservableProperty] private string? _downloadMessage;
     [ObservableProperty] private bool _isInspectingQualities;
+    [ObservableProperty] private bool _createDownloadArchive;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDownloadQualities))]
     [NotifyPropertyChangedFor(nameof(DownloadQualityHint))]
@@ -144,19 +145,28 @@ public sealed partial class PlaybackViewModel
         IsDownloading = true;
         var missing = queue.Entries.All(entry => entry.Episode.Number is > 0)
             ? _localChoices.Select(choice => choice.Number).Except(queue.Entries.Select(entry => entry.Episode.Number)).Count()
-            : 0;
+            : Math.Max(0, _localChoices.Count - queue.Entries.Count);
         try
         {
             var progress = new Progress<PlaybackCacheProgress>(state =>
             {
                 if (IsDownloading)
                 {
-                    DownloadProgress = state.Finished * 100.0 / state.Total;
-                    DownloadMessage = loc.Format("Playback.CacheProgress", state.Finished, state.Total, state.Episode);
+                    DownloadProgress = state.Total > 0 ? state.Finished * 100.0 / state.Total : 0;
+                    DownloadMessage = state.IsArchiving ? loc.Text("Playback.CacheArchiving")
+                        : loc.Format("Playback.CacheProgress", state.Finished, state.Total, state.Episode);
                 }
             });
-            var outcome = await cache.DownloadAsync(_mediaId, folder, queue, progress, ct, quality.Height);
+            var makeArchive = CreateDownloadArchive;
+            var outcome = await cache.DownloadAsync(_mediaId, folder, queue, progress, ct, quality.Height,
+                makeArchive && missing == 0);
             DownloadMessage = loc.Format("Playback.CacheSummary", outcome.Saved, outcome.AlreadySaved, outcome.Unavailable + missing);
+            if (makeArchive)
+            {
+                DownloadMessage += Environment.NewLine + (outcome.ArchivePath is { } archive
+                    ? loc.Format("Playback.CacheArchiveSaved", archive)
+                    : loc.Text(outcome.ArchiveFailed ? "Playback.CacheArchiveFailed" : "Playback.CacheArchiveIncomplete"));
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

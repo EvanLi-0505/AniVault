@@ -48,6 +48,7 @@
                             <TextBlock Text="{Binding DownloadQualityHint}" Style="{StaticResource Text.Secondary}"
                                        TextWrapping="Wrap" Margin="0,6,0,0"
                                        Visibility="{Binding HasDownloadQualities, Converter={StaticResource BoolToVisibility}}" />
+                            <CheckBox Margin="0,12,0,0" Content="{loc:Loc Playback.CacheArchive}" IsChecked="{Binding CreateDownloadArchive}" />
                             <Button Margin="0,12,0,0" HorizontalAlignment="Left" Content="{loc:Loc Playback.StartDownload}"
                                     Style="{StaticResource Button.Primary}" Command="{Binding ConfirmDownloadCommand}" />
                         </StackPanel>

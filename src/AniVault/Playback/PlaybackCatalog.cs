@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AniVault.Models;
@@ -30,7 +31,7 @@ public sealed record PlaybackSource(
     internal Uri? WebsiteOrigin => BuildBrowserLink(string.Empty) is { } address
         ? new Uri(address.GetLeftPart(UriPartial.Authority) + "/") : null;
 }
-public enum PlaybackProvider { None, Xifan, Girigiri, Sakura, Fengche, SakuraOne, Jibi, Senzhiwu, Fanqie, Haixing, Qisefan }
+public enum PlaybackProvider { None, Xifan, Girigiri, Sakura, Fengche, SakuraOne, Jibi, Senzhiwu, Fanqie, Haixing, Qisefan, Mutefun, Dida }
 
 public sealed record PlaybackStream(Uri Url, string? Name = null, PlaybackProvider Provider = PlaybackProvider.None,
     int? ProviderEpisodeId = null, int? Height = null);
@@ -58,10 +59,12 @@ public interface IPlaybackCatalog
     Task<bool> SaveBuiltInSourceAsync(string id, BuiltInPlaybackOptions options);
     Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync();
     Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources);
+    Task<IReadOnlyList<CustomPlaybackSource>> LoadSubscriptionAsync(string catalogId, CancellationToken ct);
     Task<bool> HasYouTubeKeyAsync();
     Task SaveYouTubeKeyAsync(string? key);
     Task<IReadOnlyList<PlaybackResult>> SearchAsync(IReadOnlyList<PlaybackSource> sources, string title, CancellationToken ct,
-        IReadOnlyList<string>? knownAliases = null);
+        IReadOnlyList<string>? knownAliases = null, int? libraryId = null, bool reuseRecent = false);
+    Task RememberPlaylistAsync(int libraryId, PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct);
     Task<IReadOnlyList<PlaybackEpisode>> GetPlaylistAsync(PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct);
     Task<Uri?> ResolveStreamAsync(PlaybackStream stream, CancellationToken ct);
 }
@@ -74,6 +77,9 @@ public sealed partial class PlaybackCatalog(
     private static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(9);
     private const string SourcesKey = "playback.customSources";
     private const string YouTubeKey = "playback.youtubeKey";
+    private readonly object _lookupLock = new();
+    private readonly Dictionary<(PlaybackSource Source, string Title, string Aliases, int? LibraryId),
+        (DateTimeOffset Expires, PlaybackResult Result)> _recentLookups = [];
 
     private static readonly PlaybackSource[] BuiltInSources =
     [
@@ -87,6 +93,8 @@ public sealed partial class PlaybackCatalog(
         new("Fanqie Anime", null, null, "https://www.fqdm.cc/index.php/vod/search.html?wd={title}", "Playback.Fanqie", PlaybackProvider.Fanqie),
         new("Haixing Anime", null, null, "https://www.haixingdmx.com/s_all?ex=1&kw={title}", "Playback.Haixing", PlaybackProvider.Haixing),
         new("Qisefan", null, null, "https://www.7sefun.top/vodsearch/-------------.html?wd={title}", "Playback.Qisefan", PlaybackProvider.Qisefan),
+        new("MuteFun", null, null, "https://www.mutefun.tv/vodsearch/-------------.html?wd={title}", "Playback.Mutefun", PlaybackProvider.Mutefun),
+        new("Dida", null, null, "https://www.didahd.xyz/search/-------------.html?wd={title}&submit=", "Playback.Dida", PlaybackProvider.Dida),
         new("AGE Anime", null, null, "https://www.age.tv/", "Playback.Age"),
         new("Bahamut Anime Crazy", null, null, "https://ani.gamer.com.tw/search.php?keyword={title}", "Playback.Bahamut"),
         new("Bilibili", null, null, "https://www.bilibili.com/anime/", "Playback.Bilibili"),
@@ -164,7 +172,8 @@ public sealed partial class PlaybackCatalog(
         => key is { Length: > 0 and <= 256 } && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     public async Task<IReadOnlyList<PlaybackResult>> SearchAsync(
-        IReadOnlyList<PlaybackSource> sources, string title, CancellationToken ct, IReadOnlyList<string>? knownAliases = null)
+        IReadOnlyList<PlaybackSource> sources, string title, CancellationToken ct, IReadOnlyList<string>? knownAliases = null,
+        int? libraryId = null, bool reuseRecent = false)
     {
         if (!await IsEnabledAsync() || string.IsNullOrWhiteSpace(title) || title.Length > 250)
         {
@@ -173,7 +182,8 @@ public sealed partial class PlaybackCatalog(
 
         var key = sources.Any(s => s.ChannelId is not null) ? await secrets.GetAsync(YouTubeKey, ct) : null;
         using var client = clients.CreateClient(ClientName);
-        return await Task.WhenAll(sources.Select(s => SearchSourceAsync(client, s, title.Trim(), key, knownAliases ?? [], ct)));
+        return await Task.WhenAll(sources.Select(s => SearchSourceAsync(client, s, title.Trim(), key, knownAliases ?? [],
+            libraryId, reuseRecent && s.ChannelId is null, ct)));
     }
 
     public async Task<IReadOnlyList<PlaybackEpisode>> GetPlaylistAsync(PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct)
@@ -236,21 +246,95 @@ public sealed partial class PlaybackCatalog(
     }
 
     private async Task<PlaybackResult> SearchSourceAsync(
-        HttpClient client, PlaybackSource source, string title, string? key, IReadOnlyList<string> knownAliases, CancellationToken ct)
+        HttpClient client, PlaybackSource source, string title, string? key, IReadOnlyList<string> knownAliases,
+        int? libraryId, bool reuseRecent, CancellationToken ct)
     {
+        var cacheKey = (source, title, string.Join('\n', knownAliases), libraryId);
+        if (reuseRecent)
+        {
+            lock (_lookupLock)
+            {
+                if (_recentLookups.TryGetValue(cacheKey, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
+                {
+                    return cached.Result;
+                }
+            }
+        }
+
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(LookupTimeout);
         var token = deadline.Token;
         try
         {
-            return await SearchSourceCoreAsync(client, source, title, key, knownAliases, token).WaitAsync(token);
+            var result = await SearchWithRememberedPlaylistAsync(client, source, title, key, knownAliases,
+                libraryId, token).WaitAsync(token);
+            if (reuseRecent && result.Episodes.Count > 0 && source.UrlTemplate is null)
+            {
+                lock (_lookupLock)
+                {
+                    if (_recentLookups.Count >= 128)
+                    {
+                        _recentLookups.Remove(_recentLookups.MinBy(entry => entry.Value.Expires).Key);
+                    }
+                    _recentLookups[cacheKey] = (DateTimeOffset.UtcNow.AddMinutes(5), result);
+                }
+            }
+            return result;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
+            var reason = ex switch
+            {
+                OperationCanceledException => "Lookup timed out",
+                HttpRequestException { StatusCode: { } status } => FormattableString.Invariant($"HTTP {(int)status}"),
+                _ => ex.GetType().Name,
+            };
             logger?.LogWarning("Episode lookup for {Source} failed: {Reason}", source.Name,
-                ex is OperationCanceledException ? "Lookup timed out" : ex.GetType().Name);
+                reason);
             return new PlaybackResult(source, [], [], Failed: true);
         }
+    }
+
+    public async Task RememberPlaylistAsync(int libraryId, PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct)
+    {
+        await settings.SetAsync(PlaylistKey(libraryId, source), JsonSerializer.Serialize(playlist), ct);
+        lock (_lookupLock)
+        {
+            foreach (var key in _recentLookups.Keys.Where(key => key.LibraryId == libraryId && key.Source == source).ToArray())
+            {
+                _recentLookups.Remove(key);
+            }
+        }
+    }
+
+    private static string PlaylistKey(int libraryId, PlaybackSource source)
+    {
+        var identity = $"{source.Provider}\n{source.ChannelId}\n{source.BrowserTemplate}\n{source.ApiOrigin}";
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+        return FormattableString.Invariant($"playback.playlist.{libraryId}.{hash}");
+    }
+
+    private async Task<PlaybackResult> SearchWithRememberedPlaylistAsync(HttpClient client, PlaybackSource source, string title,
+        string? key, IReadOnlyList<string> aliases, int? libraryId, CancellationToken ct)
+    {
+        if (libraryId is { } id && (source.Provider != PlaybackProvider.None || source.ChannelId is not null)
+            && await settings.GetAsync(PlaylistKey(id, source), ct) is { } json)
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<PlaybackPlaylist>(json) is { Id.Length: > 0 } playlist
+                    && await GetPlaylistAsync(source, playlist, ct) is { Count: > 0 } episodes)
+                {
+                    return new(source, episodes, [playlist], LoadedPlaylist: playlist);
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or JsonException or IOException)
+            {
+                // A removed or stale playlist is looked up again by title.
+            }
+        }
+
+        return await SearchSourceCoreAsync(client, source, title, key, aliases, ct);
     }
 
     private static async Task<PlaybackResult> SearchSourceCoreAsync(
@@ -342,15 +426,20 @@ public sealed partial class PlaybackCatalog(
         IReadOnlyList<PlaybackPlaylist> matches, Func<string, CancellationToken, Task<IReadOnlyList<PlaybackEpisode>>> load,
         CancellationToken ct)
     {
-        var normalizedTitles = knownAliases.Prepend(title).Select(NormalizeTitle)
-            .Where(normalized => normalized.Length > 0).ToHashSet(StringComparer.Ordinal);
-        var exact = matches.Where(match => normalizedTitles.Contains(NormalizeTitle(match.Title))).Take(2).ToArray();
+        var exact = ExactMatches(title, knownAliases, matches);
         if (exact.Length != 1)
         {
             return new PlaybackResult(source, [], matches);
         }
 
         return new PlaybackResult(source, await load(exact[0].Id, ct), matches, LoadedPlaylist: exact[0]);
+    }
+
+    internal static PlaybackPlaylist[] ExactMatches(string title, IReadOnlyList<string> aliases, IEnumerable<PlaybackPlaylist> matches)
+    {
+        var normalizedTitles = aliases.Prepend(title).Select(NormalizeTitle)
+            .Where(normalized => normalized.Length > 0).ToHashSet(StringComparer.Ordinal);
+        return matches.Where(match => normalizedTitles.Contains(NormalizeTitle(match.Title))).Take(2).ToArray();
     }
 
     private static string NormalizeTitle(string value)

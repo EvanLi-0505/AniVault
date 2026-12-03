@@ -254,7 +254,7 @@ public sealed partial class PlaybackViewModel(
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            await LookupAsync(sources, deadline.Token);
+            await LookupAsync(sources, deadline.Token, usePreset: true);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
@@ -277,19 +277,19 @@ public sealed partial class PlaybackViewModel(
         }
     }
 
-    private async Task LookupAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct)
+    private async Task LookupAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct, bool usePreset = false)
     {
         var title = SearchTitle.Trim();
         var aliases = SearchTitle == _libraryTitle ? _knownAliases : [];
-        var results = await Task.Run(() => catalog.SearchAsync(sources, title, ct, aliases), ct).WaitAsync(ct);
+        int? libraryId = usePreset && _mediaId > 0 && title == _libraryTitle ? _mediaId : null;
+        var results = await Task.Run(() => catalog.SearchAsync(sources, title, ct, aliases, libraryId, usePreset), ct).WaitAsync(ct);
         ct.ThrowIfCancellationRequested();
         ApplyLookupResults(results);
     }
 
     private void ApplyLookupResults(IReadOnlyList<PlaybackResult> results)
     {
-        _results = results;
-        _loaded.Clear();
+        _results = results.Concat(_results).DistinctBy(result => result.Source).ToArray();
         HasLookedUp = true;
         SelectSource(SourcePreference == _automatic ? BestSource() : SourcePreference ?? BestSource());
     }
@@ -342,6 +342,17 @@ public sealed partial class PlaybackViewModel(
             Episodes = episodes;
             NeedsTitleConfirmation = false;
             Message = episodes.Count > 0 ? EpisodeMessage(source) : loc.Text("Playback.NoResults");
+            if (episodes.Count > 0 && _mediaId > 0 && SearchTitle.Trim() == _libraryTitle)
+            {
+                try
+                {
+                    await catalog.RememberPlaylistAsync(_mediaId, source, playlist, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogWarning("Could not remember the selected playlist: {Failure}", ex.GetType().Name);
+                }
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
                                    or InvalidOperationException or RegexMatchTimeoutException or OperationCanceledException)

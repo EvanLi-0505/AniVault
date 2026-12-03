@@ -289,6 +289,12 @@ public sealed class PlaybackCatalogTests
     [InlineData(PlaybackProvider.Qisefan, "/vodsearch/-------------.html?wd=Example", "/voddetail/42.html", "/vodplay/42-2-3.html", false,
         """<a class="video-wrapper" href="/voddetail/42.html"><img class="videoimg" alt="Example" /></a>""",
         """<a href="/vodplay/42-2-3.html" title="第03集">第03集</a>""")]
+    [InlineData(PlaybackProvider.Mutefun, "/index.php/ajax/suggest?mid=1&wd=Example", "/voddetail/42.html", "/vodplay/42-2-3.html", false,
+        """{"list":[{"id":42,"name":"Example"}]}""",
+        """<a class="module-play-list-link" href="/vodplay/42-2-3.html" title="播放 Example 第03集"><span>第03集</span></a>""")]
+    [InlineData(PlaybackProvider.Dida, "/search/-------------.html?wd=Example&submit=", "/detail/42.html", "/play/42-2-3.html", false,
+        """<a class="searchkey" href="/detail/42.html">Example</a>""",
+        """<a class="btn btn-default" href="/play/42-2-3.html">第03集</a>""")]
     public async Task Website_Sources_Return_Numbered_Episodes_With_The_Correct_Playback_Mode(PlaybackProvider provider, string searchPath,
         string detailsPath, string episodePath, bool supportsNative, string searchHtml, string episodeHtml)
     {
@@ -304,6 +310,52 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(3, episode.Number);
         Assert.Equal(episodePath, episode.Url.AbsolutePath);
         Assert.Equal(supportsNative, episode.CanPlayInApp);
+    }
+
+    [Fact]
+    public async Task WebsiteLookupTriesAnAliasAfterAFuzzyResultAndRemembersManualConfirmation()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var searches = 0;
+        var http = new FakeHttpClientFactory()
+            .OnRequest("wd=Example", _ =>
+            {
+                searches++;
+                return """<a class="searchkey" href="/detail/41.html">Example sequel</a>""";
+            })
+            .On("wd=Alias", """<a class="searchkey" href="/detail/42.html">Alias</a>""")
+            .On("/detail/42.html", """<a class="btn btn-default" href="/play/42-2-3.html">第03集</a>""");
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(item => item.Provider == PlaybackProvider.Dida);
+        var first = Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None, ["Alias"], 73, true));
+        Assert.Equal(3, Assert.Single(first.Episodes).Number);
+        Assert.Same(first, Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None, ["Alias"], 73, true)));
+        await catalog.RememberPlaylistAsync(73, source, first.LoadedPlaylist!, CancellationToken.None);
+        var reopened = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var remembered = Assert.Single(await reopened.SearchAsync([source], "Example", CancellationToken.None, [], 73, true));
+        Assert.Equal(first.LoadedPlaylist, remembered.LoadedPlaylist);
+        Assert.Equal(1, searches);
+    }
+
+    [Fact]
+    public async Task SubscriptionImportsOnlyExplicitBrowserSearchTemplates()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var http = new FakeHttpClientFactory().On("css1.json", """
+            {"schemaVersion":2,"mediaSources":[
+              {"factoryId":"web-selector","arguments":{"name":"Example","searchConfig":{"searchUrl":"https://media.example/?q={keyword}","matchVideo":"ignored"}}},
+              {"factoryId":"web-selector","arguments":{"name":"Unsafe","searchConfig":{"searchUrl":"https://{keyword}.example/"}}},
+              {"factoryId":"json-api","arguments":{"name":"Unsupported","searchConfig":{"searchUrl":"https://media.example/?q={keyword}"}}}
+            ]}
+            """);
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = Assert.Single(await catalog.LoadSubscriptionAsync("css1", CancellationToken.None));
+        Assert.Equal(new CustomPlaybackSource("Example", "https://media.example/?q={title}", true), source);
+        Assert.Empty(await catalog.GetCustomSourcesAsync());
+        await settings.SetAsync(SettingKeys.OnlineWatchEnabled, "false");
+        Assert.Empty(await catalog.LoadSubscriptionAsync("css1", CancellationToken.None));
     }
 
     [Theory]
@@ -524,6 +576,7 @@ public sealed class PlaybackCatalogTests
         public Task<IReadOnlyList<int>> ProbeQualitiesAsync(NativePlaybackQueue queue, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<int>>([]);
         public Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
-            IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null) => throw new NotSupportedException();
+            IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null,
+            bool createArchive = false) => throw new NotSupportedException();
     }
 }

@@ -6,7 +6,7 @@ already knows the episode count, choose an episode to look up and play it, or pr
 **Auto match** selected to prioritize sources with in-app lines. Xifan Anime Next and girigiri
 provide in-app lines. Fengche, both Sakura sources, Jibi and Fanqie list episodes and try direct
 HTTPS streams advertised by the site's player. The `yhdm.one` source checks the published candidates
-for availability first. Failed lines offer **Open episode in browser**. Senzhiwu, Haixing and Qisefan
+for availability first. Failed lines offer **Open episode in browser**. Senzhiwu, Haixing, Qisefan, MuteFun and Dida
 provide browser links for each episode.
 AGE and Bahamut provide website shortcuts. If titles are ambiguous, choose the matching title and
 load its episodes. Use **Search options and manual link** to edit the query.
@@ -15,7 +15,36 @@ Each line reports its latest playback attempt. Untried lines show **Unchecked**.
 Click the video to pause or resume. While playing, the controls hide after two seconds
 of inactivity. Move the pointer over the player to show them again. Use the pin icon to
 keep the window on top. The lock button hides the controls and leaves the unlock button visible.
-The icon at bottom right toggles fullscreen. The player remains open when you minimize the main window.
+The icon at bottom right or three quick clicks on the video toggle fullscreen. The player restores its
+previous window state and remains open when you minimize the main window. Hover over the timeline to see
+the time under the pointer and the current playback time. The footer shows elapsed time and full duration.
+
+## Danmaku and playback network
+
+Open **Danmaku** in the player. Import an episode's Bilibili-format XML file for offline use, or enter the
+episode CID to fetch its public Bilibili XML. Choose Low, Medium, High or All. The first three levels show
+up to 2, 5 or 10 comments per second. All removes that sampling limit and draws up to 160 visible comments
+per frame. The player recalculates comments from the actual playback time when you pause or seek.
+The XML reader accepts scrolling, fixed-top and fixed-bottom text, with a 4 MiB input limit and up to
+30,000 comments. Match the episode and cut when supplying a CID or file.
+Animeko uses an authorized aggregation service. DanDanPlay requires app credentials, which AniVault
+does not ship. Bahamut is available through a local XML track if you have a compatible export.
+[Animeko](https://github.com/open-ani/animeko) · [DanDanPlay developer documentation](https://doc.dandanplay.com/open/)
+
+The signal icon at the top right shows the current line's received data rate in b/s, kb/s or Mb/s.
+Monitoring is opt-in and reads the active transfer once per second while the panel is open.
+It sends no separate network probes.
+
+**Playback precache mode** is an optional setting in that panel and applies when opening the next
+online line. Compatible HTTPS MP4, WebM and MKV sources must support byte ranges. AniVault checks the
+size and free disk space, then requests 2 MiB blocks one at a time and writes them to a temporary file
+under the data folder's `Cache/OnlinePlayback` directory. The decoder reads the same file and reuses
+already downloaded blocks. Background fetching pauses after the current block when playback is paused.
+Seeking can fetch a missing block on demand. The process caps an episode at 768 MiB with at least
+128 MiB of free space reserved and uses small reusable streaming buffers. Switching episodes, switching
+lines or closing the player releases the file. Windows deletes it when the handle closes, including
+after process termination. HLS, servers without byte ranges, slow initialization and disk or transfer
+errors fall back to regular streaming. A source may still buffer or contain a different edit.
 
 ## Download for offline playback
 
@@ -27,6 +56,9 @@ folders. The download window lists episodes from the most recently used download
 Completed episodes appear under **Downloaded episodes** and can be played with online
 viewing turned off. Downloading to the same destination again reuses completed episodes.
 Closing the title page or canceling preserves completed files and stops the current download.
+Select **Also create a season ZIP** to keep the individual episode folders and add one ZIP in the
+chosen destination. The ZIP is created after every known episode is available and can use roughly
+the same amount of storage again. It keeps HLS playlists and their segments together.
 MP4, MKV, WebM, and supported unencrypted on-demand HLS are downloadable.
 External website pages, live playlists and encrypted streams require their original player.
 Keep HLS episode folders intact so the local playlist can find its segments.
@@ -41,9 +73,17 @@ addresses and enables the source.
 
 Mark a source as a preset to keep it at the top of the source picker and listed in the player.
 Enable automatic episode lookup separately to search that source when you open a title.
-Opening the app restores local settings. If a title requires confirmation, select it in the
-detail page and use **Load episodes**. Failed and timed-out sources can be edited or disabled
-in Settings.
+Opening the app restores local settings. Compatible episode lookups try known title aliases and reuse
+successful automatic results for five minutes. For ambiguous matches, select the work and use
+**Load episodes**. AniVault remembers a loaded selection for that title and source. Updating a site's
+address resets its match, and a missing playlist triggers another title lookup. You can edit or disable
+failed sources in Settings. Use **Find episodes** to explicitly search again.
+
+In **Playback sources → Animeko source catalogs**, read the web or BT/RSS catalog on demand, review an
+entry and add it as a browser search source. The importer reads HTTPS search templates and leaves
+provider-specific playback scripts and credentials unused. BT/RSS entries are external feed links.
+AniVault uses its own MuteFun and Dida adapters for episode pages.
+[Web catalog](https://sub.creamycake.org/v1/css1.json) · [BT/RSS catalog](https://sub.creamycake.org/v1/bt1.json)
 
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
   key. Save it in **Settings → Playback sources → Custom sources and YouTube API key**.
@@ -98,7 +138,7 @@ Switch to another source or update its saved URL if a site stops responding.
 查找前可以选择来源，也可以用「自动匹配」优先选择能在软件内播放的结果。稀饭动漫 Next 和 girigiri
 提供软件内播放线路。风车、两个樱花动漫来源、叽哔和番茄会尝试站点播放器公开的 HTTPS 视频直链，
 其中 `yhdm.one` 会先检查候选线路的可用性。线路失败时可以打开本集网页。
-森之屋、海星和七色番提供逐集网页链接。AGE 和巴哈姆特提供网站入口。
+森之屋、海星、七色番、2k 动漫和嘀嗒影视提供逐集网页链接。AGE 和巴哈姆特提供网站入口。
 如果名字匹配不唯一，先选择正确的作品，再点「加载剧集」。
 播放器右上角的「换源」按来源分组列出当前集的线路，「剧集」用于切换集数。
 线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。
@@ -106,7 +146,8 @@ Switch to another source or update its saved URL if a site stops responding.
 
 单击播放画面可暂停或继续。播放时鼠标静止两秒，画面上的控制栏和侧栏会隐藏。
 移动鼠标后可以继续操作。图钉可以置顶播放器，锁定后只保留解锁按钮。
-右下角图标可切换全屏。最小化主窗口时，播放器继续独立运行。
+右下角图标或快速三击视频画面可切换全屏，退出全屏会恢复原窗口状态。进度条旁显示已播和总时长，
+鼠标悬停时会显示指向位置的时间和当前播放时间。最小化主窗口时，播放器继续独立运行。
 详情页的「在线观看剧集」标题可以折叠整块面板。
 
 打开「剧集下载」，点「检测画质」后选择「自动／源画质」或检测到的分辨率，再选择保存文件夹并开始下载。
@@ -115,6 +156,22 @@ Switch to another source or update its saved URL if a site stops responding.
 取消或离开详情页会停止下载，已完成的剧集会保留。再次选择同一保存位置时会跳过已下载的集数。
 支持 MP4、WebM、MKV 及兼容的未加密 HLS 点播。普通网页、直播和加密线路请使用原平台。
 HLS 播放列表和分段文件应保留在同一个剧集目录。
+勾选「另存一份全集 ZIP」后，所有已知剧集下载齐全才会打包。ZIP 保存在所选目录，
+各集仍可单独播放。ZIP 约需再占用一份剧集大小的磁盘空间。
+
+在播放器「弹幕」中导入本集 XML，或输入哔哩哔哩本集 CID 加载公开弹幕。
+少、中、多每秒最多显示 2、5、10 条。全部取消抽样，每帧最多绘制 160 条。拖动进度条后，
+弹幕按视频时间重算。支持滚动、顶部和底部普通文字弹幕，单份 XML 上限 4 MiB 和 30,000 条。
+巴哈姆特可以使用兼容的本地 XML；Animeko 使用的弹弹play聚合服务需要申请应用凭证。
+[Animeko](https://github.com/open-ani/animeko) · [弹弹play开发者文档](https://doc.dandanplay.com/open/)
+
+播放器右上角的信号图标可打开实时速率和「预缓存流畅度优化模式」。实时检测按秒读取当前线路
+实际接收的字节数，面板显示 b/s、kb/s 或 Mb/s。检测复用现有传输。
+预缓存默认关闭，下次打开线路时生效。它会按 2 MiB 分块下载支持字节范围的 HTTPS MP4、WebM
+和 MKV 到数据目录的 `Cache/OnlinePlayback`，播放器复用已写入的同一份文件。暂停时让当前分块
+收尾并停止顺序预取，跳转可按需补取缺块。每集上限 768 MiB，并至少保留 128 MiB 空间。
+内存只保留小块读写缓冲。换集、换线和退出会关闭文件句柄，由 Windows 清理临时文件。
+HLS、空间不足、初始化超时或线路不支持时使用普通在线播放。
 
 「设置 → 网络 / 在线访问」里的「允许在线观看」默认勾选。关闭后会停止应用内播放，
 并禁用查找和打开链接。已打开的浏览器标签页可在浏览器里关闭。
@@ -123,8 +180,13 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
 使用逐集接口的内置来源可替换 HTTPS 根地址，原有搜索和播放路径保持适用。稀饭和 girigiri 也可以单独修改 API 地址。
 点「恢复默认」可还原原始地址并重新启用来源。
 勾选「启动后使用此来源预设」后，来源会优先显示在详情页选择框，也会列在播放器的换源列表中。
-再勾选自动查找，可在打开详情时加载能唯一匹配的剧集。作品有歧义时，请在详情页确认并加载剧集。
+再勾选自动查找，可在打开详情时加载能唯一匹配的剧集。软件会尝试作品别名，并短期复用成功结果。
+作品有歧义时选中正确的作品并加载，软件会记住已确认的条目。更换来源地址后会重新匹配。
 某个来源超时后可以继续尝试其他来源，也可以在设置中修改地址或停用。
+
+「设置 → 播放源管理 → Animeko 信源订阅」可以手动读取两份订阅。选中入口后可预览搜索网址，
+并添加到自定义网页来源。RSS 入口在浏览器打开，订阅脚本和请求凭证不会导入。
+[CSS 订阅](https://sub.creamycake.org/v1/css1.json) · [BT/RSS 订阅](https://sub.creamycake.org/v1/bt1.json)
 
 - 哔哩哔哩番剧和 YouTube 频道可在浏览器打开。Muse Asia 和 Ani-One Asia 的应用内查询
   需要在设置中填写 YouTube Data API v3 密钥。可观看的内容受平台和地区限制。
@@ -135,3 +197,9 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
   两条线路时长接近且新线路可以跳转时，切换后从原来的进度继续播放。
 - YouTube 和普通网页来源使用默认浏览器。在线观看列表与本地观看清单独立，
   观看后可以按自己的习惯手动勾选集数。
+
+## 番剧日历参考
+
+長門番堂有按季度索引的排期图，可用于核对新番和历年播出信息。未来的时间段查询需要可维护的
+结构化来源、时区和首次播出日期，本版保留该站作为参考。
+[長門番堂](https://yuc.wiki/)

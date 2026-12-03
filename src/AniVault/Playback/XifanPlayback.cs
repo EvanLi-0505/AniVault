@@ -14,6 +14,23 @@ internal static class XifanPlayback
     public static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
         IReadOnlyList<string> knownAliases, CancellationToken ct)
     {
+        var matches = new List<PlaybackPlaylist>();
+        var terms = knownAliases.Prepend(title).Where(term => term.Length is > 0 and <= 250)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
+        foreach (var term in terms)
+        {
+            matches.AddRange(await SearchTitlesAsync(client, source, term, ct));
+            if (ExactMatches(title, knownAliases, matches.DistinctBy(match => match.Id)).Length > 0)
+            {
+                break;
+            }
+        }
+        return await LoadExactMatchAsync(source, title, knownAliases, matches.DistinctBy(match => match.Id).ToArray(),
+            (id, token) => GetEpisodesAsync(client, source, id, token), ct);
+    }
+
+    private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, PlaybackSource source, string title, CancellationToken ct)
+    {
         using var response = await PostAsync(client, source, "rest/v1/rpc/search_animes", new
         {
             search_term = title,
@@ -28,12 +45,11 @@ internal static class XifanPlayback
             throw new JsonException("Expected Xifan search results.");
         }
 
-        var matches = response.RootElement.EnumerateArray()
+        return response.RootElement.EnumerateArray()
             .Where(row => PositiveNumber(row, "id") is not null && StringProperty(row, "title") is { Length: > 0 })
             .Select(row => new PlaybackPlaylist(PositiveNumber(row, "id")!.Value.ToString(CultureInfo.InvariantCulture),
                 StringProperty(row, "title")!))
             .DistinctBy(row => row.Id).Take(12).ToArray();
-        return await LoadExactMatchAsync(source, title, knownAliases, matches, (id, token) => GetEpisodesAsync(client, source, id, token), ct);
     }
 
     public static async Task<IReadOnlyList<PlaybackEpisode>> GetEpisodesAsync(HttpClient client, PlaybackSource provider, string id, CancellationToken ct)

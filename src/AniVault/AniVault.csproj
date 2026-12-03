@@ -20,8 +20,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
     <!-- Product / version metadata (shown in the EXE properties and About text) -->
-    <Version>2.10.0</Version>
-    <InformationalVersion>2.10.0</InformationalVersion>
+    <Version>2.11.0</Version>
+    <InformationalVersion>2.11.0</InformationalVersion>
     <Product>AniVault</Product>
     <Company>AniVault</Company>
     <Authors>AniVault</Authors>
@@ -40,6 +40,7 @@
 
   <ItemGroup>
     <VlcWindowsX64IncludeFiles Include="libvlc.dll;libvlccore.dll;hrtfs\%2A%2A;plugins\%2A%2A" />
+    <InternalsVisibleTo Include="AniVault.Tests" />
   </ItemGroup>
 
   <ItemGroup>

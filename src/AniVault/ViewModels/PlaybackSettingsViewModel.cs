@@ -1,4 +1,7 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
 using AniVault.Playback;
 using AniVault.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -40,6 +43,62 @@ public sealed partial class PlaybackSettingsViewModel(
     private bool _customPreset;
     [ObservableProperty] private bool _customAutoLoad;
     [ObservableProperty] private string? _builtInMessage;
+    [ObservableProperty] private IReadOnlyList<CustomPlaybackSource> _subscriptionSources = [];
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddSubscriptionSourceCommand))]
+    private CustomPlaybackSource? _selectedSubscriptionSource;
+    [ObservableProperty] private string? _subscriptionMessage;
+
+    [RelayCommand]
+    private async Task LoadSubscriptionAsync(string catalogId, CancellationToken ct)
+    {
+        SubscriptionSources = [];
+        SelectedSubscriptionSource = null;
+        if (!await catalog.IsEnabledAsync())
+        {
+            SubscriptionMessage = loc.Text("Playback.Disabled");
+            return;
+        }
+        SubscriptionMessage = loc.Text("Playback.SubscriptionLoading");
+        try
+        {
+            var sources = await catalog.LoadSubscriptionAsync(catalogId, ct);
+            SubscriptionSources = sources.Where(source => !CustomSources.Any(existing => existing.UrlTemplate == source.UrlTemplate)).ToArray();
+            SelectedSubscriptionSource = SubscriptionSources.FirstOrDefault();
+            SubscriptionMessage = SubscriptionSources.Count == 0 ? loc.Text("Playback.SubscriptionEmpty")
+                : loc.Format("Playback.SubscriptionCount", SubscriptionSources.Count);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or JsonException or OperationCanceledException)
+        {
+            SubscriptionMessage = loc.Text("Playback.SubscriptionFailed");
+        }
+    }
+
+    private bool CanAddSubscriptionSource() => SelectedSubscriptionSource is not null;
+
+    [RelayCommand(CanExecute = nameof(CanAddSubscriptionSource))]
+    private async Task AddSubscriptionSourceAsync()
+    {
+        if (SelectedSubscriptionSource is not { } source)
+        {
+            return;
+        }
+        var existing = await catalog.GetCustomSourcesAsync();
+        if (existing.Count >= 8)
+        {
+            SubscriptionMessage = loc.Text("Playback.SourceLimit");
+            return;
+        }
+        if (!existing.Any(item => item.UrlTemplate == source.UrlTemplate))
+        {
+            await catalog.SaveCustomSourcesAsync([.. existing, source]);
+            await LoadAsync();
+            SelectedSource = CustomSources.FirstOrDefault(item => item == source);
+        }
+        SubscriptionSources = SubscriptionSources.Where(item => item != source).ToArray();
+        SelectedSubscriptionSource = SubscriptionSources.FirstOrDefault();
+        SubscriptionMessage = loc.Text("Playback.SourcesSaved");
+    }
 
     public override async Task LoadAsync()
     {

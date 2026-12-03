@@ -180,6 +180,28 @@
                                    TextWrapping="Wrap" Visibility="{Binding BuiltInMessage, Converter={StaticResource NotEmptyToVisible}}" />
                     </StackPanel>
                     <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,14,0,0" />
+                    <Expander Header="{loc:Loc Playback.Subscription}" Margin="0,10,0,0"
+                              Foreground="{DynamicResource Brush.TextPrimary}">
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBlock Text="{loc:Loc Playback.SubscriptionHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="{loc:Loc Playback.SubscriptionWeb}" Style="{StaticResource Button.Ghost}"
+                                        Command="{Binding LoadSubscriptionCommand}" CommandParameter="css1" />
+                                <Button Content="{loc:Loc Playback.SubscriptionRss}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
+                                        Command="{Binding LoadSubscriptionCommand}" CommandParameter="bt1" />
+                            </WrapPanel>
+                            <DockPanel Margin="0,8,0,0">
+                                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{loc:Loc Playback.SubscriptionAdd}"
+                                        Style="{StaticResource Button.Ghost}" Command="{Binding AddSubscriptionSourceCommand}" />
+                                <ComboBox ItemsSource="{Binding SubscriptionSources}" SelectedItem="{Binding SelectedSubscriptionSource}"
+                                          DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.Subscription}" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding SelectedSubscriptionSource.UrlTemplate}" Style="{StaticResource Text.Muted}"
+                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding SubscriptionMessage}" Style="{StaticResource Text.Secondary}"
+                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Expander>
                     <Expander Header="{loc:Loc Playback.SourceSettings}" Margin="0,10,0,0"
                               Foreground="{DynamicResource Brush.TextPrimary}">
                         <StackPanel Margin="0,8,0,0">

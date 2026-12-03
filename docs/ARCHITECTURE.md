@@ -66,10 +66,12 @@ rules as the manual search. Playback and downloads still start from explicit act
 Watch status, ratings, notes, and the local episode checklist stay local.
 
 The native session queues VLC commands on a worker and exposes timing and playback
-state from VLC events. The WPF window owns chrome and input. For future danmaku,
-render a separate, input-transparent layer between the video hit surface and the chrome.
-Use the session's playback time for synchronization and reset the layer when the episode
-or line changes. Keep any danmaku lookup separate from the render loop.
+state from VLC events and updates the requested timestamp for paused seeks. The WPF window owns chrome
+and input. The input-transparent danmaku layer sits between the video surface and chrome, and
+selects comments by timestamp from an immutable per-episode track. Online XML lookup starts from
+the player's Load button. The network panel samples native playback statistics or precache bytes.
+The optional precache service uses bounded HTTP ranges and a temporary file consumed through VLC's
+media input callbacks. Session retirement cancels these callbacks before stopping VLC.
 
 ## Navigation
 

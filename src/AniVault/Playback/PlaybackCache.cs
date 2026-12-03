@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -14,15 +15,17 @@ public sealed record OfflineEpisode(string Title, int? Number, string Path, int?
 }
 
 public sealed record OfflineSeason(string? Folder, IReadOnlyList<OfflineEpisode> Episodes);
-public sealed record PlaybackCacheProgress(int Finished, int Total, string Episode);
-public sealed record PlaybackCacheResult(int Saved, int AlreadySaved, int Unavailable);
+public sealed record PlaybackCacheProgress(int Finished, int Total, string Episode, bool IsArchiving = false);
+public sealed record PlaybackCacheResult(int Saved, int AlreadySaved, int Unavailable,
+    string? ArchivePath = null, bool ArchiveFailed = false);
 
 public interface IPlaybackCache
 {
     Task<OfflineSeason> LoadAsync(int mediaId);
     Task<IReadOnlyList<int>> ProbeQualitiesAsync(NativePlaybackQueue queue, CancellationToken cancellationToken);
     Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
-        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null);
+        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null,
+        bool createArchive = false);
 }
 
 public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalog, IHttpClientFactory clients) : IPlaybackCache
@@ -105,12 +108,14 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     }
 
     public async Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
-        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null)
+        IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null,
+        bool createArchive = false)
     {
         await _downloadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await DownloadCoreAsync(mediaId, destination, queue, progress, height, cancellationToken).ConfigureAwait(false);
+            return await DownloadCoreAsync(mediaId, destination, queue, progress, height, createArchive, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -119,7 +124,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     }
 
     private async Task<PlaybackCacheResult> DownloadCoreAsync(int mediaId, string destination, NativePlaybackQueue queue,
-        IProgress<PlaybackCacheProgress> progress, int? height, CancellationToken ct)
+        IProgress<PlaybackCacheProgress> progress, int? height, bool createArchive, CancellationToken ct)
     {
         if (!await catalog.IsEnabledAsync().ConfigureAwait(false))
         {
@@ -139,6 +144,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         var existing = 0;
         var unavailable = 0;
         var registered = false;
+        var slots = new List<string>(queue.Entries.Count);
         var numbers = queue.Entries.GroupBy(entry => entry.Episode.Number).ToDictionary(group => group.Key ?? 0, group => group.Count());
         for (var i = 0; i < queue.Entries.Count; i++)
         {
@@ -149,6 +155,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                 ? FormattableString.Invariant($"episode-n{number:000000}")
                 : FormattableString.Invariant($"episode-i{i + 1:000000}");
             var target = Path.Combine(folder, slot);
+            slots.Add(target);
             if (ReadEpisode(target) is not null)
             {
                 existing++;
@@ -174,7 +181,77 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             }
         }
         progress.Report(new(queue.Entries.Count, queue.Entries.Count, string.Empty));
-        return new(saved, existing, unavailable);
+        var result = new PlaybackCacheResult(saved, existing, unavailable);
+        if (!createArchive || unavailable > 0 || slots.Count == 0)
+        {
+            return result;
+        }
+
+        try
+        {
+            progress.Report(new(slots.Count, slots.Count, string.Empty, IsArchiving: true));
+            var archivePath = await Task.Run(() => ArchiveAsync(folder, slots, ct), ct).ConfigureAwait(false);
+            return result with { ArchivePath = archivePath };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return result with { ArchiveFailed = true };
+        }
+    }
+
+    private static async Task<string> ArchiveAsync(string folder, IReadOnlyList<string> slots, CancellationToken ct)
+    {
+        var archivePath = folder + ".zip";
+        var temporary = archivePath + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("Cannot archive a linked cache directory.");
+            }
+
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                65_536, FileOptions.Asynchronous))
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var slot in slots)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if ((File.GetAttributes(slot) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        throw new IOException("Cannot archive a linked episode directory.");
+                    }
+
+                    var cached = ReadEpisode(slot) ?? throw new IOException("The episode is no longer available.");
+                    var playlistAssets = cached.Path.EndsWith(".m3u8", StringComparison.Ordinal)
+                        ? OfflineHls.GetLocalAssets(cached.Path) ?? throw new IOException("Incomplete local playlist.") : [];
+                    var files = playlistAssets.Select(name => Path.Combine(slot, name))
+                        .Append(cached.Path).Append(Path.Combine(slot, "episode.json")).Distinct();
+                    foreach (var file in files)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                        {
+                            throw new IOException("Cannot archive a linked media file.");
+                        }
+                        var relative = Path.GetRelativePath(folder, file).Replace('\\', '/');
+                        var entry = archive.CreateEntry(relative, CompressionLevel.NoCompression);
+                        await using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read,
+                            65_536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                        await using var output = entry.Open();
+                        await input.CopyToAsync(output, ct).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            ct.ThrowIfCancellationRequested();
+            File.Move(temporary, archivePath, overwrite: true);
+            return archivePath;
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     private async Task<bool> DownloadEpisodeAsync(HttpClient client, NativePlaybackEntry entry, string target, int? height,
@@ -310,7 +387,8 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         }
     }
 
-    private static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Uri address, PlaybackStream line, CancellationToken ct)
+    internal static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Uri address, PlaybackStream line, CancellationToken ct,
+        Action<HttpRequestMessage>? configure = null)
     {
         for (var redirects = 0; redirects < 6; redirects++)
         {
@@ -320,6 +398,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            configure?.Invoke(request);
             if (line.Provider == PlaybackProvider.Girigiri || WebsiteEpisodes.HasDirectLines(line.Provider))
             {
                 request.Headers.Referrer = new Uri(line.Url.GetLeftPart(UriPartial.Authority) + "/");

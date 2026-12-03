@@ -1,6 +1,16 @@
 # Implementation status
 
-**2.10.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.11.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.11.0
+
+- Episode downloads can also write a ZIP after all episodes are available.
+- Preset lookup tries aliases, remembers a manually loaded playlist and reuses recent successful results.
+- Native playback can show timeline-synced danmaku from local XML or a public Bilibili episode CID.
+  The timeline shows hover and current times, and triple-click toggles fullscreen.
+- Added opt-in transfer-rate monitoring and temporary, size-bounded HTTPS MP4, WebM and MKV precaching.
+- The local episode checklist animates completion and an all-watched celebration.
+- Added MuteFun and Dida browser episode adapters and a manual import for compatible Animeko search entries.
 
 ## 2.10.0
 
