@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,8 +7,10 @@ using static AniVault.Playback.PlaybackCatalog;
 
 namespace AniVault.Playback;
 
-internal static class XifanPlayback
+internal sealed class XifanPlayback
 {
+    private readonly SemaphoreSlim _ticketGate = new(1);
+    private readonly Dictionary<Uri, (DateTimeOffset NextRequest, bool RateLimited)> _ticketWindows = [];
     // The provider publishes this anonymous client key in its public frontend configuration.
     private const string PublishableKey = "sb_publishable_OBIVAWACIX6lPXrO98_z24_HcsmalkA";
 
@@ -92,15 +95,14 @@ internal static class XifanPlayback
             pair.Key, pair.Value.Lines.Distinct().ToArray())).ToArray();
     }
 
-    public static async Task<Uri?> ResolveAsync(HttpClient client, PlaybackSource source, PlaybackStream stream, CancellationToken ct)
+    public async Task<Uri?> ResolveAsync(HttpClient client, PlaybackSource source, PlaybackStream stream, CancellationToken ct)
     {
         if (stream.ProviderEpisodeId is not > 0)
         {
             return null;
         }
 
-        using var response = await PostAsync(client, source, "functions/v1/issue-web-playback",
-            new { action = "fallback", episode_id = stream.ProviderEpisodeId.Value }, ct);
+        using var response = await RequestTicketAsync(client, source, stream.ProviderEpisodeId.Value, ct).ConfigureAwait(false);
         foreach (var candidate in ArrayItems(response.RootElement, "candidates"))
         {
             if (StringProperty(candidate, "source_name") == stream.Name
@@ -114,15 +116,74 @@ internal static class XifanPlayback
         return null;
     }
 
+    private async Task<JsonDocument> RequestTicketAsync(HttpClient client, PlaybackSource source, int episodeId, CancellationToken ct)
+    {
+        var origin = new Uri(source.ApiOrigin!);
+        await _ticketGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_ticketWindows.TryGetValue(origin, out var window))
+            {
+                var wait = window.NextRequest - DateTimeOffset.UtcNow;
+                if (wait > TimeSpan.Zero)
+                {
+                    if (window.RateLimited)
+                    {
+                        throw new PlaybackRateLimitedException(window.NextRequest);
+                    }
+                    await Task.Delay(wait, ct).ConfigureAwait(false);
+                }
+            }
+            _ticketWindows[origin] = (DateTimeOffset.UtcNow.AddSeconds(1), false);
+
+            using var request = CreateRequest(source, "functions/v1/issue-web-playback",
+                new { action = "fallback", episode_id = episodeId });
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var header = response.Headers.RetryAfter;
+                var retryAt = header?.Date
+                    ?? now.AddSeconds(Math.Clamp(header?.Delta?.TotalSeconds ?? 30, 1, (DateTimeOffset.MaxValue - now).TotalSeconds - 1));
+                if (retryAt <= now)
+                {
+                    retryAt = now.AddSeconds(1);
+                }
+                _ticketWindows[origin] = (retryAt, true);
+                throw new PlaybackRateLimitedException(retryAt);
+            }
+            response.EnsureSuccessStatusCode();
+            await response.Content.LoadIntoBufferAsync(1024 * 1024, ct).ConfigureAwait(false);
+            await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            return await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ticketGate.Release();
+        }
+    }
+
     private static async Task<JsonDocument> PostAsync(HttpClient client, PlaybackSource source, string path, object body, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(source.ApiOrigin!), path))
+        using var request = CreateRequest(source, path, body);
+        return await ReadJsonAsync(client, request, ct);
+    }
+
+    private static HttpRequestMessage CreateRequest(PlaybackSource source, string path, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(source.ApiOrigin!), path))
         {
             Content = JsonContent.Create(body),
         };
         request.Headers.Add("apikey", PublishableKey);
         request.Headers.Authorization = new("Bearer", PublishableKey);
         request.Headers.Add("Origin", source.WebsiteOrigin!.GetLeftPart(UriPartial.Authority));
-        return await ReadJsonAsync(client, request, ct);
+        return request;
     }
+}
+
+internal sealed class PlaybackRateLimitedException(DateTimeOffset retryAt)
+    : HttpRequestException("The playback service returned HTTP 429.", null, HttpStatusCode.TooManyRequests)
+{
+    public DateTimeOffset RetryAt { get; } = retryAt;
 }

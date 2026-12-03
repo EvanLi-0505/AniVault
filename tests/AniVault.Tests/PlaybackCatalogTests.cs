@@ -509,6 +509,39 @@ public sealed class PlaybackCatalogTests
     }
 
     [Fact]
+    public async Task XifanTicketRateLimitIsSharedAcrossEpisodesWhileMetadataRemainsAvailable()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var tickets = 0;
+        var http = new FakeHttpClientFactory()
+            .OnResponse("issue-web-playback", _ =>
+            {
+                tickets++;
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(7));
+                return response;
+            })
+            .On("search_animes", """[{"id":25,"title":"Example"}]""")
+            .On("get_anime_detail", """
+                {"sources":[{"name":"Main","episodes":[{"id":77,"kind":"main","episode_number":1}]}]}
+                """);
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(item => item.Provider == PlaybackProvider.Xifan);
+        var stream = new PlaybackStream(new Uri("https://next.xifanacg.com/anime/25/play/77"), "Main", PlaybackProvider.Xifan, 77);
+
+        var first = await Assert.ThrowsAsync<PlaybackRateLimitedException>(
+            () => catalog.ResolveStreamAsync(stream, CancellationToken.None));
+        Assert.InRange(first.RetryAt, DateTimeOffset.UtcNow.AddSeconds(5), DateTimeOffset.UtcNow.AddSeconds(7));
+        var second = await Assert.ThrowsAsync<PlaybackRateLimitedException>(
+            () => catalog.ResolveStreamAsync(stream with { ProviderEpisodeId = 78 }, CancellationToken.None));
+        Assert.Equal(first.RetryAt, second.RetryAt);
+        Assert.Equal(1, tickets);
+        var result = Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None));
+        Assert.Single(result.Episodes);
+    }
+
+    [Fact]
     public async Task Girigiri_Alias_Match_Lists_Subtitle_Lines_And_Resolves_A_Public_Episode()
     {
         using var db = new TestDatabase();

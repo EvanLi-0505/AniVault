@@ -74,8 +74,10 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
         var streams = queue.Entries.Where(entry => entry.Lines.Count > 0).Take(3)
-            .SelectMany(entry => entry.Lines.Take(3)).Select(line => line.Stream).Distinct();
-        var results = await Task.WhenAll(streams.Select(stream => ProbeLineAsync(client, stream, deadline.Token))).ConfigureAwait(false);
+            .SelectMany(entry => entry.Lines.Take(3)).Select(line => line.Stream).Distinct().ToArray();
+        var sampled = streams.Where(stream => stream.Provider != PlaybackProvider.Xifan)
+            .Concat(streams.Where(stream => stream.Provider == PlaybackProvider.Xifan).Take(1));
+        var results = await Task.WhenAll(sampled.Select(stream => ProbeLineAsync(client, stream, deadline.Token))).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return results.SelectMany(heights => heights).Distinct().OrderDescending().ToArray();
     }

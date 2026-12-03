@@ -78,6 +78,7 @@ public sealed partial class PlaybackCatalog(
     private const string SourcesKey = "playback.customSources";
     private const string YouTubeKey = "playback.youtubeKey";
     private readonly object _lookupLock = new();
+    private readonly XifanPlayback _xifanPlayback = new();
     private readonly Dictionary<(PlaybackSource Source, string Title, string Aliases, int? LibraryId),
         (DateTimeOffset Expires, PlaybackResult Result)> _recentLookups = [];
 
@@ -238,7 +239,7 @@ public sealed partial class PlaybackCatalog(
         using var client = clients.CreateClient(ClientName);
         return stream.Provider switch
         {
-            PlaybackProvider.Xifan => await XifanPlayback.ResolveAsync(client, configured.Current, stream, ct),
+            PlaybackProvider.Xifan => await _xifanPlayback.ResolveAsync(client, configured.Current, stream, ct),
             PlaybackProvider.Girigiri => await GirigiriPlayback.ResolveAsync(client, address, ct),
             _ when WebsiteEpisodes.HasDirectLines(stream.Provider) => await WebsiteEpisodes.ResolveAsync(client, configured.Current, address, ct),
             _ => null,

@@ -9,7 +9,7 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry. Startup stays offline.
 
-> Version 2.11.1 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.11.2 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -159,6 +159,7 @@ The playback screenshot uses the [Sintel trailer](https://studio.blender.org/pro
 - 2.10.0 支持保存来源预设和在打开详情时自动查找剧集。播放器「换源」显示预设线路和当前可用状态。
 - 2.11.0 支持弹幕、进度条悬停预览、三击全屏、可选全集 ZIP、实时接收速率和播放预缓存。新增 2k 动漫、嘀嗒影视，以及手动导入的 Animeko 搜索入口。
 - 2.11.1 修复勾选特效报错，区分 HLS 媒体读取速率和实际网络接收速率。
+- 2.11.2 修复切换或关闭播放器时 VLC 视频可能另开窗口的问题。稀饭取址接口限流时会提示等待时间，并提供本集网页入口。
 
 ### 下载与使用
 

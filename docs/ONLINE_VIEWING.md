@@ -12,6 +12,9 @@ AGE and Bahamut provide website shortcuts. If titles are ambiguous, choose the m
 load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.
 Each line reports its latest playback attempt. Untried lines show **Unchecked**.
+If Xifan's playback URL endpoint returns HTTP 429, the player shows when you can retry
+and offers the episode's original web page. Further Xifan playback URL requests are held
+until the source's retry time. Metadata lookup remains available when its endpoints respond.
 Click the video to pause or resume. While playing, the controls hide after two seconds
 of inactivity. Move the pointer over the player to show them again. Use the pin icon to
 keep the window on top. The lock button hides the controls and leaves the unlock button visible.
@@ -143,6 +146,8 @@ Switch to another source or update its saved URL if a site stops responding.
 如果名字匹配不唯一，先选择正确的作品，再点「加载剧集」。
 播放器右上角的「换源」按来源分组列出当前集的线路，「剧集」用于切换集数。
 线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。
+如果稀饭动漫 Next 的取址接口返回 HTTP 429，播放器会提示等待时间，并提供本集网页入口。
+等待期间会暂停向该接口请求播放地址，剧集搜索仍可在对应接口正常时使用。
 「查找选项和手动链接」可修改搜索词或粘贴直链。
 
 单击播放画面可暂停或继续。播放时鼠标静止两秒，画面上的控制栏和侧栏会隐藏。

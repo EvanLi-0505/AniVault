@@ -14,8 +14,25 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
     : INativePlaybackLauncher
 {
     private NativePlayerWindow? _window;
+    private readonly SemaphoreSlim _opening = new(1);
 
     public async Task<bool> OpenAsync(NativePlaybackQueue queue, PlaybackEpisode episode)
+    {
+        if (!await _opening.WaitAsync(0))
+        {
+            return false;
+        }
+        try
+        {
+            return await OpenCoreAsync(queue, episode);
+        }
+        finally
+        {
+            _opening.Release();
+        }
+    }
+
+    private async Task<bool> OpenCoreAsync(NativePlaybackQueue queue, PlaybackEpisode episode)
     {
         if (!queue.IsOffline && !await catalog.IsEnabledAsync())
         {
@@ -28,7 +45,23 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
             return false;
         }
 
-        _window?.Close();
+        if (_window is { } previous)
+        {
+            previous.Close();
+            try
+            {
+                await previous.WhenClosed.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (TimeoutException)
+            {
+                logger.LogWarning("A new player was deferred while the previous VLC window was closing.");
+                return false;
+            }
+            if (!queue.IsOffline && !await catalog.IsEnabledAsync())
+            {
+                return false;
+            }
+        }
         var window = new NativePlayerWindow(queue, entry, catalog, browser, logger, danmaku, precache);
         window.Closed += (_, _) =>
         {

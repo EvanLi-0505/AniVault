@@ -40,6 +40,12 @@ public sealed class FakeHttpClientFactory : IHttpClientFactory
         return this;
     }
 
+    public FakeHttpClientFactory OnResponse(string urlContains, Func<HttpRequestMessage, HttpResponseMessage> respond)
+    {
+        _rules.Add((urlContains, respond));
+        return this;
+    }
+
     public HttpClient CreateClient(string name) => new(new Handler(_rules));
 
     private sealed class Handler : HttpMessageHandler

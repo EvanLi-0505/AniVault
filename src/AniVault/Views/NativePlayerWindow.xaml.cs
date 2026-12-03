@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AniVault.Playback;
@@ -33,10 +34,12 @@ public partial class NativePlayerWindow : Window
     private readonly NativePlaybackEntry _start;
     private readonly ILocalizationService? _loc;
     private readonly ILogger? _logger;
-    private readonly List<Task> _retirements = [];
+    private Task _retirement = Task.CompletedTask;
+    private readonly TaskCompletionSource _windowClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private LibVLC? _engine;
     private NativePlaybackSession? _session;
     private NativePlaybackLine? _line;
+    private Uri? _activeAddress;
     private PlaybackLineItem? _lineItem;
     private Window? _overlayWindow;
     private long? _openingSince;
@@ -44,6 +47,7 @@ public partial class NativePlayerWindow : Window
     private (long Time, long Length, DateTimeOffset Deadline)? _resume;
     private bool _updatingSelection;
     private bool _closed;
+    private bool _allowClose;
     private bool _ended;
     private bool _switching;
     private WindowState? _beforeFullScreen;
@@ -66,6 +70,7 @@ public partial class NativePlayerWindow : Window
         _danmaku = danmaku;
         _precache = precache;
         InitializeComponent();
+        SeekPreview.PlacementTarget = Seek;
         OnlineDanmaku.Visibility = IsOffline || danmaku is null ? Visibility.Collapsed : Visibility.Visible;
         NetworkButton.Visibility = IsOffline ? Visibility.Collapsed : Visibility.Visible;
         PrecacheHint.Visibility = PrecacheMode.Visibility = precache is null ? Visibility.Collapsed : Visibility.Visible;
@@ -83,6 +88,7 @@ public partial class NativePlayerWindow : Window
     }
 
     public bool IsOffline { get; }
+    internal Task WhenClosed => _windowClosed.Task;
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -193,7 +199,7 @@ public partial class NativePlayerWindow : Window
         await PlayLineAsync(line);
     }
 
-    private async Task PlayLineAsync(NativePlaybackLine? line, bool allowPrecache = true)
+    private async Task PlayLineAsync(NativePlaybackLine? line, bool allowPrecache = true, Uri? resolvedAddress = null)
     {
         if (_switching || _closed)
         {
@@ -204,7 +210,7 @@ public partial class NativePlayerWindow : Window
         Lines.IsEnabled = Episodes.IsEnabled = false;
         try
         {
-            RetirePlayer();
+            var retiring = RetirePlayerAsync();
             if (_lineItem?.Status == PlaybackLineStatus.Connecting)
             {
                 _lineItem.Status = PlaybackLineStatus.Unchecked;
@@ -222,11 +228,27 @@ public partial class NativePlayerWindow : Window
 
             SetLineStatus(PlaybackLineStatus.Connecting);
             SetStatus("Player.Buffering");
+            try
+            {
+                await retiring.WaitAsync(TimeSpan.FromSeconds(5), _lifetime.Token);
+            }
+            catch (TimeoutException)
+            {
+                _ended = true;
+                SetLineStatus(PlaybackLineStatus.Failed);
+                SetStatus("Player.StoppingPrevious");
+                _logger?.LogWarning("Previous VLC session has not released the video surface after five seconds.");
+                return;
+            }
+            if (_closed)
+            {
+                return;
+            }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(8));
-            var address = IsOffline
+            var address = resolvedAddress ?? (IsOffline
                 ? await Task.Run(() => GetOfflineAddress(line.Stream.Url), deadline.Token).WaitAsync(deadline.Token)
-                : await _catalog.ResolveStreamAsync(line.Stream, deadline.Token).WaitAsync(deadline.Token);
+                : await _catalog.ResolveStreamAsync(line.Stream, deadline.Token).WaitAsync(deadline.Token));
             if (_closed)
             {
                 return;
@@ -235,6 +257,14 @@ public partial class NativePlayerWindow : Window
             if (address is null)
             {
                 FailLine("No playable address");
+                return;
+            }
+
+            Video.ApplyTemplate();
+            if (Video.Template?.FindName("PART_PlayerHost", Video) is not HwndHost { Handle: var handle }
+                || handle == IntPtr.Zero)
+            {
+                FailLine("Embedded video surface has no HWND", "Player.SurfaceUnavailable");
                 return;
             }
 
@@ -268,8 +298,14 @@ public partial class NativePlayerWindow : Window
                 throw;
             }
             _session = session;
+            _activeAddress = address;
             _openingSince = Stopwatch.GetTimestamp();
             Video.MediaPlayer = session.Player;
+            if (session.Player.Hwnd != handle)
+            {
+                FailLine("VLC did not attach to the embedded video surface", "Player.SurfaceUnavailable");
+                return;
+            }
             session.Player.Playing += (_, _) => OnPlayerEvent(session, () =>
             {
                 RevealChrome();
@@ -295,10 +331,16 @@ public partial class NativePlayerWindow : Window
                                    or EntryPointNotFoundException or BadImageFormatException)
         {
             _logger?.LogWarning("VLC startup failed: {Failure}", ex.GetType().Name);
-            RetirePlayer();
+            _ = RetirePlayerAsync();
             _ended = true;
             SetLineStatus(PlaybackLineStatus.Failed);
             SetStatus("Player.EngineFailed");
+        }
+        catch (PlaybackRateLimitedException ex) when (!_closed)
+        {
+            var seconds = Math.Max(1, (long)Math.Ceiling((ex.RetryAt - DateTimeOffset.UtcNow).TotalSeconds));
+            FailLine(FormattableString.Invariant($"HTTP 429; retry in {seconds} seconds"));
+            Status.Text = Format("Player.RateLimited", seconds);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
                                    or InvalidDataException or UnauthorizedAccessException or RegexMatchTimeoutException
@@ -306,7 +348,13 @@ public partial class NativePlayerWindow : Window
         {
             if (!_closed)
             {
-                FailLine(ex is OperationCanceledException ? "Address lookup timed out" : ex.GetType().Name);
+                var reason = ex switch
+                {
+                    OperationCanceledException => "Address lookup timed out",
+                    HttpRequestException { StatusCode: { } status } => FormattableString.Invariant($"HTTP {(int)status}"),
+                    _ => ex.GetType().Name,
+                };
+                FailLine(reason);
             }
         }
         finally
@@ -349,7 +397,7 @@ public partial class NativePlayerWindow : Window
         }
     }
 
-    private void FailLine(string reason)
+    private void FailLine(string reason, string? statusKey = null)
     {
         var name = _line?.Label ?? Text("Player.Sources");
         _logger?.LogWarning("Playback line {Line} failed: {Reason}", name, reason);
@@ -359,15 +407,16 @@ public partial class NativePlayerWindow : Window
             {
                 _resume = (cached.Time, cached.Length, DateTimeOffset.UtcNow.AddSeconds(30));
             }
-            _ = PlayLineAsync(current, allowPrecache: false);
+            _ = PlayLineAsync(current, allowPrecache: false, resolvedAddress: _activeAddress);
             return;
         }
-        RetirePlayer();
+        _ = RetirePlayerAsync();
         _ended = true;
         RevealChrome();
         SetLineStatus(PlaybackLineStatus.Failed);
-        Status.Text = IsOffline ? Text("Playback.CacheMissing") : Format("Player.LineFailed", name);
-        EpisodeWebsite.Visibility = !IsOffline && _line is { } line && WebsiteEpisodes.HasDirectLines(line.Stream.Provider)
+        Status.Text = statusKey is not null ? Text(statusKey)
+            : IsOffline ? Text("Playback.CacheMissing") : Format("Player.LineFailed", name);
+        EpisodeWebsite.Visibility = !IsOffline && _line is { } line && HasEpisodeWebsite(line.Stream)
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -381,13 +430,17 @@ public partial class NativePlayerWindow : Window
 
     private async void OpenEpisodeWebsite(object sender, RoutedEventArgs e)
     {
-        if (_line is not { } line || !WebsiteEpisodes.HasDirectLines(line.Stream.Provider))
+        if (_line is not { } line || !HasEpisodeWebsite(line.Stream))
         {
             return;
         }
 
         await OpenWebsiteAsync(line.Stream.Url);
     }
+
+    private static bool HasEpisodeWebsite(PlaybackStream stream)
+        => stream.Provider is PlaybackProvider.Xifan or PlaybackProvider.Girigiri
+           || WebsiteEpisodes.HasDirectLines(stream.Provider);
 
     private async Task OpenWebsiteAsync(Uri address)
     {
@@ -854,63 +907,112 @@ public partial class NativePlayerWindow : Window
         }
     }
 
-    private void RetirePlayer()
+    private Task RetirePlayerAsync()
     {
         var session = _session;
         _session = null;
+        _activeAddress = null;
         _openingSince = null;
-        Video.MediaPlayer = null;
         if (session is not null)
         {
-            _retirements.RemoveAll(task => task.IsCompletedSuccessfully);
-            _retirements.Add(ReleaseAsync(session));
+            _retirement = ReleaseAsync(session);
         }
         Subtitles.ItemsSource = null;
         SubtitleMessage.Text = Text("Player.NoSubtitles");
+        return _retirement;
     }
 
     private async Task ReleaseAsync(NativePlaybackSession session)
     {
-        try { await session.RetireAsync().ConfigureAwait(false); }
+        // VLC owns a child window while running, so keep the HWND valid until Stop completes.
+        try { await session.StopAsync(); }
         catch (Exception ex) when (ex is VLCException or InvalidOperationException)
         {
             _logger?.LogWarning("VLC cleanup failed: {Failure}", ex.GetType().Name);
         }
-    }
-
-    private async Task ReleaseEngineAsync(LibVLC engine, Task[] retirements)
-    {
+        if (ReferenceEquals(Video.MediaPlayer, session.Player))
+        {
+            Video.MediaPlayer = null;
+        }
         try
         {
-            await Task.WhenAll(retirements).ConfigureAwait(false);
-            await Task.Run(engine.Dispose).ConfigureAwait(false);
+            await session.DisposeAsync();
         }
         catch (Exception ex) when (ex is VLCException or InvalidOperationException)
         {
-            _logger?.LogWarning("VLC engine cleanup failed: {Failure}", ex.GetType().Name);
+            _logger?.LogWarning("VLC player disposal failed: {Failure}", ex.GetType().Name);
         }
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        if (!_allowClose)
+        {
+            e.Cancel = true;
+        }
         base.OnClosing(e);
-        if (e.Cancel || _closed)
+        if (_allowClose)
         {
             return;
         }
 
+        e.Cancel = true;
+        if (_closed)
+        {
+            return;
+        }
         _closed = true;
         _lifetime.Cancel();
-        _lifetime.Dispose();
         _clock.Stop();
         StopDanmaku();
         _videoClickTimer.Stop();
         SeekPreview.IsOpen = false;
-        RetirePlayer();
+        var retirement = RetirePlayerAsync();
+        _ = Dispatcher.InvokeAsync(() => FinishCloseAsync(retirement));
+    }
+
+    private async Task FinishCloseAsync(Task retirement)
+    {
+        // Hide during shutdown, without destroying the native child window on the UI thread.
+        if (IsVisible)
+        {
+            Hide();
+        }
+        if (_overlayWindow is { IsVisible: true } overlay)
+        {
+            overlay.Hide();
+        }
+        try
+        {
+            await retirement.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (TimeoutException)
+        {
+            _logger?.LogWarning("VLC is still stopping after the player window was hidden.");
+            await retirement;
+        }
         Video.Dispose();
+        _lifetime.Dispose();
         if (_engine is { } engine)
         {
-            _ = ReleaseEngineAsync(engine, _retirements.ToArray());
+            _ = DisposeEngineAsync(engine);
+        }
+        _allowClose = true;
+        Close();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        _windowClosed.TrySetResult();
+    }
+
+    private async Task DisposeEngineAsync(LibVLC engine)
+    {
+        try { await Task.Run(engine.Dispose).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is VLCException or InvalidOperationException)
+        {
+            _logger?.LogWarning("VLC engine cleanup failed: {Failure}", ex.GetType().Name);
         }
     }
 }

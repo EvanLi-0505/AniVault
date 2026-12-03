@@ -219,7 +219,7 @@
                             IsEnabled="False" AutomationProperties.Name="{loc:Loc Player.Seek}"
                             PreviewMouseLeftButtonUp="SeekPointerUp" KeyUp="SeekKeyUp"
                             MouseMove="UpdateSeekPreview" MouseLeave="HideSeekPreview" />
-                    <Popup x:Name="SeekPreview" PlacementTarget="{Binding ElementName=Seek}" Placement="Relative"
+                    <Popup x:Name="SeekPreview" Placement="Relative"
                            AllowsTransparency="True" IsHitTestVisible="False" VerticalOffset="-55">
                         <Border Style="{StaticResource Card}" Padding="8,4">
                             <StackPanel>

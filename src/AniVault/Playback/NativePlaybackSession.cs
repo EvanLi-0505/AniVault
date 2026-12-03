@@ -78,29 +78,28 @@ internal sealed class NativePlaybackSession
         return next;
     }
 
-    public Task RetireAsync()
+    public Task StopAsync()
     {
         _retired.Cancel();
-        Cache?.Cancel();
         var previous = _commands;
         return Task.Run(async () =>
         {
+            Cache?.Cancel();
             await IgnoreFailureAsync(previous).ConfigureAwait(false);
-            try
-            {
-                Player.Stop();
-            }
-            finally
-            {
-                try { Player.Dispose(); }
-                finally
-                {
-                    Cache?.Dispose();
-                    _retired.Dispose();
-                }
-            }
+            Player.Stop();
         });
     }
+
+    // Only after StopAsync has finished and the view has detached the native handle.
+    public Task DisposeAsync() => Task.Run(() =>
+    {
+        try { Player.Dispose(); }
+        finally
+        {
+            Cache?.Dispose();
+            _retired.Dispose();
+        }
+    });
 
     private static async Task IgnoreFailureAsync(Task previous)
     {

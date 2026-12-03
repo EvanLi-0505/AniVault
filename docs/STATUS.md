@@ -1,6 +1,14 @@
 # Implementation status
 
-**2.11.1 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.11.2 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.11.2
+
+- Stop VLC on the background worker while keeping the embedded HWND attached. Switching waits
+  for the previous session to release the surface, and closing hides the player while it stops.
+- Xifan playback requests are serialized, honor HTTP 429 Retry-After and offer the episode page
+  when the source rate-limits the player. Quality detection requests at most one Xifan ticket.
+- Fixed the playback timeline preview's placement binding in the VLC overlay.
 
 ## 2.11.1
 
