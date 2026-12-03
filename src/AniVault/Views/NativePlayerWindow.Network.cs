@@ -10,9 +10,10 @@ namespace AniVault.Views;
 public partial class NativePlayerWindow
 {
     private NativePlaybackSession? _networkSession;
-    private (long Bytes, long Timestamp)? _networkSample;
+    private (PlaybackTraffic Traffic, long Timestamp)? _networkSample;
     private long _lastNetworkRead;
     private bool _readingNetwork;
+    private int _networkGeneration;
     private readonly IOnlinePrecache? _precache;
 
     private async Task RestorePrecacheModeAsync()
@@ -93,53 +94,62 @@ public partial class NativePlayerWindow
     private void ToggleNetwork(object sender, RoutedEventArgs e)
     {
         TogglePanel(NetworkPanel);
-        NetworkSpeed.Text = Text(MonitorNetwork.IsChecked == true ? "Player.NetworkWaiting" : "Player.NetworkOff");
-        _networkSample = null;
+        if (MonitorNetwork.IsChecked != true)
+        {
+            NetworkSpeed.Text = Text("Player.NetworkOff");
+        }
     }
 
     private void MonitorNetworkChanged(object sender, RoutedEventArgs e)
     {
         NetworkSpeed.Text = Text(MonitorNetwork.IsChecked == true ? "Player.NetworkWaiting" : "Player.NetworkOff");
+        _networkGeneration++;
         _networkSample = null;
     }
 
     private async void SampleNetwork(NativePlaybackSession? session)
     {
-        if (IsOffline || MonitorNetwork.IsChecked != true || !NetworkPanel.IsVisible || session is null || _readingNetwork
+        if (IsOffline || MonitorNetwork.IsChecked != true || session is null || _readingNetwork
             || Stopwatch.GetElapsedTime(_lastNetworkRead) < TimeSpan.FromSeconds(1))
         {
             return;
         }
         _lastNetworkRead = Stopwatch.GetTimestamp();
         _readingNetwork = true;
+        var generation = _networkGeneration;
         try
         {
-            var bytes = session.Cache?.BytesReceived ?? await session.InvokeAsync(static player =>
-            {
-                using var media = player.Media;
-                return (long?)media?.Statistics.ReadBytes;
-            });
-            if (_closed || !ReferenceEquals(session, _session) || MonitorNetwork.IsChecked != true || bytes is null)
+            var traffic = session.Cache is { } cache ? new PlaybackTraffic(cache.BytesReceived, 0)
+                : await session.InvokeAsync(static player =>
+                {
+                    using var media = player.Media;
+                    if (media is null)
+                    {
+                        return default;
+                    }
+                    var stats = media.Statistics;
+                    return new PlaybackTraffic(unchecked((uint)stats.ReadBytes), unchecked((uint)stats.DemuxReadBytes));
+                });
+            if (_closed || !ReferenceEquals(session, _session) || generation != _networkGeneration)
             {
                 return;
             }
+            var now = Stopwatch.GetTimestamp();
             if (ReferenceEquals(session, _networkSession) && _networkSample is { } previous)
             {
-                var elapsed = Stopwatch.GetElapsedTime(previous.Timestamp, _lastNetworkRead).TotalSeconds;
-                var bits = Math.Max(0, ((long)bytes.Value - previous.Bytes) * 8 / elapsed);
-                NetworkSpeed.Text = bits >= 1_000_000 ? Format("Player.NetworkMb", bits / 1_000_000)
-                    : bits >= 1000 ? Format("Player.NetworkKb", bits / 1000) : Format("Player.NetworkB", bits);
+                var rate = traffic.MeasureSince(previous.Traffic, Stopwatch.GetElapsedTime(previous.Timestamp, now), session.IsAdaptive);
+                NetworkSpeed.Text = DescribeRate(rate);
             }
             else
             {
                 NetworkSpeed.Text = Text("Player.NetworkWaiting");
             }
             _networkSession = session;
-            _networkSample = (bytes.Value, _lastNetworkRead);
+            _networkSample = (traffic, now);
         }
         catch (Exception ex) when (ex is VLCException or InvalidOperationException or OperationCanceledException)
         {
-            if (!_closed && ReferenceEquals(session, _session))
+            if (!_closed && ReferenceEquals(session, _session) && generation == _networkGeneration)
             {
                 NetworkSpeed.Text = Text("Player.NetworkWaiting");
             }
@@ -148,5 +158,21 @@ public partial class NativePlayerWindow
         {
             _readingNetwork = false;
         }
+    }
+
+    private string DescribeRate(PlaybackRate rate)
+    {
+        if (rate.Kind == PlaybackRateKind.Unavailable)
+        {
+            return Text(_openingSince is null ? "Player.NetworkUnavailable" : "Player.NetworkWaiting");
+        }
+        var bits = rate.BitsPerSecond;
+        if (bits == 0)
+        {
+            return Text(rate.Kind == PlaybackRateKind.Media ? "Player.NetworkMediaIdle" : "Player.NetworkIdle");
+        }
+        var value = bits >= 1_000_000 ? Format("Player.NetworkMb", bits / 1_000_000)
+            : bits >= 1000 ? Format("Player.NetworkKb", bits / 1000) : Format("Player.NetworkB", bits);
+        return Format(rate.Kind == PlaybackRateKind.Media ? "Player.NetworkMediaRate" : "Player.NetworkTransferRate", value);
     }
 }

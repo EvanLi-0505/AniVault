@@ -256,7 +256,8 @@ public partial class NativePlayerWindow : Window
                     Core.Initialize(Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64"));
                     _engine = new LibVLC("--no-lua", "--no-metadata-network-access", "--no-video-title-show");
                 }
-                session = new NativePlaybackSession(new MediaPlayer(_engine), cached);
+                session = new NativePlaybackSession(new MediaPlayer(_engine), cached,
+                    isAdaptive: address.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase));
             }
             catch
             {

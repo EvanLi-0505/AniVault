@@ -25,9 +25,7 @@
                                 <Grid Width="19" Height="19" Margin="0,0,8,0">
                                     <Border x:Name="TickBox" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource Brush.TextMuted}" />
                                     <Border x:Name="CheckPulse" BorderBrush="{DynamicResource Brush.Primary}" BorderThickness="1.5"
-                                            CornerRadius="5" Opacity="0" RenderTransformOrigin=".5,.5">
-                                        <Border.RenderTransform><ScaleTransform /></Border.RenderTransform>
-                                    </Border>
+                                            CornerRadius="5" Opacity="0" RenderTransformOrigin=".5,.5" />
                                     <Path x:Name="Tick" Stroke="{DynamicResource Brush.OnAccent}" StrokeThickness="1.8"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           Data="M 4.5,9.5 L 8,13 L 14.5,6" Opacity="0" />

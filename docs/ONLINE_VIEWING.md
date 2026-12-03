@@ -31,9 +31,10 @@ Animeko uses an authorized aggregation service. DanDanPlay requires app credenti
 does not ship. Bahamut is available through a local XML track if you have a compatible export.
 [Animeko](https://github.com/open-ani/animeko) · [DanDanPlay developer documentation](https://doc.dandanplay.com/open/)
 
-The signal icon at the top right shows the current line's received data rate in b/s, kb/s or Mb/s.
-Monitoring is opt-in and reads the active transfer once per second while the panel is open.
-It sends no separate network probes.
+The signal icon at the top right shows an opt-in rate in b/s, kb/s or Mb/s and samples the
+active line each second. When VLC does not expose segment transfer counts for HLS, the panel
+labels the reading as the media read rate, which can include buffered data. Idle and unavailable
+lines have separate status messages. Monitoring sends no additional network requests.
 
 **Playback precache mode** is an optional setting in that panel and applies when opening the next
 online line. Compatible HTTPS MP4, WebM and MKV sources must support byte ranges. AniVault checks the
@@ -165,8 +166,9 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
 巴哈姆特可以使用兼容的本地 XML；Animeko 使用的弹弹play聚合服务需要申请应用凭证。
 [Animeko](https://github.com/open-ani/animeko) · [弹弹play开发者文档](https://doc.dandanplay.com/open/)
 
-播放器右上角的信号图标可打开实时速率和「预缓存流畅度优化模式」。实时检测按秒读取当前线路
-实际接收的字节数，面板显示 b/s、kb/s 或 Mb/s。检测复用现有传输。
+播放器右上角的信号图标可打开实时速率和「预缓存流畅度优化模式」。实时检测按秒采样，
+以 b/s、kb/s 或 Mb/s 显示。HLS 未报告分段的网络接收量时，面板会标明「媒体读取」，
+其中可能包含缓冲区数据。空闲和线路未提供数据会分别提示。检测复用现有播放数据。
 预缓存默认关闭，下次打开线路时生效。它会按 2 MiB 分块下载支持字节范围的 HTTPS MP4、WebM
 和 MKV 到数据目录的 `Cache/OnlinePlayback`，播放器复用已写入的同一份文件。暂停时让当前分块
 收尾并停止顺序预取，跳转可按需补取缺块。每集上限 768 MiB，并至少保留 128 MiB 空间。

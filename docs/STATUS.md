@@ -1,6 +1,12 @@
 # Implementation status
 
-**2.11.0 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.11.1 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.11.1
+
+- Fixed the episode checkbox pulse and all-watched firework on WPF templates with frozen transforms.
+- Fixed HLS rate monitoring when VLC reports only playlist bytes. The player labels the media read rate
+  separately from received bytes and distinguishes idle playback from unavailable statistics.
 
 ## 2.11.0
 

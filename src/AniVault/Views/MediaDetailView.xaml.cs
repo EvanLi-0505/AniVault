@@ -20,8 +20,10 @@ public partial class MediaDetailView : UserControl
         {
             return;
         }
-        if (check.Template.FindName("CheckPulse", check) is Border { RenderTransform: ScaleTransform scale } pulse)
+        if (check.Template.FindName("CheckPulse", check) is Border pulse)
         {
+            var scale = new ScaleTransform();
+            pulse.RenderTransform = scale;
             pulse.BeginAnimation(OpacityProperty, Motion(.8, 0, 360));
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, Motion(.85, 1.7, 360));
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, Motion(.85, 1.7, 360));

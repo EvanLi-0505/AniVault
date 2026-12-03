@@ -13,10 +13,11 @@ internal sealed class NativePlaybackSession
     private volatile bool _isPlaying;
     private volatile bool _seekable;
 
-    public NativePlaybackSession(MediaPlayer player, IPrecachedMedia? cache = null)
+    public NativePlaybackSession(MediaPlayer player, IPrecachedMedia? cache = null, bool isAdaptive = false)
     {
         Player = player;
         Cache = cache;
+        IsAdaptive = isAdaptive;
         player.TimeChanged += (_, args) =>
         {
             if (Interlocked.Exchange(ref _time, args.Time) != args.Time)
@@ -45,6 +46,7 @@ internal sealed class NativePlaybackSession
 
     public MediaPlayer Player { get; }
     public IPrecachedMedia? Cache { get; }
+    public bool IsAdaptive { get; }
     public long Time => Math.Max(0, Interlocked.Read(ref _time));
     public long Length => Math.Max(0, Interlocked.Read(ref _length));
     public long LastProgress => Interlocked.Read(ref _lastProgress);
