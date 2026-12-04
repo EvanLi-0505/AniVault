@@ -26,14 +26,14 @@ jobs:
 
       - name: Build portable package
         shell: pwsh
-        run: ./build/publish.ps1
+        run: ./build/publish.ps1 -ReleaseOutput
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
       - name: Build installer
         shell: pwsh
-        run: ./build/make-installer.ps1
+        run: ./build/make-installer.ps1 -ReleaseOutput
 
       - name: Run tests
         run: dotnet test AniVault.slnx -c Release --nologo

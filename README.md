@@ -93,12 +93,14 @@ dotnet test AniVault.slnx
 ## Package
 
 ```powershell
-pwsh build/publish.ps1          # portable ZIP              -> dist/
-pwsh build/make-installer.ps1   # optional Setup.exe         -> dist/
+pwsh build/publish.ps1          # expanded into dist/, ZIP into the version archive
+pwsh build/make-installer.ps1   # Setup.exe into the version archive
 ```
 
-`dist/` artifacts are git-ignored; attach them to a GitHub Release (a tag `v*` does this
-automatically via `.github/workflows/release.yml`). See [dist/README.md](dist/README.md).
+Local ZIPs and installers are archived in `../AniVault-Backup/V<version>/` beside the
+repository. `dist/` keeps the current expanded build. The tag-triggered workflow collects
+release packages in its own `dist/` and attaches them to the release.
+See [dist/README.md](dist/README.md).
 
 ## Project layout
 
@@ -195,7 +197,8 @@ pwsh build/publish.ps1
 pwsh build/make-installer.ps1
 ```
 
-打包输出位于 [dist/](dist/README.md)，安装程序需要 Inno Setup。模块约定和版本记录分别见
+本地打包后，[dist/](dist/README.md) 保留当前解压版，ZIP、安装包和校验文件归档到
+`../AniVault-Backup/V<版本>/`。安装包构建需要 Inno Setup。模块约定和版本记录分别见
 [架构说明](docs/ARCHITECTURE.md) 和 [实施状态](docs/STATUS.md)。
 
 ### 许可证

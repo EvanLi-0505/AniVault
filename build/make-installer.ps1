@@ -1,5 +1,6 @@
 <#
-    Builds the optional Windows installer (dist/AniVault-<version>-Setup.exe) with Inno Setup.
+    Builds the optional Windows installer with Inno Setup.
+    Locally it goes to ../AniVault-Backup/V<version>. Pass -ReleaseOutput for dist/.
 
     Prerequisites:
       * build/publish.ps1 has been run (needs the application and player in artifacts/publish)
@@ -11,24 +12,31 @@
 #>
 
 [CmdletBinding()]
-param()
+param([switch]$ReleaseOutput)
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'package-layout.ps1')
+$repoRoot = $script:AniVaultRepoRoot
 $iss      = Join-Path $repoRoot 'build/installer/AniVault.iss'
-$project  = Join-Path $repoRoot 'src/AniVault/AniVault.csproj'
-$publishedExe = Join-Path $repoRoot 'artifacts/publish/AniVault.exe'
-$publishedReadme = Join-Path $repoRoot 'artifacts/publish/README.txt'
-$publishedRoot = Split-Path -Parent $publishedExe
-$distDir  = Join-Path $repoRoot 'dist'
+$artifacts = Join-Path $repoRoot 'artifacts'
+$publishStage = Join-Path $artifacts 'publish'
+$publishedRoot = Join-Path $publishStage 'AniVault'
+$publishedExe = Join-Path $publishedRoot 'AniVault.exe'
+$publishedReadme = Join-Path $publishedRoot 'README.txt'
+$version = Get-AniVaultBuildVersion
+$packageDir = Get-AniVaultPackageDirectory -Version $version -ReleaseOutput:$ReleaseOutput
 
-if (-not (Test-Path $publishedExe) -or -not (Test-Path $publishedReadme)) {
-    throw "artifacts/publish/AniVault.exe or README.txt not found. Run build/publish.ps1 first."
+Assert-AniVaultPath -Path $artifacts -Parent $repoRoot
+Assert-AniVaultPath -Path $publishStage -Parent $artifacts
+Assert-AniVaultPath -Path $publishedRoot -Parent $publishStage -CheckTree
+if (!(Test-Path -LiteralPath $publishedExe -PathType Leaf) -or !(Test-Path -LiteralPath $publishedReadme -PathType Leaf)) {
+    throw "The staged AniVault executable or README is missing. Run build/publish.ps1 first."
 }
 
-$version = ([xml](Get-Content $project)).Project.PropertyGroup.Version |
-    Where-Object { $_ } | Select-Object -First 1
-$version = "$version".Trim()
+$publishedVersion = ((Get-Item -LiteralPath $publishedExe).VersionInfo.ProductVersion -split '\+', 2)[0].Trim()
+if ($publishedVersion -ne $version) {
+    throw "The staged payload is $publishedVersion, but the project is $version. Run build/publish.ps1 first."
+}
 
 function Find-Iscc {
     $candidates = @(
@@ -53,27 +61,30 @@ if (-not $iscc) { throw "Could not locate ISCC.exe (Inno Setup compiler)." }
 Write-Host "AniVault $version  ->  installer" -ForegroundColor Cyan
 Write-Host "ISCC: $iscc"
 
-New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+$installerStage = Join-Path $publishStage "installer-$([guid]::NewGuid().ToString('N'))"
+Assert-AniVaultPath -Path $installerStage -Parent $publishStage
+New-Item -ItemType Directory -Path $installerStage | Out-Null
 
 & $iscc `
     "/DAppVersion=$version" `
     "/DSourceExe=$publishedExe" `
     "/DSourceReadme=$publishedReadme" `
     "/DSourcePlayer=$publishedRoot" `
-    "/DOutputDir=$distDir" `
+    "/DOutputDir=$installerStage" `
     $iss
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)." }
 
-$setup = Join-Path $distDir "AniVault-$version-Setup.exe"
-if (Test-Path $setup) {
-    $mb = [Math]::Round((Get-Item $setup).Length / 1MB, 1)
-    Write-Host ""
-    Write-Host "Installer: $setup ($mb MB)" -ForegroundColor Green
-
-    # Refresh checksums for everything in dist/.
-    $sums = Join-Path $distDir 'SHA256SUMS.txt'
-    Get-ChildItem $distDir -File | Where-Object { $_.Extension -in '.zip', '.exe' } |
-        ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.Name } |
-        Set-Content -Encoding ASCII $sums
-    Write-Host "Checksums updated: $sums" -ForegroundColor Green
+$setupName = "AniVault-$version-Setup.exe"
+$temporarySetup = Join-Path $installerStage $setupName
+if (!(Test-Path -LiteralPath $temporarySetup -PathType Leaf)) {
+    throw "Expected installer was not produced: $temporarySetup"
 }
+Move-AniVaultPackage -Source $temporarySetup -Directory $packageDir
+Write-AniVaultPackageChecksums -Directory $packageDir
+if (!(Get-ChildItem -LiteralPath $installerStage -Force | Select-Object -First 1)) {
+    Remove-Item -LiteralPath $installerStage
+}
+$setup = Join-Path $packageDir $setupName
+$mb = [Math]::Round((Get-Item -LiteralPath $setup).Length / 1MB, 1)
+Write-Host "Installer: $setup ($mb MB)" -ForegroundColor Green
+Write-Host "Checksums: $(Join-Path $packageDir 'SHA256SUMS.txt')" -ForegroundColor Green

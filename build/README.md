@@ -3,8 +3,9 @@
 | Script | Purpose |
 |---|---|
 | `make-icon.ps1` | Regenerates the ICO and 256 px PNG in `src/AniVault/Resources/Icons/`. Both are committed. Rerun when the icon design changes. |
-| `publish.ps1` | `dotnet publish` → self-contained, single-file, compressed **win-x64** build. Stages `dist/AniVault-<version>-win-x64-portable/AniVault/` (`AniVault.exe` + `README.txt`) and zips it. Writes `dist/SHA256SUMS.txt`. |
-| `make-installer.ps1` | Compiles `installer/AniVault.iss` with Inno Setup 6 → `dist/AniVault-<version>-Setup.exe`. Installs Inno Setup via `winget` if it is not present. Run `publish.ps1` first. |
+| `publish.ps1` | Builds the self-contained **win-x64** app. Updates the expanded copy in `dist/` and archives a clean ZIP by version. |
+| `make-installer.ps1` | Compiles `installer/AniVault.iss` with Inno Setup 6 and archives Setup.exe by version. Installs Inno Setup via `winget` if it is not present. Run `publish.ps1` first. |
+| `archive-dist.ps1` | Organizes existing local ZIPs, installers and older expanded builds by version. Runs during local publishing and can also run on its own. |
 | `installer/AniVault.iss` | Inno Setup script. Per-user install (no admin prompt), Start-menu shortcut, optional desktop icon. Installs exactly what the ZIP contains (`AniVault.exe` + `README.txt`) — deliberately **no uninstaller** and no "Installed apps" entry; removing the app is deleting the folder. Never touches the user's chosen data folder. |
 
 ## Requirements
@@ -21,7 +22,16 @@ pwsh build/publish.ps1
 pwsh build/make-installer.ps1
 ```
 
-Artifacts land in `dist/` (git-ignored — upload them to a GitHub Release).
+Local ZIPs, installers and their SHA-256 checksums go to `../AniVault-Backup/V<version>/`,
+for example `../AniVault-Backup/V2.11.4/`. Only the current expanded build stays in
+`dist/`. Older expanded builds move as whole folders, with their data intact. A portable
+configuration pointing into a moved folder is updated and its previous value is saved beside
+it. A running copy or an external configuration that depends on the old path keeps that folder
+in place. An earlier package with the same version and a different checksum goes into that
+version's `PreviousBuilds/`.
+
+The GitHub release workflow passes `-ReleaseOutput` to both scripts to collect its packages and
+checksums from `dist/`.
 
 ## Notes
 
