@@ -31,9 +31,15 @@ public interface IBackupService
 
     /// <summary>Replaces the current library with the contents of the archive. Restart required afterwards.</summary>
     Task RestoreAsync(string backupArchivePath, CancellationToken cancellationToken = default);
+
+    /// <summary>Prepares a restore for the next startup, when the library has no open writers.</summary>
+    Task StageRestoreAsync(string backupArchivePath, CancellationToken cancellationToken = default);
+
+    /// <summary>Applies or rolls back a pending restore before the live database is opened.</summary>
+    BackupRestoreOutcome ApplyPendingRestore();
 }
 
-public sealed class BackupService : IBackupService
+public sealed partial class BackupService : IBackupService
 {
     private const string ManifestEntryName = "backup-manifest.json";
 
@@ -192,7 +198,7 @@ public sealed class BackupService : IBackupService
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
 
             var manifestEntry = archive.GetEntry(ManifestEntryName);
-            if (manifestEntry is null)
+            if (manifestEntry is null || manifestEntry.Length > 64 * 1024)
             {
                 return new BackupInspection(false, "This archive has no AniVault manifest.", null, Path.GetFileName(backupArchivePath));
             }
@@ -203,7 +209,7 @@ public sealed class BackupService : IBackupService
                 manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(entryStream, cancellationToken: cancellationToken);
             }
 
-            if (manifest is null || manifest.Signature != "AniVault.Backup")
+            if (manifest is not { Signature: "AniVault.Backup", FormatVersion: 1 })
             {
                 return new BackupInspection(false, "This does not look like an AniVault backup.", null, Path.GetFileName(backupArchivePath));
             }
@@ -215,7 +221,7 @@ public sealed class BackupService : IBackupService
 
             return new BackupInspection(true, null, manifest, Path.GetFileName(backupArchivePath));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Failed to inspect backup archive {Path}.", backupArchivePath);
             return new BackupInspection(false, "The file could not be read as a ZIP archive.", null, Path.GetFileName(backupArchivePath));
@@ -224,56 +230,10 @@ public sealed class BackupService : IBackupService
 
     public async Task RestoreAsync(string backupArchivePath, CancellationToken cancellationToken = default)
     {
-        var inspection = await InspectAsync(backupArchivePath, cancellationToken);
-        if (!inspection.IsValid)
+        await StageRestoreAsync(backupArchivePath, cancellationToken).ConfigureAwait(false);
+        if (await Task.Run(ApplyPendingRestore).ConfigureAwait(false) == BackupRestoreOutcome.RolledBack)
         {
-            throw new InvalidOperationException(inspection.Error ?? "The backup archive is not valid.");
-        }
-
-        // Release every pooled SQLite handle before we replace the database file.
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-
-        var stagingDirectory = Path.Combine(_paths.CacheDirectory, $"restore-{DateTime.Now:yyyyMMdd-HHmmss}");
-        Directory.CreateDirectory(stagingDirectory);
-
-        try
-        {
-            ZipFile.ExtractToDirectory(backupArchivePath, stagingDirectory, overwriteFiles: true);
-
-            foreach (var folder in RestoredFolders)
-            {
-                var source = Path.Combine(stagingDirectory, folder);
-                var target = Path.Combine(_paths.DataDirectory!, folder);
-
-                if (Directory.Exists(target))
-                {
-                    Directory.Delete(target, recursive: true);
-                }
-
-                if (Directory.Exists(source))
-                {
-                    Directory.Move(source, target);
-                }
-                else
-                {
-                    Directory.CreateDirectory(target);
-                }
-            }
-
-            // Drop any stale WAL side-files so the restored database is the only truth.
-            foreach (var side in new[] { "AniVault.db-wal", "AniVault.db-shm" })
-            {
-                TryDeleteFile(Path.Combine(_paths.DatabaseDirectory, side));
-            }
-
-            _logger.LogInformation("Restored library from backup {File}.", inspection.FileName);
-        }
-        finally
-        {
-            if (Directory.Exists(stagingDirectory))
-            {
-                Directory.Delete(stagingDirectory, recursive: true);
-            }
+            throw new IOException("The backup could not be applied. The original library was restored.");
         }
     }
 

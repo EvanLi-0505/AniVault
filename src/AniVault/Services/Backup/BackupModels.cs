@@ -29,3 +29,5 @@ public sealed record BackupInspection(
     string? Error,
     BackupManifest? Manifest,
     string FileName);
+
+public enum BackupRestoreOutcome { None, Completed, RolledBack }

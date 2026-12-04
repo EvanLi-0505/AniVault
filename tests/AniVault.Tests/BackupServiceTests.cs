@@ -15,6 +15,49 @@ namespace AniVault.Tests;
 public class BackupServiceTests
 {
     [Fact]
+    public async Task Startup_Rolls_Back_An_Interrupted_Restore()
+    {
+        using var library = new TestLibrary();
+        var service = new BackupService(library.Paths, library, NullLogger<BackupService>.Instance);
+        var archive = await service.CreateBackupAsync(library.Paths.BackupsDirectory);
+        await using (var db = library.CreateDbContext())
+        {
+            db.Media.Add(new Media { Title = "New since backup", MediaType = MediaType.Anime });
+            await db.SaveChangesAsync();
+        }
+        await service.StageRestoreAsync(archive);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var journal = Path.Combine(library.DataDirectory, ".anivault-restore");
+        await File.WriteAllTextAsync(Path.Combine(journal, "applying"), "1");
+        Directory.Move(library.Paths.DatabaseDirectory, Path.Combine(journal, "original", "Database"));
+        Directory.Move(Path.Combine(journal, "incoming", "Database"), library.Paths.DatabaseDirectory);
+
+        Assert.Equal(BackupRestoreOutcome.RolledBack, service.ApplyPendingRestore());
+        Assert.Equal(BackupRestoreOutcome.None, service.ApplyPendingRestore());
+        await using var restored = library.CreateDbContext();
+        Assert.Equal("New since backup", (await restored.Media.SingleAsync()).Title);
+    }
+
+    [Fact]
+    public async Task Invalid_Database_In_Recognized_Backup_Leaves_Live_Library_Intact()
+    {
+        using var library = new TestLibrary();
+        var service = new BackupService(library.Paths, library, NullLogger<BackupService>.Instance);
+        var archive = await service.CreateBackupAsync(library.Paths.BackupsDirectory);
+        using (var zip = System.IO.Compression.ZipFile.Open(archive, System.IO.Compression.ZipArchiveMode.Update))
+        {
+            zip.GetEntry("Database/AniVault.db")!.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("Database/AniVault.db").Open());
+            writer.Write("invalid database fixture");
+        }
+
+        await Assert.ThrowsAnyAsync<Exception>(() => service.StageRestoreAsync(archive));
+        Assert.Equal(BackupRestoreOutcome.None, service.ApplyPendingRestore());
+        await using var db = library.CreateDbContext();
+        Assert.Empty(await db.Media.ToListAsync());
+    }
+
+    [Fact]
     public async Task Backup_Then_Restore_Round_Trips_Database_And_Artwork()
     {
         using var library = new TestLibrary();

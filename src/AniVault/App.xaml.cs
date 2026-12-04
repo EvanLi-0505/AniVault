@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using AniVault.Composition;
 using AniVault.Data;
 using AniVault.Services;
+using AniVault.Services.Backup;
 using AniVault.Services.Logging;
 using AniVault.ViewModels;
 using AniVault.Views;
@@ -166,10 +167,12 @@ public partial class App : Application
         // schema are current. Migrations are idempotent and never drop user data.
         var database = _services.GetRequiredService<DatabaseInitializer>();
         // SQLite's async methods can run synchronously. Keep the splash responsive during setup.
-        await Task.Run(async () =>
+        var restore = await Task.Run(async () =>
         {
+            var result = _services.GetRequiredService<IBackupService>().ApplyPendingRestore();
             paths.EnsureDirectoryStructure();
             await database.InitializeAsync();
+            return result;
         });
         await _services.GetRequiredService<LocalizationService>().InitializeAsync();
         await _services.GetRequiredService<Metadata.ICustomProviderStore>().LoadAsync();
@@ -182,6 +185,20 @@ public partial class App : Application
         startupWindow.Dismiss();
 
         _logger!.LogInformation("Main window shown.");
+
+        if (!smoke && restore != BackupRestoreOutcome.None)
+        {
+            var loc = _services.GetRequiredService<ILocalizationService>();
+            var dialogs = _services.GetRequiredService<IDialogService>();
+            if (restore == BackupRestoreOutcome.RolledBack)
+            {
+                dialogs.ShowWarning(loc.Text("Backup.RestoreRolledBack"));
+            }
+            else
+            {
+                dialogs.ShowInfo(loc.Text("Backup.RestoreDone"));
+            }
+        }
 
         if (Environment.GetEnvironmentVariable("ANIVAULT_SMOKE") == "1")
         {

@@ -120,8 +120,8 @@ public sealed partial class BackupExportViewModel : ObservableObject
 
         await RunAsync(_loc.Text("Backup.Restoring"), async () =>
         {
-            await _backupService.RestoreAsync(file);
-            _dialogService.ShowInfo(_loc.Text("Backup.RestoreDone"));
+            await _backupService.StageRestoreAsync(file);
+            _dialogService.ShowInfo(_loc.Text("Backup.RestoreStaged"));
             System.Windows.Application.Current.Shutdown();
         });
     }
