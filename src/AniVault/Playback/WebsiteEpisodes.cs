@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using AniVault.Metadata;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -209,7 +210,8 @@ internal static partial class WebsiteEpisodes
             var offset = prefix.AsSpan(0, read).StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }) ? 3 : 0;
             return prefix.AsSpan(offset, read - offset).StartsWith("#EXTM3U"u8) ? address : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+        catch (Exception ex) when (ex is not ProviderAccessException && ex is
+            (HttpRequestException or IOException or OperationCanceledException))
         {
             return null;
         }

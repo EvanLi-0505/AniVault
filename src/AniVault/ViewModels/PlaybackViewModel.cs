@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AniVault.Metadata;
 using AniVault.Models;
 using AniVault.Playback;
 using AniVault.Services;
@@ -178,6 +180,7 @@ public sealed partial class PlaybackViewModel(
         Message = result switch
         {
             _ when Episodes.Count > 0 => EpisodeMessage(SelectedSource),
+            { AccessFailure: { } failure } => ProviderFailureMessage(failure),
             { Failed: true } => loc.Format("Playback.SourceFailed", result.Source.Name),
             { Playlists.Count: > 0 } => loc.Text("Playback.ChoosePlaylist"),
             _ when SelectedSource?.IsBrowserOnly == true => loc.Text("Playback.BrowserSourceHint"),
@@ -187,6 +190,10 @@ public sealed partial class PlaybackViewModel(
             _ => null,
         };
     }
+
+    private string ProviderFailureMessage(ProviderAccessException failure) => failure.StatusCode == HttpStatusCode.TooManyRequests
+        ? loc.Format("Playback.SourceRateLimited", failure.RetryAt.LocalDateTime)
+        : loc.Text("Playback.SourceBrowserRequired");
 
     public bool HasChannelSearch => SelectedSource is { ChannelId: not null } or { BrowserTemplate: not null };
     public bool HasPlaylists => Playlists.Count > 1 || NeedsTitleConfirmation;
@@ -258,7 +265,10 @@ public sealed partial class PlaybackViewModel(
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            await LookupAsync(sources, deadline.Token, usePreset: true);
+            foreach (var group in sources.Chunk(3))
+            {
+                await LookupAsync(group, deadline.Token, usePreset: true);
+            }
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
@@ -281,14 +291,16 @@ public sealed partial class PlaybackViewModel(
         }
     }
 
-    private async Task LookupAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct, bool usePreset = false)
+    private async Task<bool> LookupAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct, bool usePreset = false,
+        bool allowBrowserRetry = false)
     {
         var title = SearchTitle.Trim();
         var aliases = SearchTitle == _libraryTitle ? _knownAliases : [];
-        int? libraryId = usePreset && _mediaId > 0 && title == _libraryTitle ? _mediaId : null;
-        var results = await Task.Run(() => catalog.SearchAsync(sources, title, ct, aliases, libraryId, usePreset), ct).WaitAsync(ct);
+        int? libraryId = _mediaId > 0 && title == _libraryTitle ? _mediaId : null;
+        var results = await Task.Run(() => catalog.SearchAsync(sources, title, ct, aliases, libraryId, usePreset, allowBrowserRetry), ct).WaitAsync(ct);
         ct.ThrowIfCancellationRequested();
         ApplyLookupResults(results);
+        return results.Any(result => result.Episodes.Count > 0 || result.Playlists.Count > 0);
     }
 
     private void ApplyLookupResults(IReadOnlyList<PlaybackResult> results)
@@ -299,9 +311,7 @@ public sealed partial class PlaybackViewModel(
     }
 
     [RelayCommand]
-    private Task FindAsync(CancellationToken ct) => FindSourcesAsync(Sources, ct);
-
-    private async Task FindSourcesAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct)
+    private async Task FindAsync(CancellationToken ct)
     {
         LoadPresetEpisodesCommand.Cancel();
         if (string.IsNullOrWhiteSpace(SearchTitle))
@@ -316,12 +326,32 @@ public sealed partial class PlaybackViewModel(
         }
 
         IsBusy = true;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(18));
         try
         {
-            await LookupAsync(sources, ct);
+            if (SourcePreference is { } selected && selected != _automatic)
+            {
+                await LookupAsync([selected], deadline.Token, allowBrowserRetry: true);
+                return;
+            }
+
+            var lookup = Sources.Where(source => !source.IsBrowserOnly).ToArray();
+            foreach (var group in lookup.Where(source => source.IsPreset).Chunk(3)
+                         .Concat(lookup.Where(source => !source.IsPreset).Chunk(3)))
+            {
+                if (await LookupAsync(group, deadline.Token, usePreset: true))
+                {
+                    break;
+                }
+            }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
+            if (!ct.IsCancellationRequested && Episodes.Count == 0)
+            {
+                Message = loc.Text("Playback.SourceLookupTimedOut");
+            }
         }
         finally
         {
@@ -358,6 +388,10 @@ public sealed partial class PlaybackViewModel(
                     logger?.LogWarning("Could not remember the selected playlist: {Failure}", ex.GetType().Name);
                 }
             }
+        }
+        catch (ProviderAccessException ex) when (!ct.IsCancellationRequested)
+        {
+            Message = ProviderFailureMessage(ex);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
                                    or InvalidOperationException or RegexMatchTimeoutException or OperationCanceledException)
@@ -408,7 +442,7 @@ public sealed partial class PlaybackViewModel(
         var episode = choice.Episode;
         if (episode is null && SelectedSource?.IsBrowserOnly != true)
         {
-            episode = await ResolveEpisodeChoiceAsync(choice, ct, forWebsite: true);
+            episode = await ResolveEpisodeChoiceAsync(choice, ct);
             if (episode is null || ct.IsCancellationRequested)
             {
                 return;
@@ -425,15 +459,14 @@ public sealed partial class PlaybackViewModel(
         await OpenAsync(page);
     }
 
-    private async Task<PlaybackEpisode?> ResolveEpisodeChoiceAsync(PlaybackEpisodeChoice choice, CancellationToken ct,
-        bool forWebsite = false)
+    private async Task<PlaybackEpisode?> ResolveEpisodeChoiceAsync(PlaybackEpisodeChoice choice, CancellationToken ct)
     {
         if (choice.Episode is { } episode)
         {
             return episode;
         }
 
-        if (IsLoadingPresets && LoadPresetEpisodesCommand.ExecutionTask is { } pending)
+        if (IsLoadingPresets && SourcePreference == _automatic && LoadPresetEpisodesCommand.ExecutionTask is { } pending)
         {
             ShowToast("Playback.PresetLoading");
             try
@@ -453,14 +486,7 @@ public sealed partial class PlaybackViewModel(
 
         if (!HasLookedUp || SelectedSource is { } source && !_results.Any(result => result.Source == source))
         {
-            if (forWebsite && SourcePreference is { } selected && selected != _automatic)
-            {
-                await FindSourcesAsync([selected], ct);
-            }
-            else
-            {
-                await FindCommand.ExecuteAsync(null);
-            }
+            await FindCommand.ExecuteAsync(null);
             if (!HasLookedUp || ct.IsCancellationRequested)
             {
                 return null;
@@ -518,12 +544,14 @@ public sealed partial class PlaybackViewModel(
     {
         var alternatives = _results.Select(result => _loaded.TryGetValue(result.Source, out var loaded)
             ? result with { Episodes = loaded.Episodes, LoadedPlaylist = loaded.Playlist } : result).ToArray();
-        var presets = includeOtherEpisodes ? [] : Sources.Where(candidate => candidate.IsPreset).ToArray();
+        var presets = includeOtherEpisodes ? [] : Sources;
         var queue = NativePlaybackQueues.Create(title, source, Episodes, alternatives, includeOtherEpisodes, presets);
         var knownTitles = _localChoices.Where(choice => choice.Number is not null && choice.ShowNumber)
             .ToDictionary(choice => choice.Number!.Value, choice => choice.Title);
         return queue with
         {
+            LookupAliases = title == _libraryTitle ? _knownAliases : [],
+            LibraryId = title == _libraryTitle && _mediaId > 0 ? _mediaId : null,
             Entries = queue.Entries.Select(entry => entry.Episode.Number is { } number
                 ? entry with { ResolvedTitle = PlaybackEpisodeTitles.Find(entry.Episode, knownTitles, alternatives)
                     ?? loc.Format("Playback.EpisodeFormat", number) }

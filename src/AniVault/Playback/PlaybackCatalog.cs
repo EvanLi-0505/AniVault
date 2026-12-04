@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AniVault.Metadata;
 using AniVault.Models;
 using AniVault.Services;
 using Microsoft.Extensions.Logging;
@@ -49,7 +51,10 @@ public sealed record PlaybackPlaylist(string Id, string Title)
 }
 public sealed record PlaybackResult(
     PlaybackSource Source, IReadOnlyList<PlaybackEpisode> Episodes,
-    IReadOnlyList<PlaybackPlaylist> Playlists, bool Failed = false, PlaybackPlaylist? LoadedPlaylist = null);
+    IReadOnlyList<PlaybackPlaylist> Playlists, bool Failed = false, PlaybackPlaylist? LoadedPlaylist = null)
+{
+    internal ProviderAccessException? AccessFailure { get; init; }
+}
 
 public interface IPlaybackCatalog
 {
@@ -63,10 +68,10 @@ public interface IPlaybackCatalog
     Task<bool> HasYouTubeKeyAsync();
     Task SaveYouTubeKeyAsync(string? key);
     Task<IReadOnlyList<PlaybackResult>> SearchAsync(IReadOnlyList<PlaybackSource> sources, string title, CancellationToken ct,
-        IReadOnlyList<string>? knownAliases = null, int? libraryId = null, bool reuseRecent = false);
+        IReadOnlyList<string>? knownAliases = null, int? libraryId = null, bool reuseRecent = false, bool allowBrowserRetry = true);
     Task RememberPlaylistAsync(int libraryId, PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct);
     Task<IReadOnlyList<PlaybackEpisode>> GetPlaylistAsync(PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct);
-    Task<Uri?> ResolveStreamAsync(PlaybackStream stream, CancellationToken ct);
+    Task<Uri?> ResolveStreamAsync(PlaybackStream stream, CancellationToken ct, bool allowBrowserRetry = true, bool qualityProbe = false);
 }
 
 public sealed partial class PlaybackCatalog(
@@ -78,7 +83,11 @@ public sealed partial class PlaybackCatalog(
     private const string SourcesKey = "playback.customSources";
     private const string YouTubeKey = "playback.youtubeKey";
     private readonly object _lookupLock = new();
-    private readonly XifanPlayback _xifanPlayback = new();
+    private readonly XifanPlayback _xifanPlayback = new(clients);
+    private readonly SemaphoreSlim _searchSlots = new(3, 3);
+    private readonly SharedProviderOperation<(PlaybackSource, string, string, int?, bool, string?), PlaybackResult> _searches = new();
+    private readonly SharedProviderOperation<(PlaybackSource, string, bool), IReadOnlyList<PlaybackEpisode>> _playlists = new();
+    private readonly SharedProviderOperation<(PlaybackSource, PlaybackStream, bool), Uri?> _resolutions = new();
     private readonly Dictionary<(PlaybackSource Source, string Title, string Aliases, int? LibraryId),
         (DateTimeOffset Expires, PlaybackResult Result)> _recentLookups = [];
 
@@ -174,7 +183,7 @@ public sealed partial class PlaybackCatalog(
 
     public async Task<IReadOnlyList<PlaybackResult>> SearchAsync(
         IReadOnlyList<PlaybackSource> sources, string title, CancellationToken ct, IReadOnlyList<string>? knownAliases = null,
-        int? libraryId = null, bool reuseRecent = false)
+        int? libraryId = null, bool reuseRecent = false, bool allowBrowserRetry = true)
     {
         if (!await IsEnabledAsync() || string.IsNullOrWhiteSpace(title) || title.Length > 250)
         {
@@ -182,9 +191,8 @@ public sealed partial class PlaybackCatalog(
         }
 
         var key = sources.Any(s => s.ChannelId is not null) ? await secrets.GetAsync(YouTubeKey, ct) : null;
-        using var client = clients.CreateClient(ClientName);
-        return await Task.WhenAll(sources.Select(s => SearchSourceAsync(client, s, title.Trim(), key, knownAliases ?? [],
-            libraryId, reuseRecent && s.ChannelId is null, ct)));
+        return await Task.WhenAll(sources.Select(s => SearchSourceAsync(s, title.Trim(), key, knownAliases ?? [],
+            libraryId, reuseRecent && s.ChannelId is null, allowBrowserRetry, ct)));
     }
 
     public async Task<IReadOnlyList<PlaybackEpisode>> GetPlaylistAsync(PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct)
@@ -194,6 +202,30 @@ public sealed partial class PlaybackCatalog(
             return [];
         }
 
+        return await FetchPlaylistAsync(source, playlist, ct, allowBrowserRetry: true);
+    }
+
+    private Task<IReadOnlyList<PlaybackEpisode>> FetchPlaylistAsync(PlaybackSource source, PlaybackPlaylist playlist,
+        CancellationToken ct, bool allowBrowserRetry)
+        => _playlists.RunAsync((source, playlist.Id, allowBrowserRetry), async token =>
+        {
+            using var operation = ProviderRequestPolicy.Begin(RequestScope(source), ProviderStage.Episodes, allowBrowserRetry);
+            var started = Stopwatch.GetTimestamp();
+            try
+            {
+                var episodes = await GetPlaylistCoreAsync(source, playlist, token).ConfigureAwait(false);
+                LogProviderStage("Episodes", source, started, episodes.Count > 0 ? "Success" : "Empty");
+                return episodes;
+            }
+            catch (Exception ex)
+            {
+                LogProviderStage("Episodes", source, started, DescribeFailure(ex));
+                throw;
+            }
+        }, ct);
+
+    private async Task<IReadOnlyList<PlaybackEpisode>> GetPlaylistCoreAsync(PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct)
+    {
         using var client = clients.CreateClient(ClientName);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(LookupTimeout);
@@ -210,7 +242,8 @@ public sealed partial class PlaybackCatalog(
         };
     }
 
-    public async Task<Uri?> ResolveStreamAsync(PlaybackStream stream, CancellationToken ct)
+    public async Task<Uri?> ResolveStreamAsync(PlaybackStream stream, CancellationToken ct,
+        bool allowBrowserRetry = true, bool qualityProbe = false)
     {
         if (!await settings.GetBoolAsync(SettingKeys.OnlineWatchEnabled, SettingKeys.DefaultOnlineWatchEnabled, ct)
             || TryHttpsUrl(stream.Url.OriginalString) is not { } address)
@@ -236,19 +269,29 @@ public sealed partial class PlaybackCatalog(
             return null;
         }
 
-        using var client = clients.CreateClient(ClientName);
-        return stream.Provider switch
+        var source = configured.Current;
+        return await _resolutions.RunAsync((source, stream, allowBrowserRetry), async token =>
         {
-            PlaybackProvider.Xifan => await _xifanPlayback.ResolveAsync(client, configured.Current, stream, ct),
-            PlaybackProvider.Girigiri => await GirigiriPlayback.ResolveAsync(client, address, ct),
-            _ when WebsiteEpisodes.HasDirectLines(stream.Provider) => await WebsiteEpisodes.ResolveAsync(client, configured.Current, address, ct),
-            _ => null,
-        };
+            using var operation = ProviderRequestPolicy.Begin(RequestScope(source),
+                qualityProbe ? ProviderStage.QualityProbe : ProviderStage.StreamAddress, allowBrowserRetry);
+            using var client = clients.CreateClient(ClientName);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(LookupTimeout);
+            // Line names are part of ticket selection even when the provider episode ID is shared.
+            return stream.Provider switch
+            {
+                PlaybackProvider.Xifan => await _xifanPlayback.ResolveAsync(source, stream, allowBrowserRetry, deadline.Token),
+                PlaybackProvider.Girigiri => await GirigiriPlayback.ResolveAsync(client, address, deadline.Token),
+                _ when WebsiteEpisodes.HasDirectLines(stream.Provider) =>
+                    await WebsiteEpisodes.ResolveAsync(client, source, address, deadline.Token),
+                _ => null,
+            };
+        }, ct);
     }
 
     private async Task<PlaybackResult> SearchSourceAsync(
-        HttpClient client, PlaybackSource source, string title, string? key, IReadOnlyList<string> knownAliases,
-        int? libraryId, bool reuseRecent, CancellationToken ct)
+        PlaybackSource source, string title, string? key, IReadOnlyList<string> knownAliases,
+        int? libraryId, bool reuseRecent, bool allowBrowserRetry, CancellationToken ct)
     {
         var cacheKey = (source, title, string.Join('\n', knownAliases), libraryId);
         if (reuseRecent)
@@ -262,13 +305,24 @@ public sealed partial class PlaybackCatalog(
             }
         }
 
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(LookupTimeout);
-        var token = deadline.Token;
+        var started = Stopwatch.GetTimestamp();
         try
         {
-            var result = await SearchWithRememberedPlaylistAsync(client, source, title, key, knownAliases,
-                libraryId, token).WaitAsync(token);
+            var result = await _searches.RunAsync((source, title, cacheKey.Item3, libraryId, allowBrowserRetry, key),
+                async token =>
+                {
+                    await _searchSlots.WaitAsync(token).ConfigureAwait(false);
+                    try
+                    {
+                        using var client = clients.CreateClient(ClientName);
+                        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        deadline.CancelAfter(LookupTimeout);
+                        using var operation = ProviderRequestPolicy.Begin(RequestScope(source), ProviderStage.Search, allowBrowserRetry);
+                        return await SearchWithRememberedPlaylistAsync(client, source, title, key, knownAliases,
+                            libraryId, allowBrowserRetry, deadline.Token).WaitAsync(deadline.Token).ConfigureAwait(false);
+                    }
+                    finally { _searchSlots.Release(); }
+                }, ct).ConfigureAwait(false);
             if (reuseRecent && result.Episodes.Count > 0 && source.UrlTemplate is null)
             {
                 lock (_lookupLock)
@@ -280,21 +334,32 @@ public sealed partial class PlaybackCatalog(
                     _recentLookups[cacheKey] = (DateTimeOffset.UtcNow.AddMinutes(5), result);
                 }
             }
+            LogProviderStage("Search", source, started, result.Episodes.Count > 0 || result.Playlists.Count > 0 ? "Success" : "Empty");
             return result;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            var reason = ex switch
-            {
-                OperationCanceledException => "Lookup timed out",
-                HttpRequestException { StatusCode: { } status } => FormattableString.Invariant($"HTTP {(int)status}"),
-                _ => ex.GetType().Name,
-            };
-            logger?.LogWarning("Episode lookup for {Source} failed: {Reason}", source.Name,
-                reason);
-            return new PlaybackResult(source, [], [], Failed: true);
+            LogProviderStage("Search", source, started, DescribeFailure(ex));
+            return new PlaybackResult(source, [], [], Failed: true) { AccessFailure = ex as ProviderAccessException };
         }
     }
+
+    private static string RequestScope(PlaybackSource source)
+    {
+        var url = source.ApiOrigin ?? source.WebsiteOrigin?.AbsoluteUri ?? source.UrlTemplate;
+        return $"playback:{source.Provider}:{TryHttpsUrl(url)?.Authority ?? source.ChannelId ?? source.Name}";
+    }
+
+    private static string DescribeFailure(Exception ex) => ex switch
+    {
+        OperationCanceledException => "TimeoutOrCanceled",
+        HttpRequestException { StatusCode: { } status } => FormattableString.Invariant($"HTTP {(int)status}"),
+        _ => ex.GetType().Name,
+    };
+
+    private void LogProviderStage(string stage, PlaybackSource source, long started, string outcome)
+        => logger?.LogInformation("Playback {Stage} {Source} {Outcome} in {ElapsedMs:F0} ms.",
+            stage, source.Name, outcome, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
 
     public async Task RememberPlaylistAsync(int libraryId, PlaybackSource source, PlaybackPlaylist playlist, CancellationToken ct)
     {
@@ -316,7 +381,7 @@ public sealed partial class PlaybackCatalog(
     }
 
     private async Task<PlaybackResult> SearchWithRememberedPlaylistAsync(HttpClient client, PlaybackSource source, string title,
-        string? key, IReadOnlyList<string> aliases, int? libraryId, CancellationToken ct)
+        string? key, IReadOnlyList<string> aliases, int? libraryId, bool allowBrowserRetry, CancellationToken ct)
     {
         if (libraryId is { } id && (source.Provider != PlaybackProvider.None || source.ChannelId is not null)
             && await settings.GetAsync(PlaylistKey(id, source), ct) is { } json)
@@ -324,12 +389,13 @@ public sealed partial class PlaybackCatalog(
             try
             {
                 if (JsonSerializer.Deserialize<PlaybackPlaylist>(json) is { Id.Length: > 0 } playlist
-                    && await GetPlaylistAsync(source, playlist, ct) is { Count: > 0 } episodes)
+                    && await FetchPlaylistAsync(source, playlist, ct, allowBrowserRetry) is { Count: > 0 } episodes)
                 {
                     return new(source, episodes, [playlist], LoadedPlaylist: playlist);
                 }
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or JsonException or IOException)
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is not ProviderAccessException
+                                       && ex is HttpRequestException or JsonException or IOException)
             {
                 // A removed or stale playlist is looked up again by title.
             }
@@ -433,6 +499,7 @@ public sealed partial class PlaybackCatalog(
             return new PlaybackResult(source, [], matches);
         }
 
+        using var stage = ProviderRequestPolicy.AtStage(ProviderStage.Episodes);
         return new PlaybackResult(source, await load(exact[0].Id, ct), matches, LoadedPlaylist: exact[0]);
     }
 

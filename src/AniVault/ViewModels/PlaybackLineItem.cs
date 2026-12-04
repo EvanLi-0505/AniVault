@@ -14,11 +14,12 @@ internal sealed partial class PlaybackLineItem : ObservableObject
         Label = line.ChoiceLabel;
     }
 
-    public PlaybackLineItem(PlaybackPresetInfo preset, string browserLabel)
+    public PlaybackLineItem(PlaybackPresetInfo preset, string browserLabel, string loadLabel)
     {
         SourceName = preset.SourceName;
         Website = preset.Website;
-        Label = Website is null ? string.Empty : browserLabel;
+        SourceToLoad = preset.State is PlaybackPresetState.NotLoaded or PlaybackPresetState.Failed ? preset.Source : null;
+        Label = Website is not null ? browserLabel : SourceToLoad is not null ? loadLabel : string.Empty;
         Status = preset.State switch
         {
             PlaybackPresetState.Browser => PlaybackLineStatus.Browser,
@@ -33,7 +34,8 @@ internal sealed partial class PlaybackLineItem : ObservableObject
     public string SourceName { get; }
     public string Label { get; }
     public Uri? Website { get; }
-    public bool CanSelect => Line is not null || Website is not null;
+    public PlaybackSource? SourceToLoad { get; }
+    public bool CanSelect => Line is not null || Website is not null || SourceToLoad is not null;
 
     [ObservableProperty] private PlaybackLineStatus _status;
 }

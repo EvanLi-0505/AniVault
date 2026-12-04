@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using AniVault.Metadata;
 using AniVault.Playback;
 using AniVault.Services;
 using AniVault.ViewModels;
@@ -32,6 +34,9 @@ public partial class NativePlayerWindow : Window
     private Point _videoClickAnchor;
     private long _videoClickStarted;
     private readonly NativePlaybackEntry _start;
+    private readonly NativePlaybackQueue _queue;
+    private readonly Dictionary<PlaybackSource, PlaybackResult> _loadedSources = new();
+    private bool _loadingSource;
     private readonly ILocalizationService? _loc;
     private readonly ILogger? _logger;
     private Task _retirement = Task.CompletedTask;
@@ -46,6 +51,7 @@ public partial class NativePlayerWindow : Window
     private PlaybackLineItem? _lineItem;
     private Window? _overlayWindow;
     private long? _openingSince;
+    private bool _mediaBufferObserved;
     private bool _updatingSubtitles;
     private (long Time, long Length, DateTimeOffset Deadline)? _resume;
     private bool _updatingSelection;
@@ -68,6 +74,7 @@ public partial class NativePlayerWindow : Window
         _browser = browser;
         IsOffline = queue.IsOffline;
         _start = entry;
+        _queue = queue;
         _loc = LocalizationService.Instance;
         _logger = logger;
         _danmaku = danmaku;
@@ -101,6 +108,10 @@ public partial class NativePlayerWindow : Window
         _initialLine = line;
         _initialUncachedAddress = uncachedAddress;
         _resume = previous._resume;
+        foreach (var (source, result) in previous._loadedSources)
+        {
+            _loadedSources[source] = result;
+        }
         Volume.Value = previous.Volume.Value;
         Speed.SelectedItem = previous.Speed.SelectedItem;
         PinButton.IsChecked = previous.Topmost;
@@ -189,9 +200,16 @@ public partial class NativePlayerWindow : Window
             : PlaybackEpisodeTitles.IsNumberOnly(entry.DisplayTitle, number)
                 ? Format("Playback.EpisodeFormat", number)
                 : Format("Player.EpisodeHeading", number, entry.DisplayTitle);
+        var selected = PopulateLines(entry, preferred, initialLine);
+        await PlayLineAsync(selected?.Line, allowPrecache: uncachedAddress is null, resolvedAddress: uncachedAddress);
+    }
+
+    private PlaybackLineItem? PopulateLines(NativePlaybackEntry entry, NativePlaybackLine? preferred, NativePlaybackLine? initialLine = null)
+    {
+        var available = NativePlaybackQueues.WithLoadedSources(_queue, entry, _loadedSources);
         _updatingSelection = true;
-        var items = entry.Lines.Select(line => new PlaybackLineItem(line))
-            .Concat(entry.Presets.Select(preset => new PlaybackLineItem(preset, Text("Player.OpenEpisodeWebsite"))))
+        var items = available.Lines.Select(line => line == _lineItem?.Line ? _lineItem! : new PlaybackLineItem(line))
+            .Concat(available.Presets.Select(preset => new PlaybackLineItem(preset, Text("Player.OpenEpisodeWebsite"), Text("Player.LookupSource"))))
             .ToArray();
         var grouped = new ListCollectionView(items);
         grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PlaybackLineItem.SourceName)));
@@ -203,7 +221,7 @@ public partial class NativePlayerWindow : Window
             ?? items.FirstOrDefault(item => item.Line is not null);
         Lines.SelectedItem = selected;
         _updatingSelection = false;
-        await PlayLineAsync(selected?.Line, allowPrecache: uncachedAddress is null, resolvedAddress: uncachedAddress);
+        return selected;
     }
 
     private async void LineChanged(object sender, SelectionChangedEventArgs e)
@@ -222,6 +240,10 @@ public partial class NativePlayerWindow : Window
             {
                 await OpenWebsiteAsync(website);
             }
+            else if (selected.SourceToLoad is { } source && Episodes.SelectedItem is NativePlaybackEntry entry)
+            {
+                await LoadSourceAsync(source, entry, selected);
+            }
             return;
         }
 
@@ -238,6 +260,47 @@ public partial class NativePlayerWindow : Window
         await PlayLineAsync(line);
     }
 
+    private async Task LoadSourceAsync(PlaybackSource source, NativePlaybackEntry entry, PlaybackLineItem item)
+    {
+        if (_loadingSource || _switching)
+        {
+            return;
+        }
+
+        _loadingSource = true;
+        item.Status = PlaybackLineStatus.Connecting;
+        try
+        {
+            var results = await _catalog.SearchAsync([source], _queue.Title, _lifetime.Token,
+                _queue.LookupAliases, _queue.LibraryId, reuseRecent: true);
+            if (_closed)
+            {
+                return;
+            }
+            _loadedSources[source] = results.FirstOrDefault() ?? new PlaybackResult(source, [], [], Failed: true);
+            if (ReferenceEquals(Episodes.SelectedItem, entry) && !_switching)
+            {
+                PopulateLines(entry, _line, _line);
+            }
+            if (ReferenceEquals(Episodes.SelectedItem, entry) && _loadedSources[source].AccessFailure is { } failure)
+            {
+                Status.Text = failure.StatusCode == System.Net.HttpStatusCode.TooManyRequests
+                    ? Format("Playback.SourceRateLimited", failure.RetryAt.LocalDateTime)
+                    : Text("Playback.SourceBrowserRequired");
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!_closed)
+            {
+                item.Status = PlaybackLineStatus.Failed;
+                _logger?.LogWarning("Playback source lookup failed with {Failure}.", ex.GetType().Name);
+            }
+        }
+        finally { _loadingSource = false; }
+    }
+
     private async Task PlayLineAsync(NativePlaybackLine? line, bool allowPrecache = true, Uri? resolvedAddress = null)
     {
         if (_switching || _closed)
@@ -246,6 +309,8 @@ public partial class NativePlayerWindow : Window
         }
 
         _switching = true;
+        var phase = "StreamAddress";
+        var phaseStart = Stopwatch.GetTimestamp();
         Lines.IsEnabled = Episodes.IsEnabled = false;
         try
         {
@@ -294,6 +359,7 @@ public partial class NativePlayerWindow : Window
             }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(8));
+            phaseStart = Stopwatch.GetTimestamp();
             var address = resolvedAddress ?? (IsOffline
                 ? await Task.Run(() => GetOfflineAddress(line.Stream.Url), deadline.Token).WaitAsync(deadline.Token)
                 : await _catalog.ResolveStreamAsync(line.Stream, deadline.Token).WaitAsync(deadline.Token));
@@ -304,9 +370,13 @@ public partial class NativePlayerWindow : Window
 
             if (address is null)
             {
+                LogPlaybackStage(phase, phaseStart, "NoAddress");
                 FailLine("No playable address");
                 return;
             }
+            LogPlaybackStage(phase, phaseStart, "Resolved");
+            phase = "MediaConnection";
+            phaseStart = Stopwatch.GetTimestamp();
 
             Video.ApplyTemplate();
             if (Video.Template?.FindName("PART_PlayerHost", Video) is not HwndHost { Handle: var handle }
@@ -348,14 +418,24 @@ public partial class NativePlayerWindow : Window
             _session = session;
             _activeAddress = address;
             _openingSince = Stopwatch.GetTimestamp();
+            _mediaBufferObserved = false;
             Video.MediaPlayer = session.Player;
             if (session.Player.Hwnd != handle)
             {
                 FailLine("VLC did not attach to the embedded video surface", "Player.SurfaceUnavailable");
                 return;
             }
+            var firstBuffer = 0;
+            session.Player.Buffering += (_, args) =>
+            {
+                if (args.Cache > 0 && Interlocked.Exchange(ref firstBuffer, 1) == 0)
+                {
+                    OnPlayerEvent(session, () => MarkMediaBuffer(phaseStart));
+                }
+            };
             session.Player.Playing += (_, _) => OnPlayerEvent(session, () =>
             {
+                MarkMediaBuffer(phaseStart);
                 RevealChrome();
                 ApplyPlaybackPreferences(session);
             });
@@ -378,17 +458,17 @@ public partial class NativePlayerWindow : Window
         catch (Exception ex) when (ex is VLCException or DllNotFoundException
                                    or EntryPointNotFoundException or BadImageFormatException)
         {
+            LogPlaybackStage("VlcDecode", phaseStart, ex.GetType().Name);
             _logger?.LogWarning("VLC startup failed: {Failure}", ex.GetType().Name);
             _ = RetirePlayerAsync();
             _ended = true;
             SetLineStatus(PlaybackLineStatus.Failed);
             SetStatus("Player.EngineFailed");
         }
-        catch (PlaybackRateLimitedException ex) when (!_closed)
+        catch (ProviderAccessException ex) when (!_closed)
         {
-            var seconds = Math.Max(1, (long)Math.Ceiling((ex.RetryAt - DateTimeOffset.UtcNow).TotalSeconds));
-            FailLine(FormattableString.Invariant($"HTTP 429; retry in {seconds} seconds"));
-            Status.Text = Format("Player.RateLimited", seconds);
+            LogPlaybackStage(phase, phaseStart, FormattableString.Invariant($"HTTP {(int)ex.StatusCode!}"));
+            ShowProviderFailure(ex);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
                                    or InvalidDataException or UnauthorizedAccessException or RegexMatchTimeoutException
@@ -402,6 +482,7 @@ public partial class NativePlayerWindow : Window
                     HttpRequestException { StatusCode: { } status } => FormattableString.Invariant($"HTTP {(int)status}"),
                     _ => ex.GetType().Name,
                 };
+                LogPlaybackStage(phase, phaseStart, reason);
                 FailLine(reason);
             }
         }
@@ -413,6 +494,30 @@ public partial class NativePlayerWindow : Window
                 Lines.IsEnabled = Episodes.IsEnabled = true;
                 UpdatePlaybackControls(null, EventArgs.Empty);
             }
+        }
+    }
+
+    private void MarkMediaBuffer(long started)
+    {
+        if (!_mediaBufferObserved)
+        {
+            _mediaBufferObserved = true;
+            LogPlaybackStage("MediaConnection", started, "Buffering");
+        }
+    }
+
+    private void LogPlaybackStage(string stage, long started, string outcome)
+        => _logger?.LogInformation("Playback {Stage} {Source} {Outcome} in {ElapsedMs:F0} ms.",
+            stage, _line?.SourceName, outcome, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
+    private void ShowProviderFailure(ProviderAccessException failure)
+    {
+        FailLine(FormattableString.Invariant($"HTTP {(int)failure.StatusCode!}"), "Playback.SourceBrowserRequired",
+            allowCacheFallback: false);
+        if (failure.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var seconds = Math.Max(1, (long)Math.Ceiling((failure.RetryAt - DateTimeOffset.UtcNow).TotalSeconds));
+            Status.Text = Format("Player.RateLimited", seconds);
         }
     }
 
@@ -445,11 +550,20 @@ public partial class NativePlayerWindow : Window
         }
     }
 
-    private void FailLine(string reason, string? statusKey = null)
+    private void FailLine(string reason, string? statusKey = null, bool allowCacheFallback = true)
     {
         var name = _line?.Label ?? Text("Player.Sources");
         _logger?.LogWarning("Playback line {Line} failed: {Reason}", name, reason);
-        if (_session is { Cache: not null } cached && _line is { } current && !_switching)
+        if (_openingSince is { } opening)
+        {
+            LogPlaybackStage(_mediaBufferObserved ? "VlcDecode" : "MediaConnection", opening, reason);
+        }
+        if (allowCacheFallback && _session?.Cache is PrecachedMediaInput { AccessFailure: { } providerFailure })
+        {
+            ShowProviderFailure(providerFailure);
+            return;
+        }
+        if (allowCacheFallback && _session is { Cache: not null } cached && _line is { } current && !_switching)
         {
             if (cached.Time > 0 && cached.Length > 0)
             {
@@ -523,6 +637,7 @@ public partial class NativePlayerWindow : Window
         {
             if (time > 0)
             {
+                LogPlaybackStage("VlcDecode", start, "TimeAdvanced");
                 _openingSince = null;
                 SetLineStatus(PlaybackLineStatus.Reachable);
                 SetStatus(null);
@@ -974,11 +1089,22 @@ public partial class NativePlayerWindow : Window
 
     private async Task ReleaseAsync(NativePlaybackSession session)
     {
+        var started = Stopwatch.GetTimestamp();
+        var source = _line?.SourceName;
+        var outcome = "Stopped";
         // VLC owns a child window while running, so keep the HWND valid until Stop completes.
         try { await session.StopAsync(); }
         catch (Exception ex) when (ex is VLCException or InvalidOperationException)
         {
+            outcome = ex.GetType().Name;
             _logger?.LogWarning("VLC cleanup failed: {Failure}", ex.GetType().Name);
+        }
+        _logger?.LogInformation("Playback VlcStop {Source} {Outcome} in {ElapsedMs:F0} ms.",
+            source, outcome, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        if (session.Cache is { } cache)
+        {
+            _logger?.LogInformation("Playback MediaRanges {Source} {RangeCount} range requests, {Bytes} bytes received.",
+                source, cache.RangeRequests, cache.BytesReceived);
         }
         if (ReferenceEquals(Video.MediaPlayer, session.Player))
         {
@@ -988,7 +1114,7 @@ public partial class NativePlayerWindow : Window
         {
             await session.DisposeAsync();
         }
-        catch (Exception ex) when (ex is VLCException or InvalidOperationException)
+        catch (Exception ex) when (ex is VLCException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             _logger?.LogWarning("VLC player disposal failed: {Failure}", ex.GetType().Name);
         }

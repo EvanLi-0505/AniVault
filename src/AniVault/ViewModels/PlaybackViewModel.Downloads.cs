@@ -161,6 +161,11 @@ public sealed partial class PlaybackViewModel
             var outcome = await cache.DownloadAsync(_mediaId, folder, queue, progress, ct, quality.Height,
                 makeArchive && missing == 0);
             DownloadMessage = loc.Format("Playback.CacheSummary", outcome.Saved, outcome.AlreadySaved, outcome.Unavailable + missing);
+            if (outcome.PausedBy is { } failure)
+            {
+                DownloadMessage += Environment.NewLine + loc.Format("Playback.CachePaused", ProviderFailureMessage(failure));
+                return;
+            }
             if (makeArchive)
             {
                 DownloadMessage += Environment.NewLine + (outcome.ArchivePath is { } archive

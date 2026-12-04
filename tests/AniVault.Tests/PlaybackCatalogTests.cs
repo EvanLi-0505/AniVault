@@ -634,6 +634,43 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(loc.Text("Playback.EpisodeWebsiteUnavailable"), panel.ToastMessage);
     }
 
+    [Fact]
+    public async Task Explicit_Source_Lookup_Leaves_Other_Sources_For_The_Player()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var requested = new List<string>();
+        var http = new FakeHttpClientFactory().OnRequest(".fixture.example", request =>
+        {
+            var host = request.RequestUri!.Host;
+            requested.Add(host);
+            return $$"""{"episodes":[{"title":"First","number":1,"url":"https://{{host}}/episode.mp4"}]}""";
+        });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        await catalog.SaveCustomSourcesAsync([
+            new("Chosen", "https://chosen.fixture.example/find?title={title}"),
+            new("Alternate", "https://alternate.fixture.example/find?title={title}", IsPreset: true),
+        ]);
+        var native = new FakeNativeLauncher();
+        var panel = new PlaybackViewModel(catalog, new FakeLauncher(), native, new LocalizationService(settings),
+            new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 1);
+        panel.SourcePreference = panel.Sources.Single(source => source.Name == "Chosen");
+        await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
+
+        Assert.Equal(["chosen.fixture.example"], requested);
+        var queue = Assert.IsType<NativePlaybackQueue>(native.Queue);
+        var entry = Assert.Single(queue.Entries);
+        var pending = Assert.Single(entry.Presets, preset => preset.SourceName == "Alternate");
+        Assert.Equal(PlaybackPresetState.NotLoaded, pending.State);
+        var source = Assert.IsType<PlaybackSource>(pending.Source);
+        var alternate = Assert.Single(await catalog.SearchAsync([source], queue.Title, CancellationToken.None));
+        var updated = NativePlaybackQueues.WithLoadedSources(queue, entry,
+            new Dictionary<PlaybackSource, PlaybackResult> { [source] = alternate });
+        Assert.Equal(["chosen.fixture.example", "alternate.fixture.example"], requested);
+        Assert.Equal(["Chosen", "Alternate"], updated.Lines.Select(line => line.SourceName));
+    }
+
     private sealed class FakeLauncher : IPlaybackLauncher
     {
         public Uri? Opened { get; private set; }

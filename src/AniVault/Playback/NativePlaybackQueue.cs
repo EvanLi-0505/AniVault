@@ -10,7 +10,10 @@ public sealed record NativePlaybackLine(string SourceName, PlaybackStream Stream
 
 public enum PlaybackPresetState { NotLoaded, NeedsConfirmation, NoEpisode, Failed, Browser }
 
-public sealed record PlaybackPresetInfo(string SourceName, PlaybackPresetState State, Uri? Website = null);
+public sealed record PlaybackPresetInfo(string SourceName, PlaybackPresetState State, Uri? Website = null)
+{
+    internal PlaybackSource? Source { get; init; }
+}
 
 public sealed record NativePlaybackEntry(PlaybackEpisode Episode, IReadOnlyList<NativePlaybackLine> Lines, string? ResolvedTitle = null)
 {
@@ -18,7 +21,11 @@ public sealed record NativePlaybackEntry(PlaybackEpisode Episode, IReadOnlyList<
     public string DisplayTitle => ResolvedTitle ?? Episode.Title;
     public override string ToString() => DisplayTitle;
 }
-public sealed record NativePlaybackQueue(string Title, IReadOnlyList<NativePlaybackEntry> Entries, bool IsOffline = false);
+public sealed record NativePlaybackQueue(string Title, IReadOnlyList<NativePlaybackEntry> Entries, bool IsOffline = false)
+{
+    internal IReadOnlyList<string> LookupAliases { get; init; } = [];
+    internal int? LibraryId { get; init; }
+}
 
 public static class NativePlaybackQueues
 {
@@ -101,6 +108,35 @@ public static class NativePlaybackQueues
         return new NativePlaybackQueue(title, entries);
     }
 
+    internal static NativePlaybackEntry WithLoadedSources(NativePlaybackQueue queue, NativePlaybackEntry entry,
+        IReadOnlyDictionary<PlaybackSource, PlaybackResult> results)
+    {
+        if (entry.Episode.Number is not { } number || queue.Entries.Count(candidate => candidate.Episode.Number == number) != 1)
+        {
+            return entry;
+        }
+
+        var lines = entry.Lines.ToList();
+        var presets = new List<PlaybackPresetInfo>();
+        foreach (var preset in entry.Presets)
+        {
+            if (preset.Source is not { } source || !results.TryGetValue(source, out var result))
+            {
+                presets.Add(preset);
+                continue;
+            }
+            if (result.Episodes.Where(episode => episode.Number == number).Take(2).ToArray() is [{ CanPlayInApp: true } match])
+            {
+                lines.AddRange(match.NativeStreams.Select(stream => new NativePlaybackLine(source.Name, stream) { Source = source }));
+            }
+            else
+            {
+                presets.Add(DescribePreset(source, result, number, queue.Title));
+            }
+        }
+        return entry with { Lines = lines, Presets = presets };
+    }
+
     private static PlaybackPresetInfo DescribePreset(PlaybackSource source, PlaybackResult? result, int? number, string title)
     {
         if (source.IsBrowserOnly && source.BuildBrowserLink(title) is { } website)
@@ -120,7 +156,7 @@ public static class NativePlaybackQueues
             { Failed: true } => PlaybackPresetState.Failed,
             { Episodes.Count: 0, Playlists.Count: > 0, LoadedPlaylist: null } => PlaybackPresetState.NeedsConfirmation,
             _ => PlaybackPresetState.NoEpisode,
-        });
+        }) { Source = number is not null ? source : null };
     }
 
     public static bool CanResume(long time, long previousLength, long newLength)

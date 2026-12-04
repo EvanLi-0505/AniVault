@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
+using AniVault.Metadata;
 using AniVault.Playback;
 using LibVLCSharp.Shared;
 
@@ -78,8 +79,8 @@ public partial class NativePlayerWindow
                 // Preparing the disk cache may touch a slow drive.
                 input = await Task.Run(() => _precache.OpenAsync(address, stream, deadline.Token), deadline.Token);
             }
-            catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or OperationCanceledException
-                or InvalidDataException or ArgumentException)
+            catch (Exception ex) when (ex is not ProviderAccessException && ex is
+                (IOException or HttpRequestException or UnauthorizedAccessException or OperationCanceledException or InvalidDataException or ArgumentException))
             {
                 // Direct playback is still available.
             }

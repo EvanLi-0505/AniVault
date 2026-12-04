@@ -1,6 +1,20 @@
 # Implementation status
 
-**2.11.3 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.11.4 is prepared for release.** See `CLAUDE.md` for project constraints.
+
+## 2.11.4
+
+- Validate and upgrade backup databases in staging. Apply the restore on startup before opening
+  the library. An interrupted folder swap rolls back on the next launch.
+- Cancel obsolete online metadata previews and require the selected result to match the import.
+  Bound response time and size through body reads. Metadata API requests reject redirects.
+- An explicitly selected playback source is searched alone. Automatic lookup starts with presets,
+  queries at most three sources together, and stops once a batch returns a match or candidates.
+  The player's source panel loads additional sources when selected.
+- Share active requests and provider cooldowns. HTTP 429 respects Retry-After. A 403 or Cloudflare
+  challenge pauses automatic API requests. Batch imports and downloads stop on access limits.
+- Local logs time playback stages and track hidden VLC windows awaiting cleanup. Precache range
+  requests and received bytes are recorded separately from provider API calls.
 
 ## 2.11.3
 

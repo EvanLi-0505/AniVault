@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AniVault.Metadata;
 using AniVault.Services;
 
 namespace AniVault.Playback;
@@ -17,7 +18,10 @@ public sealed record OfflineEpisode(string Title, int? Number, string Path, int?
 public sealed record OfflineSeason(string? Folder, IReadOnlyList<OfflineEpisode> Episodes);
 public sealed record PlaybackCacheProgress(int Finished, int Total, string Episode, bool IsArchiving = false);
 public sealed record PlaybackCacheResult(int Saved, int AlreadySaved, int Unavailable,
-    string? ArchivePath = null, bool ArchiveFailed = false);
+    string? ArchivePath = null, bool ArchiveFailed = false)
+{
+    internal ProviderAccessException? PausedBy { get; init; }
+}
 
 public interface IPlaybackCache
 {
@@ -86,7 +90,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     {
         try
         {
-            var address = await catalog.ResolveStreamAsync(stream, ct).ConfigureAwait(false);
+            var address = await catalog.ResolveStreamAsync(stream, ct, allowBrowserRetry: false, qualityProbe: true).ConfigureAwait(false);
             if (address is null || !PlaybackCatalog.IsDirectMedia(address))
             {
                 return [];
@@ -167,13 +171,23 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                 unavailable += queue.Entries.Count - i;
                 break;
             }
-            else if (!Directory.Exists(target) && await DownloadEpisodeAsync(client, entry, target, height, ct).ConfigureAwait(false))
-            {
-                saved++;
-            }
             else
             {
-                unavailable++;
+                try
+                {
+                    if (!Directory.Exists(target) && await DownloadEpisodeAsync(client, entry, target, height, ct).ConfigureAwait(false))
+                    {
+                        saved++;
+                    }
+                    else
+                    {
+                        unavailable++;
+                    }
+                }
+                catch (ProviderAccessException ex) when (!ct.IsCancellationRequested)
+                {
+                    return new PlaybackCacheResult(saved, existing, unavailable) { PausedBy = ex };
+                }
             }
 
             if (!registered && saved + existing > 0)
@@ -300,7 +314,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                 Directory.Move(temporary, target);
                 return true;
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested && ex is
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is not ProviderAccessException && ex is
                 (HttpRequestException or IOException or InvalidDataException or JsonException or RegexMatchTimeoutException or OperationCanceledException))
             {
                 // An expired or unsupported line can be replaced by another line for this episode.

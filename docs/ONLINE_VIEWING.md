@@ -3,7 +3,8 @@
 Open any title and scroll to **Online episodes**, below the local checklist. If the library
 already knows the episode count, choose an episode to look up and play it, or press
 **Find episodes** to show a provider's list first. Select a source before searching or leave
-**Auto match** selected to prioritize sources with in-app lines. Xifan Anime Next and girigiri
+**Auto match** selected to check presets first, then look for a usable match in small batches.
+Selecting a specific source limits lookup to that source. Xifan Anime Next and girigiri
 provide in-app lines. Fengche, both Sakura sources, Jibi and Fanqie list episodes and try direct
 HTTPS streams advertised by the site's player. The `yhdm.one` source checks the published candidates
 for availability first. Failed lines offer **Open episode in browser**. Senzhiwu, Haixing, Qisefan, MuteFun and Dida
@@ -14,9 +15,13 @@ AGE and Bahamut provide website shortcuts. If titles are ambiguous, choose the m
 load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.
 Each line reports its latest playback attempt. Untried lines show **Unchecked**.
+Select **Find lines** in the source panel to look up that source for the current title.
+AniVault adds the new lines if it can match the episode number unambiguously.
+Provider API calls share cooldowns and respect HTTP 429 Retry-After. A 403 or Cloudflare
+challenge pauses automatic lookups until a manual request succeeds.
 If Xifan's playback URL endpoint returns HTTP 429, the player shows when you can retry
 and offers the episode's original web page. Further Xifan playback URL requests are held
-until the source's retry time. Metadata lookup remains available when its endpoints respond.
+until the source's retry time. Xifan title and episode lookups share the cooldown.
 Click the video to pause or resume. While playing, the controls hide after two seconds
 of inactivity. Move the pointer over the player to show them again. Use the pin icon to
 keep the window on top. The lock button hides the controls and leaves the unlock button visible.

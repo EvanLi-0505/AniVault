@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
+using AniVault.Metadata;
 using AniVault.Services;
 using LibVLCSharp.Shared;
 
@@ -20,6 +21,7 @@ public interface IPrecachedMedia : IDisposable
 {
     MediaInput Input { get; }
     long BytesReceived { get; }
+    long RangeRequests => 0;
     void SetPaused(bool paused);
     void Cancel();
 }
@@ -97,14 +99,19 @@ internal sealed class PrecachedMediaInput(
     private Task? _prefetch;
     private long _cursor;
     private long _bytesReceived;
+    private long _rangeRequests;
+    private volatile ProviderAccessException? _accessFailure;
     private volatile bool _paused;
     private int _disposed;
     public MediaInput Input => this;
     public long BytesReceived => Interlocked.Read(ref _bytesReceived);
+    public long RangeRequests => Interlocked.Read(ref _rangeRequests);
+    internal ProviderAccessException? AccessFailure => _accessFailure;
 
     public async Task PrimeAsync(HttpResponseMessage response, CancellationToken ct)
     {
         await WriteBlockAsync(response, 0, Math.Min(length, OnlinePrecache.BlockSize), ct).ConfigureAwait(false);
+        Interlocked.Increment(ref _rangeRequests);
         _ready[0] = true;
         _prefetch = Task.Run(PrefetchAsync);
     }
@@ -212,8 +219,13 @@ internal sealed class PrecachedMediaInput(
             {
                 return false;
             }
+            if (_accessFailure is { } blocked)
+            {
+                throw new ProviderAccessException(blocked.StatusCode!.Value, blocked.RetryAt);
+            }
             var start = (long)block * OnlinePrecache.BlockSize;
             var end = Math.Min(start + OnlinePrecache.BlockSize, length) - 1;
+            Interlocked.Increment(ref _rangeRequests);
             using var response = await PlaybackCache.OpenAsync(client, address, source, ct, request =>
             {
                 request.Headers.Range = new RangeHeaderValue(start, end);
@@ -229,6 +241,11 @@ internal sealed class PrecachedMediaInput(
             await WriteBlockAsync(response, start, end - start + 1, ct).ConfigureAwait(false);
             _ready[block] = true;
             return true;
+        }
+        catch (ProviderAccessException ex)
+        {
+            _accessFailure = ex;
+            throw;
         }
         finally
         {

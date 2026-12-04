@@ -3,14 +3,16 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AniVault.Metadata;
 using static AniVault.Playback.PlaybackCatalog;
 
 namespace AniVault.Playback;
 
-internal sealed class XifanPlayback
+internal sealed class XifanPlayback(IHttpClientFactory clients)
 {
     private readonly SemaphoreSlim _ticketGate = new(1);
     private readonly Dictionary<Uri, (DateTimeOffset NextRequest, bool RateLimited)> _ticketWindows = [];
+    private readonly SharedProviderOperation<(string Api, Uri? Website, int Episode, bool Manual), JsonElement> _tickets = new();
     // The provider publishes this anonymous client key in its public frontend configuration.
     private const string PublishableKey = "sb_publishable_OBIVAWACIX6lPXrO98_z24_HcsmalkA";
 
@@ -95,15 +97,23 @@ internal sealed class XifanPlayback
             pair.Key, pair.Value.Lines.Distinct().ToArray())).ToArray();
     }
 
-    public async Task<Uri?> ResolveAsync(HttpClient client, PlaybackSource source, PlaybackStream stream, CancellationToken ct)
+    public async Task<Uri?> ResolveAsync(PlaybackSource source, PlaybackStream stream, bool allowBrowserRetry, CancellationToken ct)
     {
         if (stream.ProviderEpisodeId is not > 0)
         {
             return null;
         }
 
-        using var response = await RequestTicketAsync(client, source, stream.ProviderEpisodeId.Value, ct).ConfigureAwait(false);
-        foreach (var candidate in ArrayItems(response.RootElement, "candidates"))
+        var id = stream.ProviderEpisodeId.Value;
+        var response = await _tickets.RunAsync((source.ApiOrigin!, source.WebsiteOrigin, id, allowBrowserRetry), async token =>
+        {
+            using var client = clients.CreateClient(ClientName);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(9));
+            using var ticket = await RequestTicketAsync(client, source, id, deadline.Token).ConfigureAwait(false);
+            return ticket.RootElement.Clone();
+        }, ct).ConfigureAwait(false);
+        foreach (var candidate in ArrayItems(response, "candidates"))
         {
             if (StringProperty(candidate, "source_name") == stream.Name
                 && TryHttpsUrl(StringProperty(candidate, "url")) is { } address
@@ -183,7 +193,4 @@ internal sealed class XifanPlayback
 }
 
 internal sealed class PlaybackRateLimitedException(DateTimeOffset retryAt)
-    : HttpRequestException("The playback service returned HTTP 429.", null, HttpStatusCode.TooManyRequests)
-{
-    public DateTimeOffset RetryAt { get; } = retryAt;
-}
+    : ProviderAccessException(HttpStatusCode.TooManyRequests, retryAt);

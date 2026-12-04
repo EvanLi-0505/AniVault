@@ -1,6 +1,8 @@
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http;
+using AniVault.Metadata;
 using AniVault.Models;
 using AniVault.Playback;
 using AniVault.Services;
@@ -9,6 +11,35 @@ namespace AniVault.Tests;
 
 public sealed class PlaybackCacheTests
 {
+    [Fact]
+    public async Task Download_Pauses_At_Rate_Limit_And_Preserves_Completed_Episodes()
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        var requests = new List<string>();
+        var http = new FakeHttpClientFactory()
+            .OnResponse("first.mp4", _ =>
+            {
+                requests.Add("first");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("video", null, "video/mp4") };
+            })
+            .OnResponse("limited.mp4", _ =>
+            {
+                requests.Add("limited");
+                throw new ProviderAccessException(HttpStatusCode.TooManyRequests, DateTimeOffset.UtcNow.AddSeconds(30));
+            })
+            .OnRequest("third.mp4", _ => { requests.Add("third"); return "video"; });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var cache = new PlaybackCache(library.Paths, catalog, http);
+        var queue = new NativePlaybackQueue("Sample", [Entry(1, "first.mp4"), Entry(2, "limited.mp4"), Entry(3, "third.mp4")]);
+        var outcome = await cache.DownloadAsync(1, library.DataDirectory, queue, new InlineProgress(), CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, outcome.PausedBy?.StatusCode);
+        Assert.Equal(1, outcome.Saved);
+        Assert.Equal(["first", "limited"], requests);
+        Assert.Equal(1, Assert.Single((await cache.LoadAsync(1)).Episodes).Number);
+    }
+
     [Fact]
     public async Task Downloads_Direct_And_Hls_Episodes_And_Reopens_Them_Offline()
     {
