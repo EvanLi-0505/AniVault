@@ -80,11 +80,15 @@ if (!(Test-Path -LiteralPath $temporarySetup -PathType Leaf)) {
     throw "Expected installer was not produced: $temporarySetup"
 }
 Move-AniVaultPackage -Source $temporarySetup -Directory $packageDir
-Write-AniVaultPackageChecksums -Directory $packageDir
+if ($ReleaseOutput) {
+    Write-AniVaultReleaseChecksums -Directory $packageDir
+}
 if (!(Get-ChildItem -LiteralPath $installerStage -Force | Select-Object -First 1)) {
     Remove-Item -LiteralPath $installerStage
 }
 $setup = Join-Path $packageDir $setupName
 $mb = [Math]::Round((Get-Item -LiteralPath $setup).Length / 1MB, 1)
 Write-Host "Installer: $setup ($mb MB)" -ForegroundColor Green
-Write-Host "Checksums: $(Join-Path $packageDir 'SHA256SUMS.txt')" -ForegroundColor Green
+if ($ReleaseOutput) {
+    Write-Host "Checksums: $(Join-Path $packageDir 'SHA256SUMS.txt')" -ForegroundColor Green
+}

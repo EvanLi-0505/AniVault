@@ -71,11 +71,14 @@ foreach ($package in Get-ChildItem -LiteralPath $script:AniVaultDist -File) {
     if ($package.Name -match $script:AniVaultPackagePattern) {
         $directory = Get-AniVaultPackageDirectory -Version $Matches.version
         Move-AniVaultPackage -Source $package.FullName -Directory $directory
-        Write-AniVaultPackageChecksums -Directory $directory
         Write-Host "Archived package: $(Join-Path $directory $package.Name)"
     }
 }
-Write-AniVaultPackageChecksums -Directory $script:AniVaultDist
+$releaseChecksums = Join-Path $script:AniVaultDist 'SHA256SUMS.txt'
+Assert-AniVaultPath -Path $releaseChecksums -Parent $script:AniVaultDist
+if (Test-Path -LiteralPath $releaseChecksums -PathType Leaf) {
+    Remove-Item -LiteralPath $releaseChecksums
+}
 
 $portablePattern = "^AniVault-(?<version>$script:AniVaultVersionPattern)-win-x64-portable$"
 $builds = @(Get-ChildItem -LiteralPath $script:AniVaultDist -Directory |

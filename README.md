@@ -197,7 +197,7 @@ pwsh build/publish.ps1
 pwsh build/make-installer.ps1
 ```
 
-本地打包后，[dist/](dist/README.md) 保留当前解压版，ZIP、安装包和校验文件归档到
+本地打包后，[dist/](dist/README.md) 保留当前解压版，ZIP 和安装包归档到
 `../AniVault-Backup/V<版本>/`。安装包构建需要 Inno Setup。模块约定和版本记录分别见
 [架构说明](docs/ARCHITECTURE.md) 和 [实施状态](docs/STATUS.md)。
 

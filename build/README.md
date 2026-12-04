@@ -22,7 +22,7 @@ pwsh build/publish.ps1
 pwsh build/make-installer.ps1
 ```
 
-Local ZIPs, installers and their SHA-256 checksums go to `../AniVault-Backup/V<version>/`,
+Local ZIPs and installers go to `../AniVault-Backup/V<version>/`,
 for example `../AniVault-Backup/V2.11.4/`. Only the current expanded build stays in
 `dist/`. Older expanded builds move as whole folders, with their data intact. A portable
 configuration pointing into a moved folder is updated and its previous value is saved beside

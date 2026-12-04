@@ -113,7 +113,9 @@ if (!$ReleaseOutput) {
     & (Join-Path $PSScriptRoot 'archive-dist.ps1')
 }
 Move-AniVaultPackage -Source $temporaryZip -Directory $packageDir
-Write-AniVaultPackageChecksums -Directory $packageDir
+if ($ReleaseOutput) {
+    Write-AniVaultReleaseChecksums -Directory $packageDir
+}
 
 $outerDir = Join-Path $distDir $name
 $portableDir = Join-Path $outerDir 'AniVault'
@@ -134,4 +136,6 @@ $exeInfo = Get-Item (Join-Path $portableDir 'AniVault.exe')
 Write-Host ""
 Write-Host "AniVault.exe : $([Math]::Round($exeInfo.Length / 1MB, 1)) MB" -ForegroundColor Green
 Write-Host "ZIP          : $(Join-Path $packageDir "$name.zip")" -ForegroundColor Green
-Write-Host "Checksums    : $(Join-Path $packageDir 'SHA256SUMS.txt')" -ForegroundColor Green
+if ($ReleaseOutput) {
+    Write-Host "Checksums    : $(Join-Path $packageDir 'SHA256SUMS.txt')" -ForegroundColor Green
+}

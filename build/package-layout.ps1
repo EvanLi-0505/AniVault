@@ -50,7 +50,7 @@ function Get-AniVaultPackageDirectory {
     return $versionDir
 }
 
-function Write-AniVaultPackageChecksums {
+function Write-AniVaultReleaseChecksums {
     param([string]$Directory)
 
     $sums = Join-Path $Directory 'SHA256SUMS.txt'
@@ -66,6 +66,27 @@ function Write-AniVaultPackageChecksums {
         '{0}  {1}' -f (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash, $package.Name
     }
     Set-Content -LiteralPath $sums -Encoding ASCII -Value $checksums
+}
+
+function Test-AniVaultPackageEqual {
+    param([string]$Source, [string]$Target)
+
+    $left = $null
+    $right = $null
+    try {
+        $left = [IO.BinaryReader]::new([IO.File]::OpenRead($Source))
+        $right = [IO.BinaryReader]::new([IO.File]::OpenRead($Target))
+        if ($left.BaseStream.Length -ne $right.BaseStream.Length) { return $false }
+        while ($left.BaseStream.Position -lt $left.BaseStream.Length) {
+            $leftBytes = $left.ReadBytes(128KB)
+            $rightBytes = $right.ReadBytes(128KB)
+            if (![Linq.Enumerable]::SequenceEqual[byte]($leftBytes, $rightBytes)) { return $false }
+        }
+        return $true
+    } finally {
+        if ($null -ne $right) { $right.Dispose() }
+        if ($null -ne $left) { $left.Dispose() }
+    }
 }
 
 function Move-AniVaultPackage {
@@ -84,9 +105,7 @@ function Move-AniVaultPackage {
         return
     }
 
-    $incoming = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
-    $existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
-    if ($incoming -eq $existing) {
+    if (Test-AniVaultPackageEqual -Source $Source -Target $target) {
         Remove-Item -LiteralPath $Source
         return
     }
@@ -94,18 +113,10 @@ function Move-AniVaultPackage {
     # A second build can have the same version number. Retain the earlier bytes as well.
     $history = Join-Path $Directory 'PreviousBuilds'
     Assert-AniVaultPath -Path $history -Parent $Directory
-    $previous = Join-Path $history $existing
+    $previous = Join-Path $history "$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid().ToString('N'))"
     Assert-AniVaultPath -Path $previous -Parent $history
     New-Item -ItemType Directory -Path $previous -Force | Out-Null
     $saved = Join-Path $previous $name
     Assert-AniVaultPath -Path $saved -Parent $previous
-    if (Test-Path -LiteralPath $saved) {
-        if ((Get-FileHash -LiteralPath $saved -Algorithm SHA256).Hash -ne $existing) {
-            throw "The retained package does not match its recorded hash: $saved"
-        }
-        [IO.File]::Replace($Source, $target, [NullString]::Value)
-    } else {
-        [IO.File]::Replace($Source, $target, $saved)
-    }
-    Write-AniVaultPackageChecksums -Directory $previous
+    [IO.File]::Replace($Source, $target, $saved)
 }
