@@ -10,30 +10,103 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
-        <!-- Template for one row in the navigation sidebar -->
+        <Style x:Key="LibraryCategory" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Highlight" Background="Transparent" Padding="{TemplateBinding Padding}"
+                                CornerRadius="{StaticResource Radius.Control}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="LibraryMenu">
+            <ListBox ItemsSource="{Binding DataContext.LibraryCategories, RelativeSource={RelativeSource AncestorType=Window}}"
+                     SelectedItem="{Binding DataContext.SelectedLibraryCategory, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                     Margin="30,2,7,5" BorderThickness="0" Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     ItemContainerStyle="{StaticResource LibraryCategory}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Label}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+                <ListBox.Style>
+                    <Style TargetType="ListBox">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.IsLibraryExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.Style>
+            </ListBox>
+        </DataTemplate>
         <DataTemplate x:Key="NavRowTemplate" DataType="{x:Type vm:NavItem}">
-            <Grid>
-                <!-- Section header row -->
-                <TextBlock Text="{Binding Label}"
-                           Style="{StaticResource Text.Muted}"
-                           Margin="6,14,0,4"
-                           FontWeight="SemiBold"
-                           Visibility="{Binding IsHeader, Converter={StaticResource BoolToVisibility}}" />
+            <StackPanel>
+                <Button Style="{StaticResource NavItem}" AutomationProperties.Name="{Binding Label}"
+                        Command="{Binding DataContext.NavigateSidebarCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        CommandParameter="{Binding}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Width="24" FontSize="14"
+                                   VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <TextBlock DockPanel.Dock="Right" Width="14" TextAlignment="Center"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   Visibility="{Binding IsLibrary, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="›" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.IsLibraryExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                            <Setter Property="Text" Value="⌄" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </DockPanel>
+                </Button>
 
-                <!-- Navigable row -->
-                <StackPanel Orientation="Horizontal"
-                            Visibility="{Binding IsSelectable, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="{Binding Icon}" FontSize="14" Width="24"
-                               VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                </StackPanel>
-            </Grid>
+                <ContentControl Content="{Binding}" Focusable="False">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLibrary}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Setter Property="ContentTemplate" Value="{StaticResource LibraryMenu}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                </ContentControl>
+            </StackPanel>
         </DataTemplate>
     </Window.Resources>
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="184" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -46,25 +119,9 @@
                     <TextBlock Text="{Binding AppTagline}" Style="{StaticResource Text.Muted}" />
                 </StackPanel>
 
-                <ListBox x:Name="NavList"
-                         Background="Transparent" BorderThickness="0"
-                         ItemsSource="{Binding NavItems}"
-                         SelectedItem="{Binding SelectedNavItem, Mode=TwoWay}"
-                         ItemTemplate="{StaticResource NavRowTemplate}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource NavItem}">
-                            <!-- Section headers are not focusable / selectable -->
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsHeader}" Value="True">
-                                    <Setter Property="IsHitTestVisible" Value="False" />
-                                    <Setter Property="Focusable" Value="False" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                </ListBox>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding NavItems}" ItemTemplate="{StaticResource NavRowTemplate}" />
+                </ScrollViewer>
             </DockPanel>
         </Border>
 

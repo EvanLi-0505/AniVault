@@ -118,6 +118,63 @@ public class LibraryViewModelTests
     }
 
     [Fact]
+    public async Task Search_Defaults_To_Anime_And_Combines_The_Category_With_Other_Filters()
+    {
+        using var lib = new TestLibrary();
+        var vm = await CreateWithAnimeAsync(lib, 1);
+        var media = new MediaService(lib);
+        await media.CreateAsync(new Media { MediaType = MediaType.Movie, Title = "Movie", IsFavorite = true, IsLiked = true });
+        await media.CreateAsync(new Media { MediaType = MediaType.TvSeries, Title = "Series", IsFavorite = true });
+
+        vm.Configure(new LibraryPreset("Search", "", Kind: LibraryPageKind.Search));
+        await vm.LoadAsync();
+        Assert.Equal(MediaType.Anime, vm.Filters.MediaTypeChoice.Value);
+        Assert.Equal("Anime 000", Assert.Single(vm.Items).Title);
+
+        vm.Filters.Season = AnimeSeason.Spring;
+        vm.Filters.MediaTypeChoice = vm.Filters.MediaTypeOptions.Single(choice => choice.Value == MediaType.Movie);
+        vm.Filters.FavoriteOnly = true;
+        vm.Filters.LikedOnly = true;
+        await vm.LoadAsync();
+        Assert.False(vm.Filters.SeasonAvailable);
+        Assert.Null(vm.Filters.Season);
+        Assert.Equal("Movie", Assert.Single(vm.Items).Title);
+
+        vm.Filters.MediaTypeChoice = vm.Filters.MediaTypeOptions[0];
+        vm.Filters.LikedOnly = false;
+        await vm.LoadAsync();
+        Assert.Equal(2, vm.Items.Count);
+    }
+
+    [Fact]
+    public async Task Library_Tabs_Respect_Media_Category_And_Rating_Outdated_Is_Independent_Of_Status()
+    {
+        using var lib = new TestLibrary();
+        var vm = await CreateWithAnimeAsync(lib, 1);
+        var media = new MediaService(lib);
+        await media.CreateAsync(new Media { MediaType = MediaType.Anime, Title = "Watching anime", Status = WatchStatus.Watching });
+        await media.CreateAsync(new Media { MediaType = MediaType.Movie, Title = "Watching movie", Status = WatchStatus.Watching });
+        await media.CreateAsync(new Media { MediaType = MediaType.Movie, Title = "Old rating", Status = WatchStatus.Completed, RatingOutdated = true });
+
+        var watching = vm.LibraryStatuses.Single(tab => tab.Status == WatchStatus.Watching);
+        vm.ConfigureLibrary(MediaType.Anime, watching);
+        await vm.LoadAsync();
+        Assert.Equal("Watching anime", Assert.Single(vm.Items).Title);
+
+        vm.ConfigureLibrary(MediaType.Movie, vm.LibraryStatus);
+        await vm.LoadAsync();
+        Assert.Equal("Watching movie", Assert.Single(vm.Items).Title);
+
+        vm.LibraryStatus = vm.LibraryStatuses.Single(tab => tab.RatingOutdated);
+        await vm.LoadAsync();
+        Assert.Equal("Old rating", Assert.Single(vm.Items).Title);
+
+        vm.LibraryStatus = vm.LibraryStatuses[0];
+        await vm.LoadAsync();
+        Assert.Equal(2, vm.Items.Count);
+    }
+
+    [Fact]
     public async Task Library_With_More_Items_Than_A_Page_Splits_Into_Pages()
     {
         using var lib = new TestLibrary();

@@ -15,8 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace AniVault.ViewModels;
 
 /// <summary>
-/// Describes what a <see cref="LibraryViewModel"/> instance should show. Used both for the
-/// three library pages and for the sidebar shortcuts (a status, Favorites, Liked, by rating…).
+/// Describes the scope and layout of a local media list.
 /// </summary>
 public sealed record LibraryPreset(
     string Title,
@@ -28,8 +27,12 @@ public sealed record LibraryPreset(
     int? TagId = null,
     MediaSortField SortField = MediaSortField.UpdatedDate,
     bool SortDescending = true,
-    bool ShowRatingGuide = false,
+    LibraryPageKind Kind = LibraryPageKind.Collection,
     bool RatingOutdatedOnly = false);
+
+public enum LibraryPageKind { Collection, Search, Library }
+
+public sealed record LibraryStatusTab(string Label, string Icon, WatchStatus? Status = null, bool RatingOutdated = false);
 
 /// <summary>
 /// A browsable list of media with the shared filter + sort panel. Configured by a
@@ -74,7 +77,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     [ObservableProperty] private string _pageLabel = string.Empty;
     [ObservableProperty] private string _pageJumpText = string.Empty;
 
-    [ObservableProperty] private bool _ratingGuideVisible;
+    [ObservableProperty] private LibraryStatusTab? _libraryStatus;
 
     public LibraryViewModel(
         IMediaQueryService queryService,
@@ -108,20 +111,37 @@ public sealed partial class LibraryViewModel : ViewModelBase
         _pageSize = layout.PageSize;
         _logger = logger;
 
+        LibraryStatuses =
+        [
+            new(_loc.Text("Library.AllTypes"), "☷"),
+            new(_loc.Text("Status.Short.Planned"), "\U0001F4E5", WatchStatus.Planned),
+            new(_loc.Text("Status.Short.Watching"), "▶", WatchStatus.Watching),
+            new(_loc.Text("Status.Short.Completed"), "✓", WatchStatus.Completed),
+            new(_loc.Text("Status.Short.Rewatching"), "↻", WatchStatus.Rewatching),
+            new(_loc.Text("Status.Short.OnHold"), "⏸", WatchStatus.OnHold),
+            new(_loc.Text("Status.Short.Dropped"), "✕", WatchStatus.Dropped),
+            new(_loc.Text("Nav.RatingOutdated"), "⏳", RatingOutdated: true),
+        ];
+
         Filters.Changed += (_, _) => ScheduleReload();
     }
 
     public FilterPanelViewModel Filters { get; }
+    public IReadOnlyList<LibraryStatusTab> LibraryStatuses { get; }
+    public bool IsSearchPage => _preset.Kind == LibraryPageKind.Search;
+    public bool IsLibraryPage => _preset.Kind == LibraryPageKind.Library;
+    private MediaType? EffectiveMediaType => IsSearchPage ? Filters.MediaTypeChoice?.Value : _preset.MediaType;
+    private bool RatingOutdatedOnly => _preset.RatingOutdatedOnly || LibraryStatus?.RatingOutdated == true;
 
     public ObservableCollection<MediaCardViewModel> Items { get; } = new();
 
-    public string EmptyStateText => Filters.HasActiveFilters
+    public string EmptyStateText => RatingOutdatedOnly
+        ? _loc.Text("Library.EmptyRatingOutdated")
+        : Filters.HasActiveFilters || LibraryStatus?.Status is not null
         ? _loc.Text("Library.EmptyFiltered")
-        : _preset.MediaType is { } t
+        : EffectiveMediaType is { } t
             ? _loc.Format("Library.EmptyMediaTypeFormat", EnumDisplay.Label(t))
-            : _preset.RatingOutdatedOnly
-                ? _loc.Text("Library.EmptyRatingOutdated")
-                : _loc.Text("Library.EmptyGeneric");
+            : _loc.Text("Library.EmptyGeneric");
 
     /// <summary>
     /// The empty state's "+ Add" button. Only the three library pages can add (they know which
@@ -135,13 +155,14 @@ public sealed partial class LibraryViewModel : ViewModelBase
         _preset = preset;
         Title = preset.Title;
         Subtitle = preset.Subtitle;
-        CanAdd = preset.MediaType is not null;
-        ShowSeasonBrowser = preset.MediaType == MediaType.Anime;
+        CanAdd = !IsSearchPage && preset.MediaType is not null;
+        ShowSeasonBrowser = !IsLibraryPage && preset.MediaType == MediaType.Anime;
         AddButtonText = preset.MediaType is { } type
             ? _loc.Format("Library.AddFormat", EnumDisplay.Label(type))
             : _loc.Text("Library.AddGeneric");
 
-        RatingGuideVisible = preset.ShowRatingGuide;
+        OnPropertyChanged(nameof(IsSearchPage));
+        OnPropertyChanged(nameof(IsLibraryPage));
         OnPropertyChanged(nameof(EmptyActionText));
 
         UpdateHeaderCount();
@@ -153,10 +174,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
         Filters.Status = preset.Status;
         Filters.FavoriteOnly = preset.FavoriteOnly;
         Filters.LikedOnly = preset.LikedOnly;
-        Filters.ShowStatus = preset.Status is null;
-        Filters.ShowFavorite = !preset.FavoriteOnly;
-        Filters.ShowLiked = !preset.LikedOnly;
-        Filters.ShowSeason = preset.MediaType is null or MediaType.Anime;
+        Filters.MediaTypeChoice = Filters.MediaTypeOptions[IsSearchPage ? 1 : 0];
         // LoadAsync() (called immediately after Configure by the navigation framework) does its
         // own explicit reload right away — EndUpdate()'s "fire Changed" would just schedule a
         // second, fully redundant reload ~200ms later via the debounced handler below.
@@ -170,6 +188,23 @@ public sealed partial class LibraryViewModel : ViewModelBase
             _loc.Text("Library.DefaultSubtitle"),
             MediaType: mediaType));
 
+    public void ConfigureLibrary(MediaType? type, LibraryStatusTab? previousStatus)
+    {
+        Configure(new LibraryPreset(_loc.Text("Nav.Library"),
+            type is { } category ? EnumDisplay.Label(category) : _loc.Text("Library.AllTypes"),
+            MediaType: type, Kind: LibraryPageKind.Library));
+        LibraryStatus = LibraryStatuses.FirstOrDefault(tab => tab.Status == previousStatus?.Status &&
+            tab.RatingOutdated == (previousStatus?.RatingOutdated == true)) ?? LibraryStatuses[0];
+    }
+
+    partial void OnLibraryStatusChanged(LibraryStatusTab? oldValue, LibraryStatusTab? newValue)
+    {
+        if (oldValue is not null && newValue is not null)
+        {
+            ScheduleReload();
+        }
+    }
+
     private void UpdateHeaderCount()
         => HeaderCountText = _loc.Format("Library.ItemsShownFormat", _pageSource.Count, Subtitle);
 
@@ -177,7 +212,10 @@ public sealed partial class LibraryViewModel : ViewModelBase
     {
         OnlineSearchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled);
 
-        await Filters.LoadOptionsAsync(_preset.MediaType);
+        if (IsSearchPage || _preset.TagId is not null)
+        {
+            await Filters.LoadOptionsAsync(_preset.MediaType);
+        }
 
         if (_preset.TagId is { } tagId)
         {
@@ -196,7 +234,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
         // resetPage: false — LoadAsync runs both for a brand-new page (CurrentPage is already 1,
         // its field default) and for GoBack() resuming an existing LibraryViewModel instance,
         // where the user expects to land back on whatever page they were browsing, not page 1.
-        await ReloadAsync(CancellationToken.None, resetPage: false);
+        await ReloadPageAsync(debounce: false, resetPage: false);
     }
 
     [RelayCommand]
@@ -286,7 +324,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
             OnlineSearchEnabled = true;
         }
 
-        var newId = await _onlineSearch.SearchAndImportAsync(_preset.MediaType);
+        var newId = await _onlineSearch.SearchAndImportAsync(EffectiveMediaType);
         if (newId is { } id)
         {
             await LoadAsync();
@@ -332,10 +370,10 @@ public sealed partial class LibraryViewModel : ViewModelBase
     private void ScheduleReload()
     {
         OnPropertyChanged(nameof(EmptyStateText));
-        _ = DebouncedReloadAsync();
+        _ = ReloadPageAsync(debounce: true, resetPage: true);
     }
 
-    private async Task DebouncedReloadAsync()
+    private async Task ReloadPageAsync(bool debounce, bool resetPage)
     {
         _reloadCts?.Cancel();
         var cts = new CancellationTokenSource();
@@ -343,11 +381,23 @@ public sealed partial class LibraryViewModel : ViewModelBase
 
         try
         {
-            await Task.Delay(200, cts.Token);
-            await ReloadAsync(cts.Token);
+            if (debounce)
+            {
+                await Task.Delay(200, cts.Token);
+            }
+            await ReloadAsync(cts.Token, resetPage);
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
+        }
+        finally
+        {
+            if (ReferenceEquals(_reloadCts, cts))
+            {
+                _reloadCts = null;
+                IsBusy = false;
+            }
+            cts.Dispose();
         }
     }
 
@@ -358,16 +408,18 @@ public sealed partial class LibraryViewModel : ViewModelBase
     /// <c>GoBack()</c>-reused instance was left, per <see cref="ApplyPage"/>'s own clamping to
     /// whatever <see cref="TotalPages"/> the fresh result set actually has).
     /// </param>
-    private async Task ReloadAsync(CancellationToken cancellationToken, bool resetPage = true)
+    private async Task ReloadAsync(CancellationToken cancellationToken, bool resetPage)
     {
         IsBusy = true;
         try
         {
             var results = await _queryService.QueryAsync(
-                // Not a filter-panel field (there is nothing to toggle): the "rating to update"
-                // page always shows flagged titles only, whatever the panel is reset to.
-                Filters.BuildFilter(_preset.MediaType) with { RatingOutdated = _preset.RatingOutdatedOnly ? true : null },
-                Filters.BuildSort(),
+                Filters.BuildFilter(EffectiveMediaType) with
+                {
+                    Status = IsLibraryPage ? LibraryStatus?.Status : Filters.Status,
+                    RatingOutdated = RatingOutdatedOnly ? true : null,
+                },
+                LibraryStatus?.RatingOutdated == true ? new MediaSortOption(MediaSortField.MyRating, true) : Filters.BuildSort(),
                 cancellationToken);
 
             if (cancellationToken.IsCancellationRequested)
@@ -385,17 +437,16 @@ public sealed partial class LibraryViewModel : ViewModelBase
             ApplyPage();
             OnPropertyChanged(nameof(EmptyStateText));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to load the library view '{Title}'.", Title);
-            _dialogService.ShowError(_loc.Text("Dialog.LoadLibraryFailed"));
-        }
-        finally
-        {
-            IsBusy = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Failed to load the library view '{Title}'.", Title);
+                _dialogService.ShowError(_loc.Text("Dialog.LoadLibraryFailed"));
+            }
         }
     }
 

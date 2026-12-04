@@ -79,6 +79,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     private bool _suspend;
 
     [ObservableProperty] private string _text = string.Empty;
+    [ObservableProperty] private FilterChoice<MediaType> _mediaTypeChoice = null!;
     [ObservableProperty] private FilterChoice<WatchStatus> _statusChoice = null!;
     [ObservableProperty] private FilterChoice<int> _yearChoice = null!;
     [ObservableProperty] private FilterChoice<AnimeSeason> _seasonChoice = null!;
@@ -103,17 +104,8 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private string _tagSearchText = string.Empty;
 
-    // Host-controlled visibility. These only hide UI rows whose value the surface already
-    // fixes; BuildFilter still emits the underlying value.
-    [ObservableProperty] private bool _showStatus = true;
-    [ObservableProperty] private bool _showFavorite = true;
-    [ObservableProperty] private bool _showLiked = true;
-    [ObservableProperty] private bool _showSeason = true;
-
     /// <summary>
-    /// Whether the panel is folded down to just its show/hide button. A view preference, not a
-    /// filter: collapsing never changes what <see cref="BuildFilter"/> emits, and it is remembered
-    /// app-wide (every browse page shares the one setting) rather than per page.
+    /// Whether the tag card is folded down to its heading. Selected tags still apply.
     /// </summary>
     [ObservableProperty] private bool _isCollapsed;
 
@@ -126,6 +118,9 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         _loc = loc;
 
         _suspend = true;
+
+        MediaTypeOptions = CreateMediaTypeOptions(loc);
+        MediaTypeChoice = MediaTypeOptions[0];
 
         StatusOptions = new ObservableCollection<FilterChoice<WatchStatus>>(
             new[] { new FilterChoice<WatchStatus>(null, _loc.Text("Common.Any")) }
@@ -177,6 +172,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     public void EndUpdateSilently() => _suspend = false;
 
     public ObservableCollection<FilterChoice<WatchStatus>> StatusOptions { get; }
+    public IReadOnlyList<FilterChoice<MediaType>> MediaTypeOptions { get; }
 
     public ObservableCollection<FilterChoice<AnimeSeason>> SeasonOptions { get; }
 
@@ -194,6 +190,16 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     public ObservableCollection<TagFilterOption> VisibleTags { get; } = new();
 
     public MediaSortField[] SortFields { get; } = Enum.GetValues<MediaSortField>();
+
+    internal static IReadOnlyList<FilterChoice<MediaType>> CreateMediaTypeOptions(ILocalizationService loc) =>
+    [
+        new(null, loc.Text("Library.AllTypes")),
+        new(MediaType.Anime, loc.Text("Nav.Anime")),
+        new(MediaType.Movie, loc.Text("Nav.Movies")),
+        new(MediaType.TvSeries, loc.Text("Nav.TvSeries")),
+    ];
+
+    public bool SeasonAvailable => MediaTypeChoice?.Value is null or MediaType.Anime;
 
     // ---- Nullable values external code (presets) reads / writes -----------------------------
 
@@ -386,6 +392,16 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
     // Any tracked property changing notifies the host (and refreshes HasActiveFilters).
     partial void OnTextChanged(string value) => RaiseChanged();
+    partial void OnMediaTypeChoiceChanged(FilterChoice<MediaType> value)
+    {
+        OnPropertyChanged(nameof(SeasonAvailable));
+        if (!SeasonAvailable && Season is not null)
+        {
+            Season = null; // Updating the season also raises Changed for the new media type.
+            return;
+        }
+        RaiseChanged();
+    }
 
     partial void OnStatusChoiceChanged(FilterChoice<WatchStatus> value)
     {

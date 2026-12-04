@@ -1,10 +1,7 @@
 namespace AniVault.ViewModels;
 
 /// <summary>
-/// How many poster cards fit on one row of the library grid right now, and the page size that
-/// follows from it. One shared instance: the window is as wide for the next library page as it
-/// was for the last, so a new <see cref="LibraryViewModel"/> starts with the right page size
-/// instead of loading a page and then re-rendering it once the view has been measured.
+/// Tracks how many cards fit on one row of the current page and the resulting page size.
 /// </summary>
 public sealed class LibraryLayout
 {

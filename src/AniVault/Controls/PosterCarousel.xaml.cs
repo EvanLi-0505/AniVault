@@ -27,7 +27,9 @@ public partial class PosterCarousel : UserControl
     // The dimensions match CarouselPoster and its rounded clip in the template.
     private const double PosterWidth = 210;
     private const double PosterHeight = 315;
-    private const double Spacing = 120;
+    private const double StackSpacing = 120;
+    private const double CompactSpacing = 148;
+    private const int StackMinimum = 5;
     private readonly DispatcherTimer _rotation = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<Button> _posters = [];
     private readonly List<ToggleButton> _dots = [];
@@ -78,6 +80,8 @@ public partial class PosterCarousel : UserControl
     }
 
     private double Offset => (double)GetValue(OffsetProperty);
+    private bool UseCompactLayout => _posters.Count < StackMinimum;
+    private double PosterSpacing => UseCompactLayout ? CompactSpacing : StackSpacing;
 
     private static void OnItemsSourceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
@@ -148,6 +152,7 @@ public partial class PosterCarousel : UserControl
             Dots.Children.Add(dot);
         }
         Navigation.Visibility = _posters.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ResizeStage();
         ApplySelection();
     }
 
@@ -171,10 +176,23 @@ public partial class PosterCarousel : UserControl
         var centerX = (PosterStage.ActualWidth - PosterWidth) / 2;
         var centerY = (PosterStage.Height - PosterHeight) / 2;
         var offset = Offset;
+        var progress = Math.Min(Math.Abs(offset), 1);
+        var incoming = _posters.Count > 0 ? IndexAfter(offset < 0 ? 1 : -1) : -1;
         for (var index = 0; index < _posters.Count; index++)
         {
-            var slot = RelativeIndex(index, preferPrevious: offset > 0) + offset;
-            var distance = Math.Abs(slot);
+            // Keep each poster in a stable slot when the whole list fits on screen.
+            double slot;
+            double distance;
+            if (UseCompactLayout)
+            {
+                slot = index - (_posters.Count - 1) / 2.0;
+                distance = index == _active ? progress : index == incoming ? 1 - progress : 1;
+            }
+            else
+            {
+                slot = RelativeIndex(index, preferPrevious: offset > 0) + offset;
+                distance = Math.Abs(slot);
+            }
             var poster = _posters[index];
             poster.Visibility = distance < 3 ? Visibility.Visible : Visibility.Collapsed;
             if (poster.Visibility == Visibility.Collapsed)
@@ -186,13 +204,15 @@ public partial class PosterCarousel : UserControl
             var size = (ScaleTransform)transform.Children[0];
             var translation = (TranslateTransform)transform.Children[1];
             size.ScaleX = size.ScaleY = scale;
-            translation.X = slot * Spacing * _layoutScale;
+            translation.X = slot * PosterSpacing * _layoutScale;
             Canvas.SetLeft(poster, centerX);
             Canvas.SetTop(poster, centerY);
             Panel.SetZIndex(poster, (int)((3 - distance) * 1000));
             poster.Opacity = Math.Clamp(3 - distance, 0, 1);
         }
     }
+
+    private int IndexAfter(int direction) => (_active + direction + _posters.Count) % _posters.Count;
 
     private int RelativeIndex(int index, bool preferPrevious = false)
     {
@@ -209,7 +229,7 @@ public partial class PosterCarousel : UserControl
             return;
         }
         CommitSlideIfPending();
-        SlideTo((_active + direction + _posters.Count) % _posters.Count, direction);
+        SlideTo(IndexAfter(direction), direction);
     }
 
     private void Select(int index)
@@ -282,7 +302,7 @@ public partial class PosterCarousel : UserControl
             _dragging = true;
         }
         e.Handled = true;
-        SetCurrentValue(OffsetProperty, Math.Clamp(delta.X / (Spacing * _layoutScale), -1, 1));
+        SetCurrentValue(OffsetProperty, Math.Clamp(delta.X / (PosterSpacing * _layoutScale), -1, 1));
     }
 
     private void OnPosterRelease(object sender, MouseButtonEventArgs e)
@@ -356,7 +376,7 @@ public partial class PosterCarousel : UserControl
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key is Key.Left or Key.Right)
+        if (_posters.Count > 1 && e.Key is (Key.Left or Key.Right))
         {
             Focus();
             Move(e.Key == Key.Right ? 1 : -1);
@@ -371,9 +391,16 @@ public partial class PosterCarousel : UserControl
 
     private void OnPosterStageSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        _layoutScale = Math.Clamp(e.NewSize.Width / 650, 0.1, 1);
-        PosterStage.Height = 327 * _layoutScale;
+        ResizeStage();
         PositionPosters();
+    }
+
+    private void ResizeStage()
+    {
+        var layoutWidth = UseCompactLayout ? PosterWidth + Math.Max(_posters.Count - 1, 0) * CompactSpacing + 16 : 650;
+        var maxScale = _posters.Count == 1 ? 0.82 : 1;
+        _layoutScale = Math.Clamp(PosterStage.ActualWidth / layoutWidth, 0.1, maxScale);
+        PosterStage.Height = 327 * _layoutScale;
     }
 
     private void OnRotationToggle(object sender, RoutedEventArgs e) => ScheduleRotation();

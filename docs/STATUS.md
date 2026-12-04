@@ -1,15 +1,44 @@
 # Implementation status
 
-**2.11.4 acceptance is on hold.** The installation and upgrade check, live provider
-validation, and extended VLC observation remain pending. See `CLAUDE.md` for project constraints.
+**2.12.0 is the local UI test build.** The user confirmed 2.11.4 compatibility with an older
+save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
+on hold. See `CLAUDE.md` for project constraints.
 
-## Home · Highest rated carousel
+## 2.12.0 · Home, Search, and Library
+
+### Home · Layout and poster navigation
+
+- The Continue Watching, Rewatching, and Recently Added rows scroll horizontally with a left-button
+  drag over their posters. The Highest Rated carousel uses its existing poster drag gesture.
+  A regular click still opens title details.
+- The Anime, Movies, and TV Series summary cards are centered as a group in the Home content area.
+- Verification: release build, 253 tests, startup smoke test, and card alignment passed. Interactive
+  drag and click acceptance is pending.
+
+### Navigation · Search and Library
+
+- The sidebar lists Search, Home, Library, Favorites, Liked, Tags, Seasons, and Settings in that order.
+  Library expands to All, Anime, Movies, and TV Series. Anime is the initial selection.
+- Search starts with Anime and combines local keyword search, category, status, date, rating, sort,
+  favorites, likes, and tags. The separate tag card can be folded with its selections active.
+  Online metadata search still requires its own button press.
+- Library uses status tabs and compact horizontal cards. The rating-to-update tab and the rating
+  guide remain available from Library. Home provides quick access to Search and Settings.
+- Theme loading explicitly addresses the AniVault assembly. Startup smoke tests passed through
+  both the Windows executable and the .NET DLL entry point, including language and theme changes.
+- Planned: place the upcoming-anime schedule next to the Home shortcuts once the schedule is implemented.
+
+### Home · Highest rated carousel
 
 - Show the current highest-rated titles as overlapping posters with the selected title and
   score below the posters. Rotate every five seconds and allow left-button drag, keyboard
   navigation, and direct selection from the dots.
 - Keep the existing local rating order and use the same poster thumbnails and detail navigation
   as the other Home sections.
+- Hide the section when no rated title qualifies for Home. A single rated title uses a centered
+  poster with no rotation controls. With two to four titles, show every poster in a centered
+  row and move the focus between them on drag, keyboard navigation, or automatic rotation.
+  The overlapping carousel is used for five or more titles.
 
 ## 2.11.4
 

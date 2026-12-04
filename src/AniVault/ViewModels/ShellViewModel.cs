@@ -8,60 +8,112 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AniVault.ViewModels;
 
-/// <summary>
-/// The main window ViewModel: owns the left navigation sidebar and hosts the current page.
-/// </summary>
+/// <summary>Owns the sidebar selection and hosts the current page.</summary>
 public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly INavigationService _navigation;
     private readonly LocalizationService _loc;
+    private bool _rebuildingNavigation;
 
-    [ObservableProperty]
-    private ViewModelBase? _currentViewModel;
-
-    [ObservableProperty]
-    private NavItem? _selectedNavItem;
+    [ObservableProperty] private ViewModelBase? _currentViewModel;
+    [ObservableProperty] private NavItem? _selectedNavItem;
+    [ObservableProperty] private bool _isLibraryExpanded;
+    [ObservableProperty] private FilterChoice<MediaType>? _selectedLibraryCategory;
 
     public ShellViewModel(INavigationService navigation, LocalizationService localization)
     {
         _navigation = navigation;
         _loc = localization;
         _navigation.CurrentViewModelChanged += () => CurrentViewModel = _navigation.CurrentViewModel;
-
         NavItems = new ObservableCollection<NavItem>(BuildNavItems());
-
+        RebuildLibraryCategories(MediaType.Anime);
         localization.LanguageChanged += OnLanguageChanged;
     }
 
     public ObservableCollection<NavItem> NavItems { get; }
-
+    public ObservableCollection<FilterChoice<MediaType>> LibraryCategories { get; } = new();
     public string AppName => _loc.Text("App.Name");
-
     public string AppTagline => _loc.Text("App.Tagline");
 
-    /// <summary>Navigates to the first real page. Called by the shell once the window is shown.</summary>
-    public void NavigateToStart() => SelectedNavItem = NavItems.First(i => i.Key == "Home");
+    public void NavigateToStart() => NavigatePage("Home");
 
-    partial void OnSelectedNavItemChanged(NavItem? value)
+    partial void OnSelectedNavItemChanged(NavItem? oldValue, NavItem? newValue)
     {
-        if (value is { IsSelectable: true, Navigate: { } navigate })
+        if (oldValue is not null)
         {
-            navigate(_navigation);
+            oldValue.IsSelected = false;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.IsSelected = true;
+            newValue.Navigate(_navigation);
+        }
+    }
+
+    partial void OnSelectedLibraryCategoryChanged(FilterChoice<MediaType>? value)
+    {
+        if (!_rebuildingNavigation && value is not null)
+        {
+            NavigatePage("Library");
         }
     }
 
     [RelayCommand]
-    private void Navigate(NavItem? item)
+    private void NavigateSidebar(NavItem item)
     {
-        if (item is { IsSelectable: true })
+        if (item == SelectedNavItem && item.IsLibrary && CurrentViewModel is LibraryViewModel { IsLibraryPage: true })
+        {
+            IsLibraryExpanded = !IsLibraryExpanded;
+            return;
+        }
+
+        NavigatePage(item.Key);
+    }
+
+    [RelayCommand]
+    private void NavigatePage(string key)
+    {
+        var item = NavItems.FirstOrDefault(i => i.Key == key);
+        if (item is null)
+        {
+            return;
+        }
+
+        if (SelectedNavItem == item)
+        {
+            item.Navigate(_navigation);
+        }
+        else
         {
             SelectedNavItem = item;
         }
     }
 
+    private void NavigateLibrary(INavigationService navigation)
+    {
+        IsLibraryExpanded = true;
+        var current = CurrentViewModel as LibraryViewModel;
+        var status = current is { IsLibraryPage: true } ? current.LibraryStatus : null;
+        navigation.NavigateTo<LibraryViewModel>(vm => vm.ConfigureLibrary(SelectedLibraryCategory?.Value, status));
+    }
+
+    private void RebuildLibraryCategories(MediaType? selectedType)
+    {
+        _rebuildingNavigation = true;
+        LibraryCategories.Clear();
+        foreach (var category in FilterPanelViewModel.CreateMediaTypeOptions(_loc))
+        {
+            LibraryCategories.Add(category);
+        }
+        SelectedLibraryCategory = LibraryCategories.First(category => category.Value == selectedType);
+        _rebuildingNavigation = false;
+    }
+
     private void OnLanguageChanged()
     {
         var selectedKey = SelectedNavItem?.Key;
+        RebuildLibraryCategories(SelectedLibraryCategory?.Value);
 
         NavItems.Clear();
         foreach (var item in BuildNavItems())
@@ -71,60 +123,25 @@ public sealed partial class ShellViewModel : ObservableObject
 
         OnPropertyChanged(nameof(AppName));
         OnPropertyChanged(nameof(AppTagline));
-
-        // Re-select (and therefore re-navigate) so the current page rebuilds its strings too.
-        var match = NavItems.FirstOrDefault(i => i.Key == selectedKey);
-        if (match is not null)
+        if (selectedKey is not null)
         {
-            SelectedNavItem = match;
+            NavigatePage(selectedKey);
         }
     }
 
-    private List<NavItem> BuildNavItems()
+    private IEnumerable<NavItem> BuildNavItems()
     {
         string L(string key) => _loc.Text(key);
-
-        return new List<NavItem>
-        {
-            NavItem.Page("Home", L("Nav.Home"), "\U0001F3E0", nav => nav.NavigateTo<HomeViewModel>()),
-
-            NavItem.Header(L("Nav.Section.Libraries")),
-            NavItem.Page("Anime", L("Nav.Anime"), "\U0001F4FA", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.SetMediaType(MediaType.Anime))),
-            NavItem.Page("Movies", L("Nav.Movies"), "\U0001F3AC", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.SetMediaType(MediaType.Movie))),
-            NavItem.Page("TvSeries", L("Nav.TvSeries"), "\U0001F4FA", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.SetMediaType(MediaType.TvSeries))),
-
-            NavItem.Header(L("Nav.Section.Status")),
-            StatusPage("Planned", L("Status.Short.Planned"), "\U0001F4E5", WatchStatus.Planned),
-            StatusPage("Watching", L("Status.Short.Watching"), "▶", WatchStatus.Watching),
-            StatusPage("Completed", L("Status.Short.Completed"), "✓", WatchStatus.Completed),
-            StatusPage("Rewatching", L("Status.Short.Rewatching"), "↻", WatchStatus.Rewatching),
-            StatusPage("OnHold", L("Status.Short.OnHold"), "⏸", WatchStatus.OnHold),
-            StatusPage("Dropped", L("Status.Short.Dropped"), "✕", WatchStatus.Dropped),
-            NavItem.Page("RatingOutdated", L("Nav.RatingOutdated"), "⏳", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
-                new LibraryPreset(L("Library.Preset.RatingOutdated"), L("Library.Preset.RatingOutdatedSub"),
-                    RatingOutdatedOnly: true, SortField: MediaSortField.MyRating, SortDescending: true)))),
-
-            NavItem.Header(L("Nav.Section.Personal")),
-            NavItem.Page("Favorites", L("Nav.Favorites"), "❤", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
-                new LibraryPreset(L("Library.Preset.Favorites"), L("Library.Preset.FavoritesSub"), FavoriteOnly: true)))),
-            NavItem.Page("Liked", L("Nav.Liked"), "\U0001F44D", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
-                new LibraryPreset(L("Library.Preset.Liked"), L("Library.Preset.LikedSub"), LikedOnly: true)))),
-            NavItem.Page("MyRating", L("Nav.MyRating"), "⭐", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
-                new LibraryPreset(L("Library.Preset.MyRating"), L("Library.Preset.MyRatingSub"),
-                    SortField: MediaSortField.MyRating, SortDescending: true, ShowRatingGuide: true)))),
-            NavItem.Page("Tags", L("Nav.Tags"), "\U0001F3F7", nav => nav.NavigateTo<TagsViewModel>()),
-
-            NavItem.Header(L("Nav.Section.Browse")),
-            NavItem.Page("Seasons", L("Nav.Seasons"), "\U0001F4C5", nav => nav.NavigateTo<SeasonsViewModel>()),
-            NavItem.Page("Search", L("Nav.Search"), "\U0001F50D", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
-                new LibraryPreset(L("Library.Preset.Search"), L("Library.Preset.SearchSub"))))),
-
-            NavItem.Header(string.Empty),
-            NavItem.Page("Settings", L("Nav.Settings"), "⚙", nav => nav.NavigateTo<SettingsViewModel>()),
-        };
+        yield return new("Search", L("Nav.Search"), "\U0001F50D", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
+            new LibraryPreset(L("Library.Preset.Search"), L("Library.Preset.SearchSub"), Kind: LibraryPageKind.Search))));
+        yield return new("Home", L("Nav.Home"), "\U0001F3E0", nav => nav.NavigateTo<HomeViewModel>());
+        yield return new("Library", L("Nav.Library"), "▤", NavigateLibrary);
+        yield return new("Favorites", L("Nav.Favorites"), "❤", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
+            new LibraryPreset(L("Library.Preset.Favorites"), L("Library.Preset.FavoritesSub"), FavoriteOnly: true))));
+        yield return new("Liked", L("Nav.Liked"), "\U0001F44D", nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
+            new LibraryPreset(L("Library.Preset.Liked"), L("Library.Preset.LikedSub"), LikedOnly: true))));
+        yield return new("Tags", L("Nav.Tags"), "\U0001F3F7", nav => nav.NavigateTo<TagsViewModel>());
+        yield return new("Seasons", L("Nav.Seasons"), "\U0001F4C5", nav => nav.NavigateTo<SeasonsViewModel>());
+        yield return new("Settings", L("Nav.Settings"), "⚙", nav => nav.NavigateTo<SettingsViewModel>());
     }
-
-    private NavItem StatusPage(string key, string label, string icon, WatchStatus status)
-        => NavItem.Page(key, label, icon, nav => nav.NavigateTo<LibraryViewModel>(vm => vm.Configure(
-            new LibraryPreset(label, _loc.Format("Library.Preset.StatusSubFormat", label), Status: status))));
 }

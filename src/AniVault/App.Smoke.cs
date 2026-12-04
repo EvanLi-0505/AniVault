@@ -26,7 +26,7 @@ public partial class App
     private async Task RunNavigationSmokeTestAsync(MainWindow shell)
     {
         var viewModel = (ShellViewModel)shell.DataContext;
-        foreach (var item in viewModel.NavItems.Where(i => i.IsSelectable).ToList())
+        foreach (var item in viewModel.NavItems.ToList())
         {
             viewModel.SelectedNavItem = item;
             await Task.Delay(350);
@@ -45,7 +45,7 @@ public partial class App
         var originalLanguage = loc.Current;
         await loc.SetLanguageAsync(AppLanguage.Chinese);
         await Task.Delay(200);
-        foreach (var item in viewModel.NavItems.Where(i => i.IsSelectable).ToList())
+        foreach (var item in viewModel.NavItems.ToList())
         {
             viewModel.SelectedNavItem = item;
             await Task.Delay(120);

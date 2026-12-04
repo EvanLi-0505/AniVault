@@ -12,11 +12,27 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,28">
         <StackPanel>
-            <TextBlock Text="{loc:Loc Home.Title}" Style="{StaticResource Text.Heading}" />
-            <TextBlock Text="{loc:Loc Home.Subtitle}" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" />
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                            DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Button Style="{StaticResource Button.Ghost}" Width="42" Height="38" Padding="0" Margin="0,0,8,0"
+                            MinWidth="0" ToolTip="{loc:Loc Nav.Search}" AutomationProperties.Name="{loc:Loc Nav.Search}"
+                            Command="{Binding NavigatePageCommand}" CommandParameter="Search">
+                        <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Brush.TextPrimary}"
+                              Stretch="Uniform" StrokeThickness="1.7" StrokeEndLineCap="Round" Width="17" Height="17" />
+                    </Button>
+                    <Button Style="{StaticResource Button.Ghost}" Content="⚙" FontSize="18" Width="42" Height="38" Padding="0"
+                            MinWidth="0" ToolTip="{loc:Loc Nav.Settings}" AutomationProperties.Name="{loc:Loc Nav.Settings}"
+                            Command="{Binding NavigatePageCommand}" CommandParameter="Settings" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="{loc:Loc Home.Title}" Style="{StaticResource Text.Heading}" />
+                    <TextBlock Text="{loc:Loc Home.Subtitle}" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
 
             <!-- Library totals -->
-            <ItemsControl Margin="0,22,0,0">
+            <ItemsControl Margin="0,22,0,0" HorizontalAlignment="Center">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>

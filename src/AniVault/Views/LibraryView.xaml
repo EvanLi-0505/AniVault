@@ -8,7 +8,88 @@
              xmlns:loc="clr-namespace:AniVault.Utilities"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:LibraryViewModel}"
-             Background="{DynamicResource Brush.Background}">
+             Background="{DynamicResource Brush.Background}"
+             DataContextChanged="OnPageDataContextChanged">
+
+    <UserControl.Resources>
+        <Style x:Key="LibraryStatusTab" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="11,8" />
+            <Setter Property="Margin" Value="0,0,5,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Tab" Background="{DynamicResource Brush.Surface}" Padding="{TemplateBinding Padding}"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Control}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+                                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="PosterCard">
+            <controls:MediaCard Margin="7,0,7,14"
+                                OpenCommand="{Binding DataContext.OpenMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                EditCommand="{Binding DataContext.EditMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                DeleteCommand="{Binding DataContext.DeleteMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+        </DataTemplate>
+        <DataTemplate x:Key="LibraryCard">
+            <Border Width="316" Height="132" Margin="7,0,7,14" Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="86" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Padding="0" BorderThickness="0" MinWidth="0" Style="{StaticResource Button.Ghost}"
+                            Background="{DynamicResource Brush.SurfaceAlt}"
+                            ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" CommandParameter="{Binding}"
+                            Command="{Binding DataContext.OpenMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                        <Grid Width="84" Height="128" Background="{DynamicResource Brush.SurfaceAlt}" ClipToBounds="True">
+                            <TextBlock Text="{loc:Loc Card.NoPoster}" Style="{StaticResource Text.Muted}" FontSize="11"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding Poster, Converter={StaticResource EmptyToVisible}}" />
+                            <Image Source="{Binding Poster}" Stretch="UniformToFill" />
+                        </Grid>
+                    </Button>
+                    <Grid Grid.Column="1" Margin="11,9,10,9">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Title}" />
+                        <WrapPanel Grid.Row="1" Margin="0,6,0,0">
+                            <controls:StatusBadge Status="{Binding Status}" Margin="0,0,5,3" />
+                            <controls:RatingBadge Rating="{Binding RatingValue}" Margin="0,0,0,3" />
+                        </WrapPanel>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                            <Button Content="{loc:Loc Library.OpenDetails}" Style="{StaticResource Button.Ghost}"
+                                    MinWidth="0" Padding="8,3" Margin="0,0,5,0" CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.OpenMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                            <Button Content="{loc:Loc Common.Edit}" Style="{StaticResource Button.Ghost}"
+                                    MinWidth="0" Padding="8,3" Margin="0,0,5,0" CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.EditMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                            <Button Content="{loc:Loc Common.Delete}" Style="{StaticResource Button.DangerGhost}" MinWidth="0"
+                                    Padding="8,3" CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.DeleteMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
 
     <Grid Margin="32,24">
         <Grid.RowDefinitions>
@@ -30,41 +111,46 @@
                 <TextBlock Text="{Binding HeaderCountText}" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{loc:Loc Library.RatingGuide}" Margin="0,0,8,0" Style="{StaticResource Button.Ghost}"
+                        Command="{Binding OpenRatingGuideCommand}"
+                        Visibility="{Binding IsLibraryPage, Converter={StaticResource BoolToVisibility}}" />
                 <Button Content="{loc:Loc Library.BrowseSeasons}" Margin="0,0,8,0" Style="{StaticResource Button.Ghost}"
                         Command="{Binding BrowseSeasonsCommand}"
                         Visibility="{Binding ShowSeasonBrowser, Converter={StaticResource BoolToVisibility}}" />
                 <Button Content="{loc:Loc Library.SearchOnline}" Margin="0,0,8,0" Style="{StaticResource Button.Ghost}"
                         Command="{Binding SearchOnlineCommand}"
-                        Visibility="{Binding CanAdd, Converter={StaticResource BoolToVisibility}}" />
+                        Visibility="{Binding IsSearchPage, Converter={StaticResource BoolToVisibility}}" />
                 <Button Content="{Binding AddButtonText}"
                         Style="{StaticResource Button.Primary}" Command="{Binding AddMediaCommand}"
                         Visibility="{Binding CanAdd, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
         </Grid>
 
-        <!-- Rating guide (My Rating page only): short intro + a button to the full window -->
-        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16" Margin="0,14,0,0"
-                Visibility="{Binding RatingGuideVisible, Converter={StaticResource BoolToVisibility}}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="{loc:Loc Rating.GuideHeader}" Style="{StaticResource Text.Secondary}" FontWeight="SemiBold" />
-                    <TextBlock Text="{loc:Loc Rating.GuideSummary}" Style="{StaticResource Text.Muted}"
-                               TextWrapping="Wrap" Margin="0,6,0,0" />
-                </StackPanel>
-                <Button Grid.Column="1" Content="{loc:Loc Rating.GuideOpen}" VerticalAlignment="Center" Margin="16,0,0,0"
-                        Style="{StaticResource Button.Ghost}" Command="{Binding OpenRatingGuideCommand}" />
-            </Grid>
-        </Border>
+        <ListBox Grid.Row="1" ItemsSource="{Binding LibraryStatuses}" SelectedItem="{Binding LibraryStatus}"
+                 Margin="0,16,0,11" Background="Transparent" BorderThickness="0"
+                 ItemContainerStyle="{StaticResource LibraryStatusTab}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                 AutomationProperties.Name="{loc:Loc Filter.Status}"
+                 Visibility="{Binding IsLibraryPage, Converter={StaticResource BoolToVisibility}}">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding Label}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
 
-        <!-- Filters -->
-        <controls:FilterPanel Grid.Row="2" Margin="0,16,0,16" DataContext="{Binding Filters}" />
+        <controls:FilterPanel Grid.Row="2" Margin="0,16,0,16"
+                              Visibility="{Binding DataContext.IsSearchPage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
+                              DataContext="{Binding Filters}" />
 
         <!-- Content -->
-        <Grid Grid.Row="3" SizeChanged="OnCardAreaSizeChanged">
+        <Grid x:Name="CardArea" Grid.Row="3" Margin="0,8,0,0" SizeChanged="OnCardAreaSizeChanged">
             <controls:EmptyState Title="{loc:Loc Library.EmptyTitle}"
                                  Message="{Binding EmptyStateText}"
                                  ActionText="{Binding EmptyActionText}"
@@ -85,10 +171,18 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <controls:MediaCard Margin="7,0,7,14"
-                                                OpenCommand="{Binding DataContext.OpenMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                EditCommand="{Binding DataContext.EditMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                DeleteCommand="{Binding DataContext.DeleteMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                            <ContentControl Content="{Binding}" Focusable="False">
+                                <ContentControl.Style>
+                                    <Style TargetType="ContentControl">
+                                        <Setter Property="ContentTemplate" Value="{StaticResource PosterCard}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DataContext.IsLibraryPage, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                <Setter Property="ContentTemplate" Value="{StaticResource LibraryCard}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ContentControl.Style>
+                            </ContentControl>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

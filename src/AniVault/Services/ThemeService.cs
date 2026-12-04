@@ -66,7 +66,7 @@ public sealed class ThemeService : IThemeService
         }
 
         var uri = new Uri(
-            $"pack://application:,,,/Resources/Themes/{theme}Theme.xaml", UriKind.Absolute);
+            $"pack://application:,,,/AniVault;component/Resources/Themes/{theme}Theme.xaml", UriKind.Absolute);
         var dictionary = new ResourceDictionary { Source = uri };
 
         var merged = Application.Current.Resources.MergedDictionaries;

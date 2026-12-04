@@ -13,6 +13,7 @@
     <conv:ApiKeyStatusConverter x:Key="ApiKeyStatus" />
     <conv:RatingTierLabelConverter x:Key="RatingTierLabel" />
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <Geometry x:Key="Icon.Search">M 14,8 A 6,6 0 1 1 2,8 A 6,6 0 1 1 14,8 M 12.5,12.5 L 19,19</Geometry>
 
     <!-- Typography -->
     <Style TargetType="TextBlock">
@@ -527,7 +528,7 @@
     </Style>
 
     <!-- Sidebar navigation item -->
-    <Style x:Key="NavItem" TargetType="ListBoxItem">
+    <Style x:Key="NavItem" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="Margin" Value="6,1" />
@@ -535,12 +536,12 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
+                <ControlTemplate TargetType="Button">
                     <Grid>
                         <Border x:Name="Bd" Background="Transparent"
                                 CornerRadius="{StaticResource Radius.Control}"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
                         </Border>
                         <Border x:Name="Accent" Width="3" HorizontalAlignment="Left" Margin="0,4"
                                 CornerRadius="2" Background="{DynamicResource Brush.Primary}" Opacity="0" />
@@ -549,11 +550,11 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                         </Trigger>
-                        <Trigger Property="IsSelected" Value="True">
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
                             <Setter TargetName="Accent" Property="Opacity" Value="1" />
                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
-                        </Trigger>
+                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

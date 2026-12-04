@@ -79,6 +79,10 @@ media input callbacks. Session retirement cancels these callbacks before stoppin
 with a `DataTemplate`. Use `NavigateTo<T>()` for top-level pages (clears history) and
 `NavigateToDetail<T>()` + `GoBack()` for drill-down pages.
 
+Search, Library, and the collection shortcuts share `LibraryViewModel` and its paged query
+pipeline. The page preset selects the filter panel, the Library status tabs, or a collection
+scope. The sidebar's Library category and Search's media-type filter are independent.
+
 To add a page:
 1. `FooViewModel : ViewModelBase` (override `LoadAsync` for data).
 2. `FooView.xaml` (UserControl).

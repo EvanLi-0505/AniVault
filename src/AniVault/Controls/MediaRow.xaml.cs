@@ -17,6 +17,9 @@ public partial class MediaRow : UserControl
     public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(
         nameof(OpenCommand), typeof(ICommand), typeof(MediaRow), new PropertyMetadata(null));
 
+    private Point? _press;
+    private double _startOffset;
+
     public MediaRow()
     {
         InitializeComponent();
@@ -38,6 +41,54 @@ public partial class MediaRow : UserControl
     {
         get => (ICommand?)GetValue(OpenCommandProperty);
         set => SetValue(OpenCommandProperty, value);
+    }
+
+    private void OnPosterPress(object sender, MouseButtonEventArgs e)
+    {
+        if (RowScroller.ScrollableWidth > 0)
+        {
+            _press = e.GetPosition(RowScroller);
+            _startOffset = RowScroller.HorizontalOffset;
+        }
+    }
+
+    private void OnPosterMove(object sender, MouseEventArgs e)
+    {
+        if (_press is not { } anchor || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var delta = e.GetPosition(RowScroller) - anchor;
+        // The poster button owns the press until horizontal movement becomes a drag.
+        if (!RowScroller.IsMouseCaptured &&
+            (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance ||
+             Math.Abs(delta.X) < Math.Abs(delta.Y) || !RowScroller.CaptureMouse()))
+        {
+            return;
+        }
+
+        RowScroller.ScrollToHorizontalOffset(Math.Clamp(_startOffset - delta.X, 0, RowScroller.ScrollableWidth));
+        e.Handled = true;
+    }
+
+    private void OnPosterRelease(object sender, MouseButtonEventArgs e)
+    {
+        _press = null;
+        if (RowScroller.IsMouseCaptured)
+        {
+            e.Handled = true;
+            RowScroller.ReleaseMouseCapture();
+        }
+    }
+
+    private void OnRowLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        // Capturing the row also raises this event from the poster button that lost capture.
+        if (!RowScroller.IsMouseCaptured)
+        {
+            _press = null;
+        }
     }
 
     /// <summary>

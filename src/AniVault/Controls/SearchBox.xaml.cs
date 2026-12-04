@@ -27,6 +27,9 @@ public partial class SearchBox : UserControl
     public static readonly DependencyProperty BoxHeightProperty = DependencyProperty.Register(
         nameof(BoxHeight), typeof(double), typeof(SearchBox), new PropertyMetadata(34.0));
 
+    public static readonly DependencyProperty IsPillProperty = DependencyProperty.Register(
+        nameof(IsPill), typeof(bool), typeof(SearchBox), new PropertyMetadata(false));
+
     public SearchBox()
     {
         InitializeComponent();
@@ -56,11 +59,17 @@ public partial class SearchBox : UserControl
         set => SetValue(BoxHeightProperty, value);
     }
 
+    public bool IsPill
+    {
+        get => (bool)GetValue(IsPillProperty);
+        set => SetValue(IsPillProperty, value);
+    }
+
     private void OnBoxMouseDown(object sender, MouseButtonEventArgs e) => Input.Focus();
 
     private void OnClearClick(object sender, RoutedEventArgs e)
     {
-        Text = string.Empty;
+        SetCurrentValue(TextProperty, string.Empty);
         Input.Focus();
     }
 
@@ -68,7 +77,7 @@ public partial class SearchBox : UserControl
     {
         if (e.Key == Key.Escape && !string.IsNullOrEmpty(Text))
         {
-            Text = string.Empty;
+            SetCurrentValue(TextProperty, string.Empty);
             e.Handled = true;
         }
     }
