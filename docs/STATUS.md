@@ -6,6 +6,11 @@ on hold. See `CLAUDE.md` for project constraints.
 
 ## 2.12.0 · Home, Search, and Library
 
+- The Windows x64 ZIP and installer passed offline startup checks. The ZIP opened an existing
+  title from a copied 2.11.4 test library. An isolated installer upgrade from 2.11.4 preserved
+  the library pointer and opened the same title. Release build completed with zero warnings and
+  errors, and all 255 tests passed.
+
 ### Home · Layout and poster navigation
 
 - The Continue Watching, Rewatching, and Recently Added rows scroll horizontally with a left-button
