@@ -12,6 +12,7 @@ public partial class MediaDetailView : UserControl
     public MediaDetailView()
     {
         InitializeComponent();
+        Unloaded += (_, _) => (DataContext as MediaDetailViewModel)?.RefreshMetadataCommand.Cancel();
     }
 
     private void PlayEpisodeCheckEffect(object sender, RoutedEventArgs e)

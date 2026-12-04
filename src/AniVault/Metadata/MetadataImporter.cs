@@ -109,19 +109,26 @@ public sealed class MetadataImporter : IMetadataImporter
             mediaId = media.Id;
         }
 
-        if (options.ImportGenresAsTags && metadata.Genres.Count > 0)
+        try
         {
-            await _tagService.SetMediaTagsAsync(mediaId, metadata.Genres, cancellationToken);
-        }
+            if (options.ImportGenresAsTags && metadata.Genres.Count > 0)
+            {
+                await _tagService.SetMediaTagsAsync(mediaId, metadata.Genres, cancellationToken);
+            }
 
-        if (options.DownloadPoster)
-        {
-            await DownloadArtworkAsync(metadata.PosterUrl, path => _artworkService.SetPosterAsync(mediaId, path, cancellationToken), cancellationToken);
-        }
+            if (options.DownloadPoster)
+            {
+                await DownloadArtworkAsync(metadata.PosterUrl, path => _artworkService.SetPosterAsync(mediaId, path, cancellationToken), cancellationToken);
+            }
 
-        if (options.DownloadBackdrop)
+            if (options.DownloadBackdrop)
+            {
+                await DownloadArtworkAsync(metadata.BackdropUrl, path => _artworkService.SetBackdropAsync(mediaId, path, cancellationToken), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await DownloadArtworkAsync(metadata.BackdropUrl, path => _artworkService.SetBackdropAsync(mediaId, path, cancellationToken), cancellationToken);
+            // The title was committed. Cancellation stops optional enrichment.
         }
 
         _logger.LogInformation("Imported media {MediaId} from {Source} {ExternalId}.", mediaId, metadata.Source, metadata.ExternalId);
@@ -189,7 +196,7 @@ public sealed class MetadataImporter : IMetadataImporter
         {
             await apply(tempFile);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "Downloaded artwork but could not apply it.");
         }

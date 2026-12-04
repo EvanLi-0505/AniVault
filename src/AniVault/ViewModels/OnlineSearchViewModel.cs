@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using AniVault.Metadata;
@@ -74,7 +75,10 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
     private readonly ILogger<OnlineSearchViewModel> _logger;
     private readonly ILocalizationService _loc;
 
-    private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _searchCancellation;
+    private CancellationTokenSource? _previewCancellation;
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _closed;
 
     [ObservableProperty] private string _query = string.Empty;
     [ObservableProperty] private ProviderChoice? _selectedProvider;
@@ -200,6 +204,24 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
         _ = LoadPreviewAsync(value);
     }
 
+    partial void OnSelectedProviderChanged(ProviderChoice? value)
+    {
+        _searchCancellation?.Cancel();
+        Results.Clear();
+        SelectedResult = null;
+        InvalidatePreview();
+        RaiseSelectionChanged();
+    }
+
+    private void InvalidatePreview()
+    {
+        var old = _previewCancellation;
+        _previewCancellation = null;
+        old?.Cancel();
+        Preview = null;
+        IsLoadingPreview = false;
+    }
+
     partial void OnPreviewChanged(MediaMetadata? value)
     {
         OnPropertyChanged(nameof(HasPreview));
@@ -216,7 +238,7 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
     [RelayCommand]
     private async Task Search()
     {
-        if (SelectedProvider is not { } provider)
+        if (_closed || SelectedProvider is not { } provider)
         {
             return;
         }
@@ -232,17 +254,20 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
             return;
         }
 
-        _cts?.Cancel();
-        _cts = new CancellationTokenSource();
+        _searchCancellation?.Cancel();
+        using var search = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _searchCancellation = search;
         IsSearching = true;
         StatusMessage = null;
         Results.Clear();
-        Preview = null;
+        SelectedResult = null;
+        InvalidatePreview();
 
         try
         {
-            var found = await _metadata.SearchAsync(provider.Source, Query, PreferredMediaType, _cts.Token);
-            foreach (var result in found)
+            var found = await _metadata.SearchAsync(provider.Source, Query, PreferredMediaType, search.Token);
+            search.Token.ThrowIfCancellationRequested();
+            foreach (var result in found.Where(result => result.Source == provider.Source))
             {
                 Results.Add(new OnlineResultViewModel(result, PosterDownloadAllowed, RaiseSelectionChanged));
             }
@@ -250,67 +275,93 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
             StatusMessage = Results.Count == 0 ? _loc.Text("Online.NoResults") : null;
             RaiseSelectionChanged();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (search.IsCancellationRequested)
         {
         }
-        catch (MetadataProviderException ex)
+        catch (MetadataProviderException ex) when (!search.IsCancellationRequested)
         {
             StatusMessage = ex.Message;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Online search failed.");
-            StatusMessage = _loc.Text("Online.SearchFailed");
+            if (!search.IsCancellationRequested)
+            {
+                _logger.LogError("Online search failed with {Failure}.", ex.GetType().Name);
+                StatusMessage = _loc.Text("Online.SearchFailed");
+            }
         }
         finally
         {
-            IsSearching = false;
+            if (ReferenceEquals(_searchCancellation, search))
+            {
+                _searchCancellation = null;
+                IsSearching = false;
+            }
         }
     }
 
     private async Task LoadPreviewAsync(OnlineResultViewModel? result)
     {
-        Preview = null;
-        if (result is null || SelectedProvider is not { } provider)
+        InvalidatePreview();
+        if (_closed || result is null || SelectedProvider?.Source != result.Result.Source)
         {
             return;
         }
 
+        using var preview = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _previewCancellation = preview;
         IsLoadingPreview = true;
         StatusMessage = null;
         try
         {
-            Preview = await _metadata.GetDetailsAsync(provider.Source, result.Result.ExternalId, CancellationToken.None);
+            var details = await _metadata.GetDetailsAsync(result.Result.Source, result.Result.ExternalId, preview.Token);
+            if (preview.IsCancellationRequested || !ReferenceEquals(SelectedResult, result))
+            {
+                return;
+            }
+            Preview = details is not null && IsForResult(details, result) ? details : null;
             if (Preview is null)
             {
                 StatusMessage = _loc.Text("Online.NoDetails");
             }
         }
-        catch (MetadataProviderException ex)
+        catch (OperationCanceledException) when (preview.IsCancellationRequested) { }
+        catch (MetadataProviderException ex) when (!preview.IsCancellationRequested)
         {
             StatusMessage = ex.Message;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to load online preview.");
-            StatusMessage = _loc.Text("Online.DetailsFailed");
+            if (!preview.IsCancellationRequested)
+            {
+                _logger.LogError("Online preview failed with {Failure}.", ex.GetType().Name);
+                StatusMessage = _loc.Text("Online.DetailsFailed");
+            }
         }
         finally
         {
-            IsLoadingPreview = false;
+            if (ReferenceEquals(_previewCancellation, preview))
+            {
+                _previewCancellation = null;
+                IsLoadingPreview = false;
+            }
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanImport))]
     private async Task AddToLibrary()
     {
+        if (!CanImport())
+        {
+            return;
+        }
         if (SelectedCount > 1)
         {
             await AddManyToLibraryAsync();
             return;
         }
 
-        if (Preview is not { } metadata)
+        if (Preview is not { } metadata || SelectedResult is not { } selection || !IsForResult(metadata, selection))
         {
             return;
         }
@@ -318,7 +369,11 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
         IsImporting = true;
         try
         {
-            var duplicate = await _importer.CheckDuplicateAsync(metadata);
+            var duplicate = await _importer.CheckDuplicateAsync(metadata, _lifetime.Token);
+            if (_closed || !ReferenceEquals(SelectedResult, selection) || SelectedProvider?.Source != metadata.Source)
+            {
+                return;
+            }
             if (duplicate is { IsPossibleDuplicate: true, ExistingMediaId: { } existingId })
             {
                 var choice = _dialog.AskThreeWay(
@@ -343,13 +398,20 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
                 DownloadPoster && PosterDownloadAllowed,
                 DownloadBackdrop && PosterDownloadAllowed);
 
-            ImportedMediaId = await _importer.ImportAsync(metadata, options);
-            RequestClose?.Invoke();
+            ImportedMediaId = await _importer.ImportAsync(metadata, options, _lifetime.Token);
+            if (!_closed)
+            {
+                RequestClose?.Invoke();
+            }
         }
+        catch (OperationCanceledException) when (_closed) { }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Import from online result failed.");
-            _dialog.ShowError(_loc.Text("Online.ImportFailed"));
+            _logger.LogError("Import from online result failed with {Failure}.", ex.GetType().Name);
+            if (!_closed)
+            {
+                _dialog.ShowError(_loc.Text("Online.ImportFailed"));
+            }
         }
         finally
         {
@@ -370,7 +432,7 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
             return;
         }
 
-        var targets = Results.Where(r => r.IsSelected).ToList();
+        var targets = Results.Where(r => r.IsSelected && r.Result.Source == provider.Source).ToList();
         var options = new MetadataImportOptions(
             ImportGenresAsTags,
             DownloadPoster && PosterDownloadAllowed,
@@ -380,43 +442,65 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
         var imported = 0;
         var skipped = 0;
         var failed = 0;
-        int? lastImportedId = null;
+        string? pause = null;
 
         try
         {
-            for (var i = 0; i < targets.Count; i++)
+            for (var i = 0; i < targets.Count && !_closed && SelectedProvider == provider; i++)
             {
                 var target = targets[i];
                 StatusMessage = _loc.Format("Online.BatchImportProgressFormat", i + 1, targets.Count, target.Title);
 
                 try
                 {
-                    var metadata = await _metadata.GetDetailsAsync(provider.Source, target.Result.ExternalId, CancellationToken.None);
-                    if (metadata is null)
+                    var metadata = await _metadata.GetDetailsAsync(provider.Source, target.Result.ExternalId, _lifetime.Token);
+                    if (_closed || SelectedProvider != provider)
+                    {
+                        break;
+                    }
+                    if (metadata is null || !IsForResult(metadata, target))
                     {
                         failed++;
                         continue;
                     }
 
-                    var duplicate = await _importer.CheckDuplicateAsync(metadata);
+                    var duplicate = await _importer.CheckDuplicateAsync(metadata, _lifetime.Token);
                     if (duplicate.IsPossibleDuplicate)
                     {
                         skipped++;
                         continue;
                     }
 
-                    lastImportedId = await _importer.ImportAsync(metadata, options);
+                    if (_closed || SelectedProvider != provider)
+                    {
+                        break;
+                    }
+                    ImportedMediaId = await _importer.ImportAsync(metadata, options, _lifetime.Token);
                     imported++;
+                }
+                catch (OperationCanceledException) when (_closed) { break; }
+                catch (MetadataProviderException ex) when (ex.StatusCode is HttpStatusCode.TooManyRequests
+                    or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+                {
+                    pause = ex.Message;
+                    break;
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Batch import failed for {ExternalId}.", target.Result.ExternalId);
+                    _logger.LogError("Batch import failed with {Failure}.", ex.GetType().Name);
                     failed++;
                 }
             }
 
-            ImportedMediaId = lastImportedId;
-            StatusMessage = null;
+            if (_closed || SelectedProvider != provider)
+            {
+                return;
+            }
+            StatusMessage = pause is null ? null : _loc.Format("Online.BatchPaused", imported, pause);
+            if (pause is not null)
+            {
+                return;
+            }
             _dialog.ShowInfo(_loc.Format("Online.BatchImportSummaryFormat", imported, skipped, failed));
 
             if (imported > 0)
@@ -430,7 +514,15 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
         }
     }
 
-    private bool CanImport() => !IsImporting && (SelectedCount > 1 || Preview is not null);
+    private bool CanImport() => !_closed && !IsImporting && SelectedProvider is { } provider
+        && (Results.Count(row => row.IsSelected && row.Result.Source == provider.Source) > 1
+            || (SelectedResult is { } result && Preview is { } details && provider.Source == result.Result.Source
+                && IsForResult(details, result)));
+
+    private static bool IsForResult(MediaMetadata details, OnlineResultViewModel result)
+        => details.Source == result.Result.Source && StringComparer.Ordinal.Equals(details.ExternalId, result.Result.ExternalId);
+
+    partial void OnIsImportingChanged(bool value) => AddToLibraryCommand.NotifyCanExecuteChanged();
 
     private void RaiseSelectionChanged()
     {
@@ -442,7 +534,19 @@ public sealed partial class OnlineSearchViewModel : ObservableObject
     [RelayCommand]
     private void Cancel()
     {
-        _cts?.Cancel();
+        Close();
         RequestClose?.Invoke();
+    }
+
+    public void Close()
+    {
+        if (_closed)
+        {
+            return;
+        }
+        _closed = true;
+        _lifetime.Cancel();
+        InvalidatePreview();
+        _lifetime.Dispose();
     }
 }

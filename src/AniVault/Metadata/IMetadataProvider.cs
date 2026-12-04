@@ -45,4 +45,6 @@ public sealed class MetadataProviderException : Exception
         : base(message, inner)
     {
     }
+
+    public System.Net.HttpStatusCode? StatusCode => (InnerException as System.Net.Http.HttpRequestException)?.StatusCode;
 }

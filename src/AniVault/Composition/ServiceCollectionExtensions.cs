@@ -78,12 +78,21 @@ internal static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddMetadataServices(this IServiceCollection services, string appVersion)
     {
+        services.AddSingleton<ProviderRequestPolicy>();
         services.AddHttpClient(ProviderHttp.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"AniVault/{appVersion} (personal media library)");
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-        });
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        })
+        .AddHttpMessageHandler(sp => new ProviderRequestHandler(sp.GetRequiredService<ProviderRequestPolicy>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ProviderRequestHandler>>(), media: false))
+        .RemoveAllLoggers();
 
         services.AddSingleton<ICustomProviderStore, CustomProviderStore>();
         services.AddSingleton<IMetadataProvider, BangumiProvider>();
@@ -129,6 +138,8 @@ internal static class ServiceCollectionExtensions
             AllowAutoRedirect = false,
             UseCookies = false,
         })
+        .AddHttpMessageHandler(sp => new ProviderRequestHandler(sp.GetRequiredService<ProviderRequestPolicy>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ProviderRequestHandler>>(), media: false))
         .RemoveAllLoggers();
         services.AddHttpClient(PlaybackCache.ClientName, client =>
         {
@@ -140,6 +151,8 @@ internal static class ServiceCollectionExtensions
                 AllowAutoRedirect = false,
                 UseCookies = false,
             })
+        .AddHttpMessageHandler(sp => new ProviderRequestHandler(sp.GetRequiredService<ProviderRequestPolicy>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ProviderRequestHandler>>(), media: true))
             .RemoveAllLoggers();
         services.AddSingleton<IPlaybackCatalog, PlaybackCatalog>();
         services.AddSingleton<IPlaybackCache, PlaybackCache>();

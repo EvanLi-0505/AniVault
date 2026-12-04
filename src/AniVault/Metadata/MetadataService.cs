@@ -42,6 +42,9 @@ public interface IMetadataService
 
     Task<MediaMetadata?> GetDetailsAsync(
         ExternalSource source, string externalId, CancellationToken cancellationToken);
+
+    Task<MediaMetadata?> RefreshDetailsAsync(ExternalSource source, string externalId, CancellationToken cancellationToken)
+        => GetDetailsAsync(source, externalId, cancellationToken);
 }
 
 public sealed class MetadataService : IMetadataService
@@ -49,6 +52,8 @@ public sealed class MetadataService : IMetadataService
     private readonly IReadOnlyDictionary<ExternalSource, IMetadataProvider> _providers;
     private readonly ISettingsService _settings;
     private readonly ISecureSettingsService _secureSettings;
+    private readonly SharedProviderOperation<(ExternalSource, string, MediaType?), IReadOnlyList<MetadataSearchResult>> _searches = new();
+    private readonly SharedProviderOperation<(ExternalSource, string, bool), MediaMetadata?> _details = new();
 
     public MetadataService(
         IEnumerable<IMetadataProvider> providers,
@@ -107,15 +112,33 @@ public sealed class MetadataService : IMetadataService
             return Array.Empty<MetadataSearchResult>();
         }
 
-        return await Provider(source).SearchAsync(query.Trim(), preferredMediaType, cancellationToken);
+        var title = query.Trim();
+        return await _searches.RunAsync((source, title, preferredMediaType), async ct =>
+        {
+            using var request = ProviderRequestPolicy.Begin(source.ToString(), ProviderStage.Search, allowBrowserRetry: true);
+            return await Provider(source).SearchAsync(title, preferredMediaType, ct).ConfigureAwait(false);
+        }, cancellationToken);
     }
 
     public async Task<MediaMetadata?> GetDetailsAsync(
         ExternalSource source, string externalId, CancellationToken cancellationToken)
     {
         await EnsureAllowedAsync(cancellationToken);
-        return await Provider(source).GetDetailsAsync(externalId, cancellationToken);
+        return await GetDetailsCoreAsync(source, externalId, cancellationToken, allowBrowserRetry: false);
     }
+
+    public async Task<MediaMetadata?> RefreshDetailsAsync(ExternalSource source, string externalId, CancellationToken cancellationToken)
+    {
+        await EnsureAllowedAsync(cancellationToken);
+        return await GetDetailsCoreAsync(source, externalId, cancellationToken, allowBrowserRetry: true);
+    }
+
+    private Task<MediaMetadata?> GetDetailsCoreAsync(ExternalSource source, string id, CancellationToken cancellationToken, bool allowBrowserRetry)
+        => _details.RunAsync((source, id, allowBrowserRetry), async ct =>
+        {
+            using var request = ProviderRequestPolicy.Begin(source.ToString(), ProviderStage.Metadata, allowBrowserRetry);
+            return await Provider(source).GetDetailsAsync(id, ct).ConfigureAwait(false);
+        }, cancellationToken);
 
     private async Task EnsureAllowedAsync(CancellationToken cancellationToken)
     {

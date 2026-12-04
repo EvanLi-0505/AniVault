@@ -39,6 +39,7 @@ public sealed class OnlineSearchService : IOnlineSearchService
         };
 
         viewModel.RequestClose += () => window.DialogResult = viewModel.ImportedMediaId is not null;
+        window.Closed += (_, _) => viewModel.Close();
         window.ShowDialog();
 
         return viewModel.ImportedMediaId;

@@ -40,11 +40,17 @@ public sealed class ImageDownloadService : IImageDownloadService
             return null;
         }
 
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        var token = deadline.Token;
+        string? temporary = null;
+        var complete = false;
         try
         {
-            var client = _httpClientFactory.CreateClient(ProviderHttp.HttpClientName);
-            using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            using var client = _httpClientFactory.CreateClient(ProviderHttp.HttpClientName);
+            using var request = ProviderRequestPolicy.Begin($"artwork:{uri.Authority}", ProviderStage.Media, allowBrowserRetry: true);
+            using var response = await OpenArtworkAsync(client, uri, token).ConfigureAwait(false);
+            if (response is null || !response.IsSuccessStatusCode)
             {
                 return null;
             }
@@ -68,33 +74,67 @@ public sealed class ImageDownloadService : IImageDownloadService
                 _ => ".jpg",
             };
 
-            var tempPath = Path.Combine(Path.GetTempPath(), $"anivault-dl-{Guid.NewGuid():N}{extension}");
+            temporary = Path.Combine(Path.GetTempPath(), $"anivault-dl-{Guid.NewGuid():N}{extension}");
 
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var target = new FileStream(tempPath, FileMode.CreateNew);
+            await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            await using var target = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
 
             var buffer = new byte[81920];
             long total = 0;
             int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            while ((read = await source.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
             {
                 total += read;
                 if (total > MaxBytes)
                 {
-                    target.Close();
-                    File.Delete(tempPath);
                     return null;
                 }
 
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                await target.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
             }
 
-            return tempPath;
+            await target.FlushAsync(token).ConfigureAwait(false);
+            complete = true;
+            return temporary;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Failed to download image from {Url}.", url);
+            complete = false;
+            _logger.LogWarning("Artwork download from {Host} failed with {Failure}.", uri.IdnHost, ex.GetType().Name);
             return null;
         }
+        finally
+        {
+            if (!complete && temporary is not null)
+            {
+                try { File.Delete(temporary); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogDebug("Artwork temporary file cleanup failed with {Failure}.", ex.GetType().Name);
+                }
+            }
+        }
+    }
+
+    private static async Task<HttpResponseMessage?> OpenArtworkAsync(HttpClient client, Uri uri, CancellationToken ct)
+    {
+        for (var hop = 0; hop < 4; hop++)
+        {
+            var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if ((int)response.StatusCode is < 300 or >= 400)
+            {
+                return response;
+            }
+            using (response)
+            {
+                if (response.Headers.Location is not { } location || !Uri.TryCreate(uri, location, out var next)
+                    || next.Scheme != Uri.UriSchemeHttps || next.UserInfo.Length != 0)
+                {
+                    return null;
+                }
+                uri = next;
+            }
+        }
+        return null;
     }
 }

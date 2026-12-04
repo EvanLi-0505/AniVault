@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using AniVault.Models;
@@ -312,7 +313,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task RefreshMetadata()
+    private async Task RefreshMetadata(CancellationToken ct)
     {
         if (_media is null || _media.ExternalIds.Count == 0)
         {
@@ -324,29 +325,36 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
             return;
         }
 
+        var mediaId = _media.Id;
         var externalId = _media.ExternalIds[0];
         IsRefreshingMetadata = true;
         try
         {
-            var metadata = await _metadata.GetDetailsAsync(externalId.Source, externalId.ExternalId, System.Threading.CancellationToken.None);
+            var metadata = await _metadata.RefreshDetailsAsync(externalId.Source, externalId.ExternalId, ct);
+            ct.ThrowIfCancellationRequested();
             if (metadata is null)
             {
                 _dialogService.ShowWarning(_loc.Text("Detail.RefreshNoData"));
                 return;
             }
 
-            await _metadataImporter.RefreshAsync(_media.Id, metadata);
+            await _metadataImporter.RefreshAsync(mediaId, metadata, ct);
+            ct.ThrowIfCancellationRequested();
             await ReloadAsync();
             _dialogService.ShowInfo(_loc.Text("Detail.RefreshDone"));
         }
-        catch (Metadata.MetadataProviderException ex)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Metadata.MetadataProviderException ex) when (!ct.IsCancellationRequested)
         {
             _dialogService.ShowWarning(ex.Message);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Metadata refresh failed for media {MediaId}.", _media.Id);
-            _dialogService.ShowError(_loc.Text("Detail.RefreshFailed"));
+            if (!ct.IsCancellationRequested)
+            {
+                _logger.LogError("Metadata refresh failed for media {MediaId} with {Failure}.", mediaId, ex.GetType().Name);
+                _dialogService.ShowError(_loc.Text("Detail.RefreshFailed"));
+            }
         }
         finally
         {

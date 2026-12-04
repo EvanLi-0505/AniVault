@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AniVault.Metadata;
@@ -16,6 +18,7 @@ public class OnlineSearchViewModelTests
         public List<MetadataSearchResult> SearchResults { get; } = new();
 
         public Dictionary<string, MediaMetadata> Details { get; } = new();
+        public Func<string, CancellationToken, Task<MediaMetadata?>>? ReadDetails { get; set; }
 
         public Task<IReadOnlyList<MetadataProviderInfo>> GetProvidersAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<MetadataProviderInfo>>(
@@ -41,7 +44,7 @@ public class OnlineSearchViewModelTests
             Task.FromResult<IReadOnlyList<MetadataSearchResult>>(SearchResults);
 
         public Task<MediaMetadata?> GetDetailsAsync(ExternalSource source, string externalId, CancellationToken cancellationToken) =>
-            Task.FromResult(Details.GetValueOrDefault(externalId));
+            ReadDetails?.Invoke(externalId, cancellationToken) ?? Task.FromResult(Details.GetValueOrDefault(externalId));
     }
 
     private sealed class FakeMetadataImporter : IMetadataImporter
@@ -185,6 +188,75 @@ public class OnlineSearchViewModelTests
 
         Assert.Null(vm.Preview);
         Assert.True(vm.AddToLibraryCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Delayed_Preview_Cannot_Replace_Current_Selection_Or_Import()
+    {
+        using var db = new TestDatabase();
+        var delayed = new TaskCompletionSource<MediaMetadata?>();
+        CancellationToken olderRequest = default;
+        var metadata = new FakeMetadataService
+        {
+            ReadDetails = (id, ct) =>
+            {
+                if (id == "old")
+                {
+                    olderRequest = ct;
+                    return delayed.Task;
+                }
+                return Task.FromResult<MediaMetadata?>(MakeMetadata(id, "Current"));
+            },
+        };
+        metadata.SearchResults.AddRange([MakeResult("old", "Old"), MakeResult("current", "Current")]);
+        var importer = new FakeMetadataImporter();
+        var vm = Create(db, metadata, importer, new FakeDialogService());
+        await vm.InitializeAsync(null);
+        vm.Query = "show";
+        await vm.SearchCommand.ExecuteAsync(null);
+        vm.SelectedResult = vm.Results[0];
+        vm.SelectedResult = vm.Results[1];
+        Assert.True(olderRequest.IsCancellationRequested);
+        delayed.SetResult(MakeMetadata("old", "Old"));
+        await Task.Yield();
+
+        Assert.Equal("current", vm.Preview?.ExternalId);
+        await vm.AddToLibraryCommand.ExecuteAsync(null);
+        Assert.Equal("current", Assert.Single(importer.Imported).ExternalId);
+    }
+
+    [Fact]
+    public async Task Batch_Stops_At_Rate_Limit_And_Keeps_Successful_Imports()
+    {
+        using var db = new TestDatabase();
+        var requested = new List<string>();
+        var metadata = new FakeMetadataService
+        {
+            ReadDetails = (id, _) =>
+            {
+                requested.Add(id);
+                return id == "2"
+                    ? Task.FromException<MediaMetadata?>(new MetadataProviderException("Rate limited.",
+                        new HttpRequestException("Fixture", null, HttpStatusCode.TooManyRequests)))
+                    : Task.FromResult<MediaMetadata?>(MakeMetadata(id, id));
+            },
+        };
+        metadata.SearchResults.AddRange([MakeResult("1", "One"), MakeResult("2", "Two"), MakeResult("3", "Three")]);
+        var importer = new FakeMetadataImporter();
+        var vm = Create(db, metadata, importer, new FakeDialogService());
+        await vm.InitializeAsync(null);
+        vm.Query = "show";
+        await vm.SearchCommand.ExecuteAsync(null);
+        foreach (var row in vm.Results)
+        {
+            row.IsSelected = true;
+        }
+
+        await vm.AddToLibraryCommand.ExecuteAsync(null);
+
+        Assert.Equal(["1", "2"], requested);
+        Assert.Equal("1", Assert.Single(importer.Imported).ExternalId);
+        Assert.Contains("Rate limited.", vm.StatusMessage);
     }
 
     [Fact]
