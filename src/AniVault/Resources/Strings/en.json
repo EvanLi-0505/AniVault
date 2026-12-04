@@ -284,6 +284,7 @@
   "Home.Rewatching": "Rewatching",
   "Home.RecentlyAdded": "Recently added",
   "Home.HighestRated": "Highest rated",
+  "Home.ToggleRotation": "Pause or resume poster rotation",
 
   "Library.TitleFormat": "{0} Library",
   "Library.DefaultSubtitle": "Browse, filter and sort this library.",

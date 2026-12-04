@@ -1,0 +1,125 @@
+<UserControl x:Class="AniVault.Controls.PosterCarousel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:AniVault.Utilities"
+             xmlns:controls="clr-namespace:AniVault.Controls"
+             Focusable="True" IsTabStop="False"
+             AutomationProperties.Name="{loc:Loc Home.HighestRated}"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="CarouselPoster" TargetType="Button">
+            <Setter Property="Width" Value="210" />
+            <Setter Property="Height" Value="315" />
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Grid Background="{TemplateBinding Background}">
+                                <Grid.Clip>
+                                    <RectangleGeometry Rect="0,0,210,315" RadiusX="22" RadiusY="22" />
+                                </Grid.Clip>
+                                <TextBlock Text="{loc:Loc Card.NoPoster}" Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding Poster}" Value="{x:Null}" />
+                                                        <Condition Binding="{Binding IsPosterLoading}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Image Source="{Binding Poster}" Stretch="UniformToFill"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Grid>
+                            <Border x:Name="Outline" CornerRadius="22" BorderThickness="1"
+                                    BorderBrush="{TemplateBinding BorderBrush}" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Brush.TextMuted}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Outline" Property="BorderThickness" Value="3" />
+                                <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CarouselDot" TargetType="ToggleButton">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Grid Background="Transparent">
+                            <Ellipse x:Name="Dot" Width="8" Height="8" StrokeThickness="1.2"
+                                     Stroke="{DynamicResource Brush.TextMuted}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource Brush.Primary}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource Brush.Primary}" />
+                                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Brush.Primary}" />
+                                <Setter TargetName="Dot" Property="Width" Value="10" />
+                                <Setter TargetName="Dot" Property="Height" Value="10" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <TextBlock Text="{loc:Loc Home.HighestRated}" Style="{StaticResource Text.Subheading}" Margin="0,0,0,12" />
+        <Canvas x:Name="PosterStage" Height="327" Background="Transparent" ClipToBounds="True"
+                PreviewMouseLeftButtonDown="OnPosterPress" PreviewMouseMove="OnPosterMove"
+                PreviewMouseLeftButtonUp="OnPosterRelease" LostMouseCapture="OnPosterCaptureLost"
+                SizeChanged="OnPosterStageSizeChanged" />
+        <StackPanel x:Name="Caption" DataContext="{x:Null}" HorizontalAlignment="Stretch" Margin="12,8,12,0">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Subheading}" TextAlignment="Center"
+                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+            <controls:RatingBadge Rating="{Binding RatingValue}" HorizontalAlignment="Center" Margin="0,6,0,0" />
+        </StackPanel>
+        <WrapPanel x:Name="Navigation" HorizontalAlignment="Center" Margin="0,8,0,0">
+            <WrapPanel x:Name="Dots" />
+            <ToggleButton x:Name="PauseRotation" Width="28" Height="28" Margin="4,0,0,0"
+                          Cursor="Hand" AutomationProperties.Name="{loc:Loc Home.ToggleRotation}"
+                          ToolTip="{loc:Loc Home.ToggleRotation}" Click="OnRotationToggle">
+                <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Chrome" CornerRadius="7" Background="Transparent">
+                            <Path x:Name="Icon" Width="10" Height="10" Stretch="Uniform" Fill="{DynamicResource Brush.TextMuted}"
+                                  Data="M0,0 H3 V10 H0 Z M7,0 H10 V10 H7 Z" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Icon" Property="Data" Value="M0,0 L9,5 L0,10 Z" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </ToggleButton.Template>
+            </ToggleButton>
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

@@ -1,6 +1,15 @@
 # Implementation status
 
-**2.11.4 is prepared for release.** See `CLAUDE.md` for project constraints.
+**2.11.4 acceptance is on hold.** The installation and upgrade check, live provider
+validation, and extended VLC observation remain pending. See `CLAUDE.md` for project constraints.
+
+## Home · Highest rated carousel
+
+- Show the current highest-rated titles as overlapping posters with the selected title and
+  score below the posters. Rotate every five seconds and allow left-button drag, keyboard
+  navigation, and direct selection from the dots.
+- Keep the existing local rating order and use the same poster thumbnails and detail navigation
+  as the other Home sections.
 
 ## 2.11.4
 

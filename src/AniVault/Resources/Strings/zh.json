@@ -284,6 +284,7 @@
   "Home.Rewatching": "二刷中",
   "Home.RecentlyAdded": "最近添加",
   "Home.HighestRated": "评分最高",
+  "Home.ToggleRotation": "暂停或继续海报轮播",
 
   "Library.TitleFormat": "{0}库",
   "Library.DefaultSubtitle": "浏览、筛选、排序此库。",
