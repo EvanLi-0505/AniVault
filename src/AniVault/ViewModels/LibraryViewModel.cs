@@ -421,7 +421,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
                     Status = IsLibraryPage ? LibraryStatus?.Status : Filters.Status,
                     RatingOutdated = RatingOutdatedOnly ? true : null,
                 },
-                LibraryStatus?.RatingOutdated == true ? new MediaSortOption(MediaSortField.MyRating, true) : Filters.BuildSort(),
+                Filters.BuildSort(),
                 cancellationToken);
 
             if (cancellationToken.IsCancellationRequested)

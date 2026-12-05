@@ -1,8 +1,14 @@
 # Implementation status
 
-**2.13.2 is the local playback UI fix.** The user confirmed 2.11.4 compatibility with an older
+**2.13.3 is the local playback lookup and library sorting build.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.3 · Episode lookup and library sorting
+
+- Center the Find episodes button and show a reminder when an unloaded episode is clicked. Loaded episode playback and episode-page links use the existing results.
+- Auto match checks sources one at a time. Explicit source searches reuse recent built-in episode lists when available. Logs identify an actual server 429 and any follow-up requests skipped locally during the cooldown.
+- The Library status row includes sort field, sort direction, Favorites only, and Liked only using the same controls as Search. Sorting applies within the Rating to update tab too.
 
 ## 2.13.2 · Player lists and schedule headings
 

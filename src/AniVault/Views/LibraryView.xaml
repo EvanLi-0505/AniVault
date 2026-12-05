@@ -75,24 +75,32 @@
             </StackPanel>
         </Grid>
 
-        <ListBox Grid.Row="1" ItemsSource="{Binding LibraryStatuses}" SelectedItem="{Binding LibraryStatus}"
-                 Margin="0,16,0,11" Background="Transparent" BorderThickness="0"
-                 ItemContainerStyle="{StaticResource LibraryStatusTab}"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                 AutomationProperties.Name="{loc:Loc Filter.Status}"
-                 Visibility="{Binding IsLibraryPage, Converter={StaticResource BoolToVisibility}}">
-            <ListBox.ItemsPanel>
-                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" />
-                        <TextBlock Text="{Binding Label}" />
-                    </StackPanel>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <Grid Grid.Row="1" Margin="0,12,0,11"
+              Visibility="{Binding IsLibraryPage, Converter={StaticResource BoolToVisibility}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ListBox ItemsSource="{Binding LibraryStatuses}" SelectedItem="{Binding LibraryStatus}"
+                     Margin="0,0,12,0" Background="Transparent" BorderThickness="0" VerticalAlignment="Bottom"
+                     ItemContainerStyle="{StaticResource LibraryStatusTab}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="{loc:Loc Filter.Status}">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding Label}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <controls:MediaSortControls Grid.Column="1" DataContext="{Binding Filters}"
+                                        VerticalAlignment="Bottom" Margin="0,0,0,4" />
+        </Grid>
 
         <controls:FilterPanel Grid.Row="2" Margin="0,16,0,16"
                               Visibility="{Binding DataContext.IsSearchPage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"

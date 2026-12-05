@@ -52,6 +52,7 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         var source = media ? host : operation?.Source ?? host;
         var state = _sources.GetOrAdd((source, media), static _ => new());
         var started = Stopwatch.GetTimestamp();
+        var sent = false;
         await state.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -77,6 +78,7 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
                 }
                 state.NextRequest = _time.GetUtcNow().AddMilliseconds(250);
             }
+            sent = true;
             var response = await send(request, ct).ConfigureAwait(false);
             var blocked = response.StatusCode == HttpStatusCode.Forbidden
                 || response.Headers.TryGetValues("cf-mitigated", out var headers)
@@ -111,8 +113,16 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         }
         catch (ProviderAccessException ex)
         {
-            logger.LogWarning("Provider HTTP {Stage} {Host} paused with {Status} until {RetryAt} after {ElapsedMs:F0} ms.",
-                stage, host, (int)ex.StatusCode!, ex.RetryAt, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            if (sent)
+            {
+                logger.LogWarning("Provider HTTP {Stage} {Host} returned {Status}. Paused until {RetryAt} after {ElapsedMs:F0} ms.",
+                    stage, host, (int)ex.StatusCode!, ex.RetryAt, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
+            else
+            {
+                logger.LogInformation("Provider HTTP {Stage} {Host} skipped locally due to {Status}. Paused until {RetryAt}.",
+                    stage, host, (int)ex.StatusCode!, ex.RetryAt);
+            }
             throw;
         }
         catch (Exception ex) when (!media && ex is HttpRequestException or OperationCanceledException)

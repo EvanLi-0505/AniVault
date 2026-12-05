@@ -460,7 +460,7 @@ public sealed class PlaybackCatalogTests
     }
 
     [Fact]
-    public async Task Local_Episode_Choice_Finds_And_Opens_The_Built_In_Source_Without_A_Link()
+    public async Task Local_Episode_And_Website_Require_An_Explicit_Lookup_Without_Extra_Requests()
     {
         using var db = new TestDatabase();
         var settings = new SettingsService(db);
@@ -487,7 +487,8 @@ public sealed class PlaybackCatalogTests
         var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
         var browser = new FakeLauncher();
         var native = new FakeNativeLauncher();
-        var panel = new PlaybackViewModel(catalog, browser, native, new LocalizationService(settings),
+        var loc = new LocalizationService(settings);
+        var panel = new PlaybackViewModel(catalog, browser, native, loc,
             new EmptyCache(), new SeasonDownloadLauncher());
 
         await panel.LoadAsync("Example Anime", episodeCount: 1);
@@ -496,13 +497,29 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(0, searches);
 
         await panel.OpenChoiceCommand.ExecuteAsync(localChoice);
+        Assert.Equal(loc.Text("Playback.FindRequired"), panel.ToastMessage);
+        await panel.OpenEpisodeWebsiteCommand.ExecuteAsync(localChoice);
+        Assert.Equal(loc.Text("Playback.FindRequired"), panel.ToastMessage);
+        Assert.Equal(0, searches);
+        Assert.Null(native.Queue);
+        Assert.Null(browser.Opened);
+        Assert.False(panel.CanPlayListedEpisodes);
 
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.True(panel.CanPlayListedEpisodes);
+        await panel.FindCommand.ExecuteAsync(null);
+        await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
         Assert.Equal(1, searches);
         Assert.Equal("Beginning", Assert.Single(panel.EpisodeChoices).Title);
         var lines = Assert.Single(native.Queue!.Entries).Lines;
         Assert.Equal(["Main", "Alternate"], lines.Select(line => line.ChoiceLabel));
         Assert.Equal("/alternate.m3u8", (await catalog.ResolveStreamAsync(lines[1].Stream, CancellationToken.None))!.AbsolutePath);
         Assert.Null(browser.Opened);
+
+        panel.SourcePreference = panel.Sources.Single(source => source.Provider == PlaybackProvider.Girigiri);
+        Assert.False(panel.CanPlayListedEpisodes);
+        await panel.OpenChoiceCommand.ExecuteAsync(localChoice);
+        Assert.Equal(loc.Text("Playback.FindRequired"), panel.ToastMessage);
 
         await settings.SetAsync(SettingKeys.OnlineWatchEnabled, "false");
         Assert.Null(await catalog.ResolveStreamAsync(lines[1].Stream, CancellationToken.None));
@@ -572,10 +589,40 @@ public sealed class PlaybackCatalogTests
             new EmptyCache(), new SeasonDownloadLauncher());
         await panel.LoadAsync("Library title", 1, [new Episode { EpisodeNumber = 1, Title = "A named first episode" }],
             ["Alternate name"]);
+        panel.SourcePreference = panel.Sources.Single(source => source.Provider == PlaybackProvider.Girigiri);
+        await panel.FindCommand.ExecuteAsync(null);
         await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
         Assert.Equal("A named first episode", Assert.Single(native.Queue!.Entries).DisplayTitle);
         panel.SelectedSource = panel.Sources.Single(item => item.Provider == PlaybackProvider.Xifan);
-        Assert.Contains(panel.SelectedSource.Name, panel.Message);
+        Assert.Empty(panel.Episodes);
+        Assert.True(panel.ShowSelectHint);
+    }
+
+    [Fact]
+    public async Task Auto_Match_Stops_Before_Requesting_The_Next_Preset_On_Success()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var hosts = new List<string>();
+        var http = new FakeHttpClientFactory().OnRequest(".fixture.example", request =>
+        {
+            hosts.Add(request.RequestUri!.Host);
+            return """{"episodes":[{"title":"First","number":1,"url":"https://cdn.example/first.mp4"}]}""";
+        });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        await catalog.SaveCustomSourcesAsync([
+            new("First", "https://first.fixture.example/find?title={title}", IsPreset: true),
+            new("Second", "https://second.fixture.example/find?title={title}", IsPreset: true)
+        ]);
+        var panel = new PlaybackViewModel(catalog, new FakeLauncher(), new FakeNativeLauncher(),
+            new LocalizationService(settings), new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 1);
+
+        await panel.FindCommand.ExecuteAsync(null);
+
+        Assert.Equal(["first.fixture.example"], hosts);
+        Assert.Equal("First", panel.SelectedSource!.Name);
+        Assert.True(panel.CanPlayListedEpisodes);
     }
 
     [Fact]
@@ -602,6 +649,7 @@ public sealed class PlaybackCatalogTests
         await panel.LoadAsync("Example", episodeCount: 2);
         panel.SourcePreference = panel.Sources.Single(source => source.Name == "Chosen");
 
+        await panel.FindCommand.ExecuteAsync(null);
         await panel.OpenEpisodeWebsiteCommand.ExecuteAsync(panel.EpisodeChoices[1]);
 
         Assert.Equal(new Uri("https://chosen.example/watch/second"), browser.Opened);
@@ -627,6 +675,7 @@ public sealed class PlaybackCatalogTests
         await panel.LoadAsync("Example", episodeCount: 1);
         panel.SourcePreference = panel.Sources.Single(source => source.Name == "Feed");
 
+        await panel.FindCommand.ExecuteAsync(null);
         await panel.OpenEpisodeWebsiteCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
 
         Assert.Null(browser.Opened);
@@ -656,6 +705,7 @@ public sealed class PlaybackCatalogTests
             new EmptyCache(), new SeasonDownloadLauncher());
         await panel.LoadAsync("Example", episodeCount: 1);
         panel.SourcePreference = panel.Sources.Single(source => source.Name == "Chosen");
+        await panel.FindCommand.ExecuteAsync(null);
         await panel.OpenChoiceCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
 
         Assert.Equal(["chosen.fixture.example"], requested);

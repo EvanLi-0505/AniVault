@@ -1,9 +1,9 @@
 # Online viewing
 
-Open any title and scroll to **Online episodes**, below the local checklist. If the library
-already knows the episode count, choose an episode to look up and play it, or press
-**Find episodes** to show a provider's list first. Select a source before searching or leave
-**Auto match** selected to check presets first, then look for a usable match in small batches.
+Open any title and scroll to **Online episodes**, below the local checklist. Press
+**Find episodes** to load a provider's episodes before selecting an episode. Local episode
+placeholders show a reminder when clicked. **Auto match** checks one source at a time, starting
+with presets, and stops when a source returns episodes or titles to choose from.
 Selecting a specific source limits lookup to that source. Xifan Anime Next and girigiri
 provide in-app lines. Fengche, both Sakura sources, Jibi and Fanqie list episodes and try direct
 HTTPS streams advertised by the site's player. The `yhdm.one` source checks the published candidates
@@ -22,6 +22,7 @@ challenge pauses automatic lookups until a manual request succeeds.
 If Xifan's playback URL endpoint returns HTTP 429, the player shows when you can retry
 and offers the episode's original web page. Further Xifan playback URL requests are held
 until the source's retry time. Xifan title and episode lookups share the cooldown.
+Playback logs record remote responses and requests skipped during the cooldown.
 Click the video to pause or resume. While playing, the controls hide after two seconds
 of inactivity. Move the pointer over the player to show them again. Use the pin icon to
 keep the window on top. The lock button hides the controls and leaves the unlock button visible.
@@ -145,8 +146,8 @@ Switch to another source or update its saved URL if a site stops responding.
 
 ## 在线观看与来源配置
 
-打开作品详情，下滑到本地剧集清单下面的「在线观看剧集」。已记录集数时，可以直接点一集查找并播放。
-查找前可以选择来源，也可以用「自动匹配」优先选择能在软件内播放的结果。稀饭动漫 Next 和 girigiri
+打开作品详情，下滑到本地剧集清单下面的「在线观看剧集」。点击「查找剧集」加载后，再选择要播放的一集。
+已知集数的占位按钮会显示为灰色，点击会提示先查找。「自动匹配」从预设开始逐个查询，找到剧集或可选作品就停止。稀饭动漫 Next 和 girigiri
 提供软件内播放线路。风车、两个樱花动漫来源、叽哔和番茄会尝试站点播放器公开的 HTTPS 视频直链，
 其中 `yhdm.one` 会先检查候选线路的可用性。线路失败时可以打开本集网页。
 森之屋、海星、七色番、2k 动漫和嘀嗒影视提供逐集网页链接。AGE 和巴哈姆特提供网站入口。
@@ -154,7 +155,7 @@ Switch to another source or update its saved URL if a site stops responding.
 播放器右上角的「换源」按来源分组列出当前集的线路，「剧集」用于切换集数。
 线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。
 如果稀饭动漫 Next 的取址接口返回 HTTP 429，播放器会提示等待时间，并提供本集网页入口。
-等待期间会暂停向该接口请求播放地址，剧集搜索仍可在对应接口正常时使用。
+等待期间会暂停该来源的请求。日志会分别记录服务端响应与冷却期间被本地拦截的请求。
 「查找选项和手动链接」可修改搜索词或粘贴直链。
 
 单击播放画面可暂停或继续。播放时鼠标静止两秒，画面上的控制栏和侧栏会隐藏。

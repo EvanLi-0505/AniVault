@@ -175,6 +175,27 @@ public class LibraryViewModelTests
     }
 
     [Fact]
+    public async Task Library_Rating_Update_Tab_Uses_The_User_Sort_And_Collection_Filters()
+    {
+        using var lib = new TestLibrary();
+        var vm = await CreateWithAnimeAsync(lib, 0);
+        var media = new MediaService(lib);
+        await media.CreateAsync(new Media { MediaType = MediaType.Anime, Title = "Alpha", RatingOutdated = true, IsFavorite = true, MyRating = 2 });
+        await media.CreateAsync(new Media { MediaType = MediaType.Anime, Title = "Beta", RatingOutdated = true, MyRating = 9 });
+        await media.CreateAsync(new Media { MediaType = MediaType.Anime, Title = "Gamma", RatingOutdated = true, IsFavorite = true, MyRating = 7 });
+        vm.ConfigureLibrary(MediaType.Anime, vm.LibraryStatuses.Single(tab => tab.RatingOutdated));
+        vm.Filters.SortField = MediaSortField.Title;
+        vm.Filters.SortDescending = false;
+        vm.Filters.FavoriteOnly = true;
+        await vm.LoadAsync();
+        Assert.Equal(["Alpha", "Gamma"], vm.Items.Select(item => item.Title));
+
+        vm.Filters.SortDescending = true;
+        await vm.LoadAsync();
+        Assert.Equal(["Gamma", "Alpha"], vm.Items.Select(item => item.Title));
+    }
+
+    [Fact]
     public async Task Library_With_More_Items_Than_A_Page_Splits_Into_Pages()
     {
         using var lib = new TestLibrary();
