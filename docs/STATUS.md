@@ -1,8 +1,14 @@
 # Implementation status
 
-**2.13.3 is the local playback lookup and library sorting build.** The user confirmed 2.11.4 compatibility with an older
+**2.13.4 is the local refresh, title matching, and restore staging build.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.4 · Page refresh, title matching, and backup staging
+
+- Refresh the active sidebar page in place with a spinner and preserve unchanged Home cards.
+- Try Traditional Chinese spellings and stored Japanese aliases for built-in anime sites. Require full-title matching for automatic episode loading.
+- Retry transient failures when registering a validated backup for restore. Show a specific explanation when the staging directory still cannot be moved.
 
 ## 2.13.3 · Episode lookup and library sorting
 

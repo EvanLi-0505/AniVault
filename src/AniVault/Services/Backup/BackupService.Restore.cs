@@ -8,6 +8,8 @@ using Microsoft.Extensions.Logging;
 
 namespace AniVault.Services.Backup;
 
+internal sealed class BackupRestoreStagingException(string message, Exception? inner = null) : IOException(message, inner);
+
 public sealed partial class BackupService
 {
     private const string PendingRestore = ".anivault-restore";
@@ -39,13 +41,42 @@ public sealed partial class BackupService
             Directory.CreateDirectory(Path.Combine(staging, Original));
             await ExtractRestoreAsync(backupArchivePath, incoming, ct).ConfigureAwait(false);
             ValidateRestoredDatabase(Path.Combine(incoming, "Database", "AniVault.db"), ct);
-            ct.ThrowIfCancellationRequested();
-            Directory.Move(staging, Path.Combine(data, PendingRestore));
+            await CommitStagedRestoreAsync(staging, Path.Combine(data, PendingRestore), ct).ConfigureAwait(false);
             _logger.LogInformation("Validated backup {File} and staged it for startup.", inspection.FileName);
         }
         finally
         {
             DeleteRetiredRestore(staging);
+        }
+    }
+
+    private async Task CommitStagedRestoreAsync(string staging, string pending, CancellationToken ct)
+    {
+        const int maxAttempts = 4;
+        for (var attempt = 1; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Directory.Exists(pending) || File.Exists(pending))
+            {
+                throw new BackupRestoreStagingException("A restore is already pending.");
+            }
+
+            try
+            {
+                Directory.Move(staging, pending);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == maxAttempts || !Directory.Exists(staging))
+                {
+                    throw new BackupRestoreStagingException("Could not commit the validated restore directory.", ex);
+                }
+
+                _logger.LogInformation("Could not move the restore directory on attempt {Attempt}. Retrying with error {ErrorCode:X8}.",
+                    attempt, ex.HResult);
+                await Task.Delay(TimeSpan.FromMilliseconds(150 * attempt), ct).ConfigureAwait(false);
+            }
         }
     }
 

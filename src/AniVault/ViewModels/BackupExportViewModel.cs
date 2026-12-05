@@ -176,7 +176,7 @@ public sealed partial class BackupExportViewModel : ObservableObject
         {
             _logger.LogError(ex, "Backup/export action failed.");
             StatusMessage = string.Empty;
-            _dialogService.ShowError(_loc.Text("Backup.Failed"));
+            _dialogService.ShowError(_loc.Text(ex is BackupRestoreStagingException ? "Backup.StagingFailed" : "Backup.Failed"));
         }
         finally
         {

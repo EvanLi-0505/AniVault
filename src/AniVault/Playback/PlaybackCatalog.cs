@@ -505,13 +505,10 @@ public sealed partial class PlaybackCatalog(
 
     internal static PlaybackPlaylist[] ExactMatches(string title, IReadOnlyList<string> aliases, IEnumerable<PlaybackPlaylist> matches)
     {
-        var normalizedTitles = aliases.Prepend(title).Select(NormalizeTitle)
+        var normalizedTitles = aliases.Prepend(title).Select(PlaybackTitleSearch.MatchKey)
             .Where(normalized => normalized.Length > 0).ToHashSet(StringComparer.Ordinal);
-        return matches.Where(match => normalizedTitles.Contains(NormalizeTitle(match.Title))).Take(2).ToArray();
+        return matches.Where(match => normalizedTitles.Contains(PlaybackTitleSearch.MatchKey(match.Title))).Take(2).ToArray();
     }
-
-    private static string NormalizeTitle(string value)
-        => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     internal static async Task<JsonDocument> ReadJsonAsync(HttpClient client, HttpRequestMessage request, CancellationToken ct)
     {

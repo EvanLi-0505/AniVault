@@ -184,6 +184,7 @@ public sealed partial class PlaybackViewModel(
             { AccessFailure: { } failure } => ProviderFailureMessage(failure),
             { Failed: true } => loc.Format("Playback.SourceFailed", result.Source.Name),
             { Playlists.Count: > 0 } => loc.Text("Playback.ChoosePlaylist"),
+            not null when SelectedSource is { Provider: not PlaybackProvider.None } => loc.Text("Playback.NoResults"),
             _ when SelectedSource?.IsBrowserOnly == true => loc.Text("Playback.BrowserSourceHint"),
             not null when SelectedSource?.ChannelId is not null && !HasYouTubeKey => loc.Text("Playback.KeyHint"),
             { Source.BrowserTemplate: not null } => loc.Text("Playback.BrowserSourceHint"),

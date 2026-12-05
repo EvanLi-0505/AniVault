@@ -607,6 +607,8 @@
   "Backup.ManifestFormat": "创建时间：{0}\n作品数：{1}\n标签数：{2}",
   "Backup.ManifestUnavailable": "（清单详情不可用）",
   "Backup.Failed": "操作失败，详见日志。",
+  "Backup.StagingFailed": "备份已通过校验，但未能登记恢复。请确认数据文件夹可写，关闭正在占用它的程序后重试。如果已登记过恢复，请先重新启动 AniVault。",
+  "Common.Refreshing": "正在刷新页面",
   "Backup.ExportedFormat": "已导出：{0}",
   "Backup.ExportCompleteFormat": "Markdown 已写入：\n{0}\n\n现在打开文件夹？",
   "Backup.ExportCompleteTitle": "导出完成",

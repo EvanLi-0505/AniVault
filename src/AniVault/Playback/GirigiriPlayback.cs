@@ -17,14 +17,8 @@ internal static partial class GirigiriPlayback
     {
         var phrase = title.Split(['，', ',', '、', '。', '！', '？'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault(part => part.Length >= 4);
-        var terms = knownAliases.Prepend(title);
-        if (phrase is not null)
-        {
-            terms = terms.Append(phrase);
-        }
-
         var matches = new List<PlaybackPlaylist>();
-        foreach (var term in terms.Where(term => term.Length is > 0 and <= 250).Distinct(StringComparer.OrdinalIgnoreCase).Take(4))
+        foreach (var term in PlaybackTitleSearch.Terms(title, knownAliases, PlaybackTitleSearch.ChineseKeyword(title) ?? phrase))
         {
             matches.AddRange(await SearchTitlesAsync(client, source, term, ct));
             if (ExactMatches(title, knownAliases, matches.DistinctBy(match => match.Id)).Length > 0)

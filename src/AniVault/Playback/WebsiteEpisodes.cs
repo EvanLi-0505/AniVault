@@ -36,13 +36,9 @@ internal static partial class WebsiteEpisodes
     {
         var site = Sites[source.Provider];
         var prefix = title.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        var terms = aliases.Prepend(title);
-        if (prefix is { Length: >= 2 })
-        {
-            terms = terms.Append(prefix);
-        }
         var matches = new List<PlaybackPlaylist>();
-        foreach (var term in terms.Distinct(StringComparer.OrdinalIgnoreCase).Take(4))
+        foreach (var term in PlaybackTitleSearch.Terms(title, aliases,
+                     PlaybackTitleSearch.ChineseKeyword(title) ?? (prefix is { Length: >= 2 } ? prefix : null)))
         {
             if (source.Provider == PlaybackProvider.Mutefun)
             {

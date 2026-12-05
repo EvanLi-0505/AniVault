@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using AniVault.Models;
 using AniVault.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,6 +19,7 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty] private ViewModelBase? _currentViewModel;
     [ObservableProperty] private NavItem? _selectedNavItem;
     [ObservableProperty] private bool _isLibraryExpanded;
+    [ObservableProperty] private bool _isRefreshingPage;
     [ObservableProperty] private FilterChoice<MediaType>? _selectedLibraryCategory;
 
     public ShellViewModel(INavigationService navigation, LocalizationService localization)
@@ -55,7 +57,14 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         if (!_rebuildingNavigation && value is not null)
         {
-            NavigatePage("Library");
+            if (SelectedNavItem?.IsLibrary == true)
+            {
+                NavigateLibrary(_navigation);
+            }
+            else
+            {
+                NavigatePage("Library");
+            }
         }
     }
 
@@ -82,11 +91,36 @@ public sealed partial class ShellViewModel : ObservableObject
 
         if (SelectedNavItem == item)
         {
-            item.Navigate(_navigation);
+            if (!_navigation.CanGoBack && CurrentViewModel is not null)
+            {
+                _ = RefreshSelectedPageAsync();
+            }
+            else
+            {
+                item.Navigate(_navigation);
+            }
         }
         else
         {
             SelectedNavItem = item;
+        }
+    }
+
+    private async Task RefreshSelectedPageAsync()
+    {
+        if (IsRefreshingPage || CurrentViewModel?.IsBusy == true)
+        {
+            return;
+        }
+
+        IsRefreshingPage = true;
+        try
+        {
+            await Task.WhenAll(_navigation.RefreshCurrentAsync(), Task.Delay(200));
+        }
+        finally
+        {
+            IsRefreshingPage = false;
         }
     }
 

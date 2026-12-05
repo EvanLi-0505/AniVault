@@ -20,6 +20,7 @@ public interface INavigationService
     bool CanGoBack { get; }
 
     event Action? CurrentViewModelChanged;
+    Task RefreshCurrentAsync();
 
     void NavigateTo<TViewModel>(Action<TViewModel>? configure = null)
         where TViewModel : ViewModelBase;
@@ -38,6 +39,7 @@ public sealed class NavigationService : INavigationService
     private readonly IServiceProvider _services;
     private readonly ILogger<NavigationService> _logger;
     private readonly Stack<ViewModelBase> _backStack = new();
+    private readonly HashSet<ViewModelBase> _loading = new();
 
     public NavigationService(IServiceProvider services, ILogger<NavigationService> logger)
     {
@@ -50,6 +52,7 @@ public sealed class NavigationService : INavigationService
     public bool CanGoBack => _backStack.Count > 0;
 
     public event Action? CurrentViewModelChanged;
+    public Task RefreshCurrentAsync() => CurrentViewModel is { } page ? LoadPageAsync(page) : Task.CompletedTask;
 
     public void NavigateTo<TViewModel>(Action<TViewModel>? configure = null)
         where TViewModel : ViewModelBase
@@ -111,6 +114,11 @@ public sealed class NavigationService : INavigationService
 
     private async Task LoadPageAsync(ViewModelBase viewModel)
     {
+        if (!_loading.Add(viewModel))
+        {
+            return;
+        }
+
         try
         {
             await viewModel.LoadAsync();
@@ -118,6 +126,10 @@ public sealed class NavigationService : INavigationService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to load page {Page}.", viewModel.GetType().Name);
+        }
+        finally
+        {
+            _loading.Remove(viewModel);
         }
     }
 }

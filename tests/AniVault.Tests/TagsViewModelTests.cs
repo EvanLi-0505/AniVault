@@ -43,6 +43,7 @@ public class TagsViewModelTests
         public bool CanGoBack => false;
 
         public event Action? CurrentViewModelChanged { add { } remove { } }
+        public Task RefreshCurrentAsync() => Task.CompletedTask;
 
         public void NavigateTo<TViewModel>(Action<TViewModel>? configure = null) where TViewModel : ViewModelBase
         {

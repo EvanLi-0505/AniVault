@@ -114,10 +114,24 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     private void Fill(ObservableCollection<MediaCardViewModel> target, System.Collections.Generic.IEnumerable<Media> media)
     {
-        target.Clear();
+        var index = 0;
         foreach (var item in media)
         {
-            target.Add(_cards.Create(item));
+            if (index == target.Count)
+            {
+                target.Add(_cards.Create(item));
+            }
+            else if (target[index].Media is { } current
+                     && (current.Id != item.Id || current.UpdatedAt != item.UpdatedAt || current.PosterPath != item.PosterPath))
+            {
+                target[index] = _cards.Create(item);
+            }
+            index++;
+        }
+
+        while (target.Count > index)
+        {
+            target.RemoveAt(target.Count - 1);
         }
     }
 }

@@ -607,6 +607,8 @@
   "Backup.ManifestFormat": "Created: {0}\nMedia items: {1}\nTags: {2}",
   "Backup.ManifestUnavailable": "(manifest details unavailable)",
   "Backup.Failed": "The operation failed. See the log for details.",
+  "Backup.StagingFailed": "The backup passed validation, but the restore could not be queued. Check that the library folder is writable and close any programs using it. If a restore is already queued, restart AniVault first.",
+  "Common.Refreshing": "Refreshing page",
   "Backup.ExportedFormat": "Exported: {0}",
   "Backup.ExportCompleteFormat": "Markdown written to:\n{0}\n\nOpen the folder now?",
   "Backup.ExportCompleteTitle": "Export complete",

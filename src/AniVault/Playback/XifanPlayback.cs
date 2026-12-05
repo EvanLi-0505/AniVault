@@ -20,9 +20,7 @@ internal sealed class XifanPlayback(IHttpClientFactory clients)
         IReadOnlyList<string> knownAliases, CancellationToken ct)
     {
         var matches = new List<PlaybackPlaylist>();
-        var terms = knownAliases.Prepend(title).Where(term => term.Length is > 0 and <= 250)
-            .Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
-        foreach (var term in terms)
+        foreach (var term in PlaybackTitleSearch.Terms(title, knownAliases, PlaybackTitleSearch.ChineseKeyword(title)))
         {
             matches.AddRange(await SearchTitlesAsync(client, source, term, ct));
             if (ExactMatches(title, knownAliases, matches.DistinctBy(match => match.Id)).Length > 0)

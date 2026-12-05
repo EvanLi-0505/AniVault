@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前开发版 2.13.3**。先查找剧集再播放，自动匹配逐个查询来源。媒体库状态栏支持排序和收藏、喜欢筛选。版本记录见 [开发进度](docs/STATUS.md)。
+> **当前开发版 2.13.4**。同页刷新保留页面，查找剧集支持繁体和日文标题，备份恢复会短暂重试暂存目录提交。版本记录见 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current development build 2.13.3**. Find episodes before playing, and sort or filter posters from the Library status row. See the [development status](docs/STATUS.md).
+> **Current development build 2.13.4**. Refresh the current page in place, look up episodes by Traditional Chinese and Japanese titles, and retry interrupted backup staging. See the [development status](docs/STATUS.md).
 
 ### Features
 
