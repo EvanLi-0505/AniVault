@@ -11,26 +11,29 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
-        <Style x:Key="LibraryCategory" TargetType="ListBoxItem">
+        <Style x:Key="LibraryCategory" TargetType="Button">
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
+                    <ControlTemplate TargetType="Button">
                         <Border x:Name="Highlight" Background="Transparent" Padding="{TemplateBinding Padding}"
+                                BorderThickness="1" BorderBrush="Transparent"
                                 CornerRadius="{StaticResource Radius.Control}">
-                            <ContentPresenter />
+                            <ContentPresenter RecognizesAccessKey="True" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                             </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                 <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
                                 <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Highlight" Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -38,19 +41,17 @@
             </Setter>
         </Style>
         <DataTemplate x:Key="LibraryMenu">
-            <ListBox ItemsSource="{Binding DataContext.LibraryCategories, RelativeSource={RelativeSource AncestorType=Window}}"
-                     SelectedItem="{Binding DataContext.SelectedLibraryCategory, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
-                     Margin="30,2,7,5" BorderThickness="0" Background="Transparent"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                     ItemContainerStyle="{StaticResource LibraryCategory}">
-                <ListBox.ItemTemplate>
+            <ItemsControl ItemsSource="{Binding DataContext.LibraryCategories, RelativeSource={RelativeSource AncestorType=Window}}"
+                          Margin="30,2,7,5">
+                <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding Label}"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+                        <Button Content="{Binding Label}" Style="{StaticResource LibraryCategory}"
+                                Command="{Binding DataContext.NavigateLibraryCategoryCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}" />
                     </DataTemplate>
-                </ListBox.ItemTemplate>
-                <ListBox.Style>
-                    <Style TargetType="ListBox">
+                </ItemsControl.ItemTemplate>
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding DataContext.IsLibraryExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
@@ -58,8 +59,8 @@
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </ListBox.Style>
-            </ListBox>
+                </ItemsControl.Style>
+            </ItemsControl>
         </DataTemplate>
         <DataTemplate x:Key="NavRowTemplate" DataType="{x:Type vm:NavItem}">
             <StackPanel>

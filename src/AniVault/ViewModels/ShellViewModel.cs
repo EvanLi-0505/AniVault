@@ -14,13 +14,12 @@ public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly INavigationService _navigation;
     private readonly LocalizationService _loc;
-    private bool _rebuildingNavigation;
+    private LibraryCategoryItem? _selectedLibraryCategory;
 
     [ObservableProperty] private ViewModelBase? _currentViewModel;
     [ObservableProperty] private NavItem? _selectedNavItem;
     [ObservableProperty] private bool _isLibraryExpanded;
     [ObservableProperty] private bool _isRefreshingPage;
-    [ObservableProperty] private FilterChoice<MediaType>? _selectedLibraryCategory;
 
     public ShellViewModel(INavigationService navigation, LocalizationService localization)
     {
@@ -33,7 +32,7 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     public ObservableCollection<NavItem> NavItems { get; }
-    public ObservableCollection<FilterChoice<MediaType>> LibraryCategories { get; } = new();
+    public ObservableCollection<LibraryCategoryItem> LibraryCategories { get; } = new();
     public string AppName => _loc.Text("App.Name");
     public string AppTagline => _loc.Text("App.Tagline");
 
@@ -53,18 +52,28 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedLibraryCategoryChanged(FilterChoice<MediaType>? value)
+    [RelayCommand]
+    private void NavigateLibraryCategory(LibraryCategoryItem category)
     {
-        if (!_rebuildingNavigation && value is not null)
+        if (_selectedLibraryCategory == category && CurrentViewModel is LibraryViewModel { IsLibraryPage: true })
         {
-            if (SelectedNavItem?.IsLibrary == true)
-            {
-                NavigateLibrary(_navigation);
-            }
-            else
-            {
-                NavigatePage("Library");
-            }
+            return;
+        }
+
+        if (_selectedLibraryCategory is not null)
+        {
+            _selectedLibraryCategory.IsSelected = false;
+        }
+        _selectedLibraryCategory = category;
+        category.IsSelected = true;
+
+        if (SelectedNavItem?.IsLibrary == true)
+        {
+            NavigateLibrary(_navigation);
+        }
+        else
+        {
+            NavigatePage("Library");
         }
     }
 
@@ -129,25 +138,24 @@ public sealed partial class ShellViewModel : ObservableObject
         IsLibraryExpanded = true;
         var current = CurrentViewModel as LibraryViewModel;
         var status = current is { IsLibraryPage: true } ? current.LibraryStatus : null;
-        navigation.NavigateTo<LibraryViewModel>(vm => vm.ConfigureLibrary(SelectedLibraryCategory?.Value, status));
+        navigation.NavigateTo<LibraryViewModel>(vm => vm.ConfigureLibrary(_selectedLibraryCategory?.Type, status));
     }
 
     private void RebuildLibraryCategories(MediaType? selectedType)
     {
-        _rebuildingNavigation = true;
         LibraryCategories.Clear();
         foreach (var category in FilterPanelViewModel.CreateMediaTypeOptions(_loc))
         {
-            LibraryCategories.Add(category);
+            LibraryCategories.Add(new LibraryCategoryItem(category.Value, category.Label));
         }
-        SelectedLibraryCategory = LibraryCategories.First(category => category.Value == selectedType);
-        _rebuildingNavigation = false;
+        _selectedLibraryCategory = LibraryCategories.First(category => category.Type == selectedType);
+        _selectedLibraryCategory.IsSelected = true;
     }
 
     private void OnLanguageChanged()
     {
         var selectedKey = SelectedNavItem?.Key;
-        RebuildLibraryCategories(SelectedLibraryCategory?.Value);
+        RebuildLibraryCategories(_selectedLibraryCategory?.Type);
 
         NavItems.Clear();
         foreach (var item in BuildNavItems())
@@ -178,4 +186,11 @@ public sealed partial class ShellViewModel : ObservableObject
         yield return new("Seasons", L("Nav.Seasons"), "\U0001F4C5", nav => nav.NavigateTo<SeasonsViewModel>());
         yield return new("Settings", L("Nav.Settings"), "⚙", nav => nav.NavigateTo<SettingsViewModel>());
     }
+}
+
+public sealed partial class LibraryCategoryItem(MediaType? type, string label) : ObservableObject
+{
+    [ObservableProperty] private bool _isSelected;
+    public MediaType? Type { get; } = type;
+    public string Label { get; } = label;
 }
