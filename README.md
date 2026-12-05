@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前版本 3.0.1**。新增「简单动漫」浏览器搜索入口。3.0.0 的累计变更见 [中文发布报告](RELEASE_3.0.0.zh-CN.md)、[English release report](RELEASE_3.0.0.en.md) 和 [开发进度](docs/STATUS.md)。
+> **当前版本 3.0.2**。播放器支持空格播放／暂停、左右键快退／快进 5 秒，锁定按钮只响应鼠标点击。3.0.0 的累计变更见 [中文发布报告](RELEASE_3.0.0.zh-CN.md)、[English release report](RELEASE_3.0.0.en.md) 和 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current version 3.0.1**. Adds a Jiandan Anime browser search shortcut. For the cumulative 3.0.0 changes, see the [English release report](RELEASE_3.0.0.en.md), [中文发布报告](RELEASE_3.0.0.zh-CN.md), and [development status](docs/STATUS.md).
+> **Current version 3.0.2**. Space plays or pauses, the arrow keys seek five seconds backward or forward, and the lock button responds only to mouse clicks. For the cumulative 3.0.0 changes, see the [English release report](RELEASE_3.0.0.en.md), [中文发布报告](RELEASE_3.0.0.zh-CN.md), and [development status](docs/STATUS.md).
 
 ### Features
 

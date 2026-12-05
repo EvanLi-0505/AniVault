@@ -25,6 +25,8 @@ namespace AniVault.Views;
 
 public partial class NativePlayerWindow : Window
 {
+    private const long KeyboardSeekStepMilliseconds = 5_000;
+
     private readonly IPlaybackCatalog _catalog;
     private readonly IPlaybackLauncher _browser;
     private readonly CancellationTokenSource _lifetime = new();
@@ -404,7 +406,7 @@ public partial class NativePlayerWindow : Window
                     Core.Initialize(Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64"));
                     _engine = new LibVLC("--no-lua", "--no-metadata-network-access", "--no-video-title-show");
                 }
-                session = new NativePlaybackSession(new MediaPlayer(_engine), cached,
+                session = new NativePlaybackSession(new MediaPlayer(_engine) { EnableKeyInput = false }, cached,
                     isAdaptive: address.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase));
             }
             catch
@@ -718,6 +720,7 @@ public partial class NativePlayerWindow : Window
         {
             return;
         }
+        Overlay.Focus();
         RevealChrome();
         var point = e.GetPosition(Overlay);
         if (_videoClicks == 0 || (point - _videoClickAnchor).Length > 24
@@ -818,7 +821,7 @@ public partial class NativePlayerWindow : Window
     private void SeekPointerUp(object sender, MouseButtonEventArgs e) => SeekToSlider();
     private void SeekKeyUp(object sender, KeyEventArgs e)
     {
-        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown)
+        if (e.Key is Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown)
         {
             SeekToSlider();
         }
@@ -844,13 +847,33 @@ public partial class NativePlayerWindow : Window
 
     private void SeekToSlider()
     {
-        if (_session is { IsSeekable: true } session)
+        SeekPlayback((long)Seek.Value);
+    }
+
+    private void SeekPlayback(long position, bool relative = false)
+    {
+        if (_isLocked || _closed || _switching || _openingSince is not null
+            || _session is not { IsSeekable: true, Length: > 0 } session)
         {
-            _resume = null;
-            var position = (long)Seek.Value;
-            _pendingCommentSeek = (position, Stopwatch.GetTimestamp());
-            _ = RunNativeAsync(session, _ => session.Seek(position));
+            return;
         }
+
+        if (relative)
+        {
+            var time = session.Time;
+            // A second key press can arrive before VLC has applied the first seek.
+            if (_pendingCommentSeek is { } pending
+                && Stopwatch.GetElapsedTime(pending.Started).TotalSeconds < 2
+                && Math.Abs(time - pending.Position) > 600)
+            {
+                time = pending.Position;
+            }
+            position += time;
+        }
+        position = Math.Clamp(position, 0, session.Length);
+        _resume = null;
+        _pendingCommentSeek = (position, Stopwatch.GetTimestamp());
+        _ = RunNativeAsync(session, _ => session.Seek(position));
     }
 
     private void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -992,21 +1015,39 @@ public partial class NativePlayerWindow : Window
     {
         if (_isLocked)
         {
-            e.Handled = e.Key is Key.F11 or Key.Escape
-                || (e.Key is Key.Space or Key.Enter && Keyboard.FocusedElement != LockButton);
+            e.Handled = e.Key is Key.F11 or Key.Escape or Key.Space or Key.Enter or Key.Left or Key.Right;
             return;
         }
-        RevealChrome();
         if (e.Key == Key.F11 || (e.Key == Key.Escape && _beforeFullScreen is not null))
         {
-            ChangeFullScreen();
             e.Handled = true;
+            if (!e.IsRepeat)
+            {
+                ChangeFullScreen();
+            }
+            return;
         }
-        else if (e.Key == Key.Space && Keyboard.FocusedElement is not
-                 (System.Windows.Controls.Primitives.ButtonBase or Slider or ComboBox or ListBoxItem))
+
+        if (e.Key is not (Key.Space or Key.Left or Key.Right) || Keyboard.Modifiers != ModifierKeys.None
+            || Keyboard.FocusedElement is TextBoxBase || Speed.IsDropDownOpen || Density.IsDropDownOpen)
         {
-            e.Handled = true;
-            await TogglePlaybackAsync();
+            return;
+        }
+
+        e.Handled = true;
+        RevealChrome();
+        if (e.Key == Key.Space)
+        {
+            if (!e.IsRepeat)
+            {
+                _videoClickTimer.Stop();
+                _videoClicks = 0;
+                await TogglePlaybackAsync();
+            }
+        }
+        else
+        {
+            SeekPlayback(e.Key == Key.Left ? -KeyboardSeekStepMilliseconds : KeyboardSeekStepMilliseconds, relative: true);
         }
     }
 
@@ -1078,6 +1119,7 @@ public partial class NativePlayerWindow : Window
         _session = null;
         _activeAddress = null;
         _openingSince = null;
+        _pendingCommentSeek = null;
         if (session is not null)
         {
             _retirement = ReleaseAsync(session);

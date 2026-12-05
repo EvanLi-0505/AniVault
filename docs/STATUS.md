@@ -1,8 +1,13 @@
 # Implementation status
 
-**3.0.1 adds Jiandan Anime as a browser search source.** The user confirmed 2.11.4 compatibility with an older
+**3.0.2 fixes keyboard controls in the native player.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 3.0.2 · Player keyboard controls
+
+- Press Space to play or pause, and Left or Right to seek five seconds within the current video.
+- Click the lock button with the mouse to lock or unlock the player. Playback shortcuts are inactive while locked.
 
 ## 3.0.1 · Jiandan Anime
 
