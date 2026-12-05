@@ -148,6 +148,8 @@ public sealed class MediaService : IMediaService
         // Saving the editor with a different score is re-rating the title.
         var ratingChanged = !Nullable.Equals(tracked.MyRating, media.MyRating);
         db.Entry(tracked).CurrentValues.SetValues(media);
+        // The review editor owns this field, including when a media edit started before a review was saved.
+        db.Entry(tracked).Property(m => m.Review).IsModified = false;
         if (ratingChanged)
         {
             tracked.RatingOutdated = false;

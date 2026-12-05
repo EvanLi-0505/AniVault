@@ -102,6 +102,9 @@ public class Media
     /// <summary>Local-only personal notes. Never sent to any online API.</summary>
     public string? Notes { get; set; }
 
+    /// <summary>The user's Markdown review, stored independently of their notes.</summary>
+    public string? Review { get; set; }
+
     /// <summary>UTC date the user marked this item completed, if applicable.</summary>
     public DateTime? CompletedAt { get; set; }
 

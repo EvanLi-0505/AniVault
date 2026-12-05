@@ -33,6 +33,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
     private readonly Metadata.IMetadataImporter _metadataImporter;
     private readonly ISettingsService _settings;
     private readonly IRatingCalculatorService _ratingCalculator;
+    private readonly IMediaReviewLauncher _reviewLauncher;
     private readonly ILocalizationService _loc;
     private readonly ILogger<MediaDetailViewModel> _logger;
 
@@ -86,6 +87,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         Metadata.IMetadataImporter metadataImporter,
         ISettingsService settings,
         IRatingCalculatorService ratingCalculator,
+        IMediaReviewLauncher reviewLauncher,
         ILocalizationService loc,
         ILogger<MediaDetailViewModel> logger,
         PlaybackViewModel playback)
@@ -100,6 +102,7 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         _metadataImporter = metadataImporter;
         _settings = settings;
         _ratingCalculator = ratingCalculator;
+        _reviewLauncher = reviewLauncher;
         _logger = logger;
         Playback = playback;
     }
@@ -262,6 +265,9 @@ public sealed partial class MediaDetailViewModel : ViewModelBase
         _media.RatingOutdated = RatingOutdated;
         return RunAsync(() => _mediaService.SetRatingOutdatedAsync(_media.Id, RatingOutdated));
     }
+
+    [RelayCommand]
+    private Task OpenReview() => _reviewLauncher.OpenAsync(MediaId);
 
     [RelayCommand]
     private async Task OpenRatingCalculator()

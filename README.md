@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前开发版 2.13.7**。改进 girigiri 的分季标题查找，支持「第二季」等写法，并在中英文别名间识别相同季号。版本记录见 [开发进度](docs/STATUS.md)。
+> **当前验收版 2.14.0**。作品详情页新增「我的评价」，支持 Markdown 实时预览与 UTF-8 文本导入和导出，同时修复搜索页切换媒体库分类的问题。版本记录见 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current development build 2.13.7**. Improve girigiri lookup for titles with written season numbers and matching Chinese and English aliases. See the [development status](docs/STATUS.md).
+> **Current acceptance build 2.14.0**. Write personal reviews with a live Markdown preview and UTF-8 import and export. This build also fixes sidebar library navigation from Search. See the [development status](docs/STATUS.md).
 
 ### Features
 

@@ -119,6 +119,8 @@ internal static class ServiceCollectionExtensions
     public static IServiceCollection AddFeatureServices(this IServiceCollection services)
     {
         services.AddSingleton<IRatingCalculatorService, RatingCalculatorService>();
+        services.AddSingleton<IMediaReviewService, MediaReviewService>();
+        services.AddSingleton<IMediaReviewLauncher, MediaReviewLauncher>();
         services.AddSingleton<IRatingGuideService, RatingGuideService>();
         services.AddSingleton<ICompressArtworkService, CompressArtworkService>();
 
@@ -195,6 +197,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<MetadataSettingsViewModel>();
         services.AddTransient<CustomProviderViewModel>();
         services.AddTransient<RatingCalculatorViewModel>();
+        services.AddTransient<MediaReviewViewModel>();
         services.AddTransient<OnlineSearchViewModel>();
         services.AddTransient<CompressArtworkViewModel>();
         services.AddTransient<MediaEditorViewModel>();

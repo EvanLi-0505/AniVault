@@ -1,8 +1,15 @@
 # Implementation status
 
-**2.13.7 improves seasonal title lookup on girigiri.** The user confirmed 2.11.4 compatibility with an older
+**2.14.0 is the acceptance build for personal reviews and the sidebar fix.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.14.0 · Personal reviews and sidebar navigation
+
+- Sidebar library categories open directly from Search even when the category is already highlighted.
+- Open My review from the detail page to edit Markdown with a live preview, import UTF-8 TXT or Markdown, and save the review locally. Existing notes stay separate.
+- Export a UTF-8 TXT or Markdown copy with the title, personal rating, favorite and liked states, and review text.
+- 3.0.0 awaits user acceptance.
 
 ## 2.13.7 · girigiri season-name variants
 

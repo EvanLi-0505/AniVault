@@ -54,6 +54,19 @@ public partial class App
         _logger!.LogInformation("Smoke: visited every page in Chinese.");
         await loc.SetLanguageAsync(originalLanguage);
 
+        var anime = viewModel.LibraryCategories.Single(category => category.Type == MediaType.Anime);
+        viewModel.NavigateLibraryCategoryCommand.Execute(anime);
+        viewModel.NavigatePageCommand.Execute("Search");
+        viewModel.NavigateLibraryCategoryCommand.Execute(anime);
+        if (viewModel.CurrentViewModel is LibraryViewModel { IsLibraryPage: true } && anime.IsSelected)
+        {
+            _logger!.LogInformation("Smoke: selected the existing Anime category from Search.");
+        }
+        else
+        {
+            _logger!.LogError("Smoke: selecting the existing Anime category did not leave Search.");
+        }
+
         viewModel.NavigateToStart();
         if (viewModel.CurrentViewModel is HomeViewModel home)
         {
@@ -87,6 +100,16 @@ public partial class App
             });
             await Task.Delay(600);
             _logger!.LogInformation("Smoke: opened detail for media {Id}.", media[0].Id);
+            var review = await _services!.GetRequiredService<IMediaReviewService>().GetAsync(media[0].Id);
+            if (review is not null)
+            {
+                await SmokeShowWindowAsync("My review", () =>
+                {
+                    var vm = _services!.GetRequiredService<MediaReviewViewModel>();
+                    vm.Initialize(review);
+                    return new MediaReviewWindow { DataContext = vm, Owner = shell };
+                });
+            }
         }
 
         // Load-and-close each modal window so a broken window template surfaces in the log

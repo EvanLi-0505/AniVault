@@ -140,6 +140,9 @@ namespace AniVault.Data.Migrations
                     b.Property<bool>("RatingOutdated")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Review")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("RuntimeMinutes")
                         .HasColumnType("INTEGER");
 
