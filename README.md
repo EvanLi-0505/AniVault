@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前开发版 2.13.6**。短暂缓存片源的正常空结果，并记住每个来源唯一匹配且成功加载的作品 ID。版本记录见 [开发进度](docs/STATUS.md)。
+> **当前开发版 2.13.7**。改进 girigiri 的分季标题查找，支持「第二季」等写法，并在中英文别名间识别相同季号。版本记录见 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current development build 2.13.6**. Cache successful empty results briefly and remember exact source matches after episodes load. See the [development status](docs/STATUS.md).
+> **Current development build 2.13.7**. Improve girigiri lookup for titles with written season numbers and matching Chinese and English aliases. See the [development status](docs/STATUS.md).
 
 ### Features
 

@@ -22,13 +22,18 @@ internal static partial class GirigiriPlayback
             ? knownAliases.Where(alias => SeasonTitle(alias).Season == season).ToArray()
             : knownAliases;
         var terms = PlaybackTitleSearch.Terms(title, aliases, PlaybackTitleSearch.ChineseKeyword(title) ?? phrase);
-        if (heading.Season is not null && BareSeason().IsMatch(PlaybackTitleSearch.MatchKey(title))
-            && heading.Series.Take(2).All(character => character is >= '\u3400' and <= '\u9fff') && heading.Series.Length >= 4)
+        if (heading.Season is not null)
         {
-            // The short query discovers both seasons. The full series key and season identify the work.
-            var keyword = heading.Series[..2];
-            terms = terms.Prepend(PlaybackTitleSearch.ToSimplified(keyword))
-                .Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
+            var chineseSeries = aliases.Prepend(title).Select(name => SeasonTitle(name).Series)
+                .FirstOrDefault(series => series.Length >= 4 &&
+                    series.Take(2).All(character => character is >= '\u3400' and <= '\u9fff'));
+            if (chineseSeries is not null)
+            {
+                // The short query discovers candidates across spelling and spacing differences.
+                // Only the full series key and season can select a work automatically.
+                terms = terms.Prepend(PlaybackTitleSearch.ToSimplified(chineseSeries[..2]))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
+            }
         }
 
         var matches = new List<PlaybackPlaylist>();
@@ -60,7 +65,8 @@ internal static partial class GirigiriPlayback
     {
         var key = PlaybackTitleSearch.MatchKey(title);
         var suffix = WrittenSeason().Match(key);
-        if (!suffix.Success && key.Any(character => character is >= '\u3040' and <= '\u9fff'))
+        if (!suffix.Success && (key.Any(character => character is >= '\u3040' and <= '\u9fff')
+            || SeparatedNumber().IsMatch(title.Normalize(NormalizationForm.FormKC).TrimEnd())))
         {
             suffix = BareSeason().Match(key);
         }
@@ -181,6 +187,9 @@ internal static partial class GirigiriPlayback
 
     [GeneratedRegex(@"^(?<series>.{2,}?)(?<![0-9])(?<number>[1-9])$", RegexOptions.CultureInvariant, 500)]
     private static partial Regex BareSeason();
+
+    [GeneratedRegex(@"\s[1-9]$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex SeparatedNumber();
 
     [GeneratedRegex("""class="anthology-tab[^"]*">\s*<div[^>]*>(.*?)</div>""", RegexOptions.Singleline, 500)]
     private static partial Regex LineTabs();

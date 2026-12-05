@@ -1,8 +1,13 @@
 # Implementation status
 
-**2.13.6 is the local playback request optimization build.** The user confirmed 2.11.4 compatibility with an older
+**2.13.7 improves seasonal title lookup on girigiri.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.7 · girigiri season-name variants
+
+- Use a short Chinese series query for written season suffixes and for numbered English titles with a matching Chinese alias. Verify the full series name and season before loading episodes.
+- Verified against girigiri with the unspaced Cyberpunk season-two title. One search and one detail request returned 10 episodes with two lines each.
 
 ## 2.13.6 · Playback lookup reuse
 
