@@ -92,6 +92,7 @@
         <Canvas x:Name="PosterStage" Height="327" Background="Transparent" ClipToBounds="True"
                 PreviewMouseLeftButtonDown="OnPosterPress" PreviewMouseMove="OnPosterMove"
                 PreviewMouseLeftButtonUp="OnPosterRelease" LostMouseCapture="OnPosterCaptureLost"
+                MouseLeave="OnPosterStageMouseLeave"
                 SizeChanged="OnPosterStageSizeChanged" />
         <StackPanel x:Name="Caption" DataContext="{x:Null}" HorizontalAlignment="Stretch" Margin="12,8,12,0">
             <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Subheading}" TextAlignment="Center"

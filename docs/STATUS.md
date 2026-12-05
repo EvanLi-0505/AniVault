@@ -1,8 +1,23 @@
 # Implementation status
 
-**2.12.0 is the local UI test build.** The user confirmed 2.11.4 compatibility with an older
+**2.13.0 is the local anime schedule and UI test build.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.0 · Anime schedule and Home refinement
+
+- Open the anime schedule from Home. Browse this week and the following five weeks or preview
+  dated premieres in the next 90 days. Show times in the Windows local time zone.
+- A bundled bangumi-data snapshot works offline. The online metadata switch gates manual refreshes,
+  and a failed refresh keeps the previous snapshot. Estimated recurrences are labelled.
+
+- Move Highest Rated above Continue Watching. The overlapping layout shows up to seven posters
+  at rest. Automatic slides start five seconds apart and resume five seconds after manual motion
+  finishes unless the user pauses rotation.
+- Home poster rows and the carousel coast after a left-button drag. The rows stop at their
+  boundaries, and the carousel continues across the end of the list.
+- Restore the portrait poster grid in Library. Online Search is available to the right of the
+  Add button and uses the current library category.
 
 ## 2.12.0 · Home, Search, and Library
 
@@ -31,7 +46,6 @@ on hold. See `CLAUDE.md` for project constraints.
   guide remain available from Library. Home provides quick access to Search and Settings.
 - Theme loading explicitly addresses the AniVault assembly. Startup smoke tests passed through
   both the Windows executable and the .NET DLL entry point, including language and theme changes.
-- Planned: place the upcoming-anime schedule next to the Home shortcuts once the schedule is implemented.
 
 ### Home · Highest rated carousel
 

@@ -1,4 +1,4 @@
-AniVault playback components
+AniVault third-party notices
 
 LibVLCSharp and LibVLCSharp.WPF 3.10.2
 Copyright VideoLAN and the LibVLCSharp contributors.
@@ -19,3 +19,13 @@ https://code.videolan.org/videolan/libvlc-nuget
 The corresponding libraries are distributed unmodified and can be replaced
 with compatible builds. LibVLCSharp.dll, LibVLCSharp.WPF.dll and the libvlc/
 directory sit beside AniVault.exe. The LGPL 2.1 text is in LGPL-2.1.txt.
+
+Anime schedule data
+bangumi-data contributors, https://github.com/bangumi-data/bangumi-data
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+AniVault includes a curated snapshot of the upstream feed. It selects recent
+and upcoming titles, preserves the fields needed for display, converts times
+to the system time zone, and estimates schedules from upstream recurrence
+rules. Online refreshes apply the same selection and display rules.

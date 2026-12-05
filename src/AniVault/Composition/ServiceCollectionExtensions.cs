@@ -79,6 +79,7 @@ internal static class ServiceCollectionExtensions
     public static IServiceCollection AddMetadataServices(this IServiceCollection services, string appVersion)
     {
         services.AddSingleton<ProviderRequestPolicy>();
+        services.AddSingleton<IAnimeScheduleService, AnimeScheduleService>();
         services.AddHttpClient(ProviderHttp.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
@@ -184,6 +185,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<LibraryLayout>();
         services.AddTransient<FirstRunViewModel>();
         services.AddTransient<HomeViewModel>();
+        services.AddTransient<AnimeScheduleViewModel>();
         services.AddTransient<LibraryViewModel>();
         services.AddTransient<MediaDetailViewModel>();
         services.AddTransient<TagsViewModel>();

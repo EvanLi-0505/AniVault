@@ -2,6 +2,7 @@ using System.Collections;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 
 namespace AniVault.Controls;
 
@@ -17,12 +18,31 @@ public partial class MediaRow : UserControl
     public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(
         nameof(OpenCommand), typeof(ICommand), typeof(MediaRow), new PropertyMetadata(null));
 
+    private static readonly DependencyProperty GlideOffsetProperty = DependencyProperty.Register(
+        "GlideOffset", typeof(double), typeof(MediaRow), new PropertyMetadata(0d, (sender, args) =>
+        {
+            var row = (MediaRow)sender;
+            row.RowScroller.ScrollToHorizontalOffset((double)args.NewValue);
+        }));
+
+    private readonly PosterDragMotion _motion = new();
     private Point? _press;
     private double _startOffset;
+    private double _dragOffset;
+    private DoubleAnimation? _glide;
 
     public MediaRow()
     {
         InitializeComponent();
+        Unloaded += (_, _) =>
+        {
+            _press = null;
+            if (RowScroller.IsMouseCaptured)
+            {
+                RowScroller.ReleaseMouseCapture();
+            }
+            StopGlide();
+        };
     }
 
     public string Header
@@ -45,10 +65,12 @@ public partial class MediaRow : UserControl
 
     private void OnPosterPress(object sender, MouseButtonEventArgs e)
     {
+        _startOffset = StopGlide();
+        _press = null;
         if (RowScroller.ScrollableWidth > 0)
         {
             _press = e.GetPosition(RowScroller);
-            _startOffset = RowScroller.HorizontalOffset;
+            _motion.Start(_press.Value.X, e.Timestamp);
         }
     }
 
@@ -59,7 +81,9 @@ public partial class MediaRow : UserControl
             return;
         }
 
-        var delta = e.GetPosition(RowScroller) - anchor;
+        var point = e.GetPosition(RowScroller);
+        _motion.Record(point.X, e.Timestamp);
+        var delta = point - anchor;
         // The poster button owns the press until horizontal movement becomes a drag.
         if (!RowScroller.IsMouseCaptured &&
             (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance ||
@@ -68,18 +92,61 @@ public partial class MediaRow : UserControl
             return;
         }
 
-        RowScroller.ScrollToHorizontalOffset(Math.Clamp(_startOffset - delta.X, 0, RowScroller.ScrollableWidth));
+        _dragOffset = Math.Clamp(_startOffset - delta.X, 0, RowScroller.ScrollableWidth);
+        RowScroller.ScrollToHorizontalOffset(_dragOffset);
         e.Handled = true;
     }
 
     private void OnPosterRelease(object sender, MouseButtonEventArgs e)
     {
+        var anchor = _press;
         _press = null;
-        if (RowScroller.IsMouseCaptured)
+        if (anchor is { } start && RowScroller.IsMouseCaptured)
         {
             e.Handled = true;
+            var x = e.GetPosition(RowScroller).X;
+            _dragOffset = Math.Clamp(_startOffset - (x - start.X), 0, RowScroller.ScrollableWidth);
+            RowScroller.ScrollToHorizontalOffset(_dragOffset);
             RowScroller.ReleaseMouseCapture();
+            var speed = -_motion.ReleaseVelocity(x, e.Timestamp);
+            var destination = Math.Clamp(_dragOffset + PosterDragMotion.Travel(speed), 0, RowScroller.ScrollableWidth);
+            if (SystemParameters.ClientAreaAnimation && Math.Abs(destination - _dragOffset) >= 1)
+            {
+                StartGlide(destination, speed);
+            }
         }
+    }
+
+    private void StartGlide(double destination, double speed)
+    {
+        var animation = new DoubleAnimation(_dragOffset, destination,
+            PosterDragMotion.GlideDuration(destination - _dragOffset, speed))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        _glide = animation;
+        animation.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(_glide, animation))
+            {
+                StopGlide();
+            }
+        };
+        BeginAnimation(GlideOffsetProperty, animation);
+    }
+
+    private double StopGlide()
+    {
+        if (_glide is null)
+        {
+            return RowScroller.HorizontalOffset;
+        }
+
+        var current = (double)GetValue(GlideOffsetProperty);
+        _glide = null;
+        BeginAnimation(GlideOffsetProperty, null);
+        SetValue(GlideOffsetProperty, current);
+        return current;
     }
 
     private void OnRowLostMouseCapture(object sender, MouseEventArgs e)

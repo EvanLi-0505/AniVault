@@ -54,6 +54,27 @@ public partial class App
         _logger!.LogInformation("Smoke: visited every page in Chinese.");
         await loc.SetLanguageAsync(originalLanguage);
 
+        viewModel.NavigateToStart();
+        if (viewModel.CurrentViewModel is HomeViewModel home)
+        {
+            home.OpenAnimeScheduleCommand.Execute(null);
+            await Task.Delay(350);
+            if (viewModel.CurrentViewModel is AnimeScheduleViewModel schedule && !string.IsNullOrWhiteSpace(schedule.SnapshotLabel))
+            {
+                schedule.ShowPremieresCommand.Execute(null);
+                await Task.Delay(120);
+                schedule.ShowWeekCommand.Execute(null);
+                schedule.NextWeekCommand.Execute(null);
+                await Task.Delay(120);
+                _logger!.LogInformation("Smoke: browsed the offline anime schedule and premieres.");
+                schedule.GoBackCommand.Execute(null);
+            }
+            else
+            {
+                _logger!.LogError("Smoke: the anime schedule did not load its offline snapshot.");
+            }
+        }
+
         // Also open a media detail page if the library has any items.
         var nav = _services!.GetRequiredService<INavigationService>();
         var media = await _services!.GetRequiredService<IMediaService>().GetRecentlyAddedAsync(1);

@@ -20,9 +20,9 @@ public partial class PosterCarousel : UserControl
     public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(
         nameof(OpenCommand), typeof(ICommand), typeof(PosterCarousel));
 
-    private static readonly DependencyProperty OffsetProperty = DependencyProperty.Register(
-        "Offset", typeof(double), typeof(PosterCarousel),
-        new PropertyMetadata(0d, (sender, _) => ((PosterCarousel)sender).PositionPosters()));
+    private static readonly DependencyProperty PositionProperty = DependencyProperty.Register(
+        "Position", typeof(double), typeof(PosterCarousel),
+        new PropertyMetadata(0d, (sender, _) => ((PosterCarousel)sender).OnPositionChanged()));
 
     // The dimensions match CarouselPoster and its rounded clip in the template.
     private const double PosterWidth = 210;
@@ -30,12 +30,15 @@ public partial class PosterCarousel : UserControl
     private const double StackSpacing = 120;
     private const double CompactSpacing = 148;
     private const int StackMinimum = 5;
+    private const double StackViewRadius = 3.5;
     private readonly DispatcherTimer _rotation = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly PosterDragMotion _motion = new();
     private readonly List<Button> _posters = [];
     private readonly List<ToggleButton> _dots = [];
     private int _active;
-    private int? _target;
+    private DoubleAnimation? _animation;
     private Point? _press;
+    private double _pressPosition;
     private bool _dragging;
     private bool _rebuildQueued;
     private double _layoutScale = 1;
@@ -45,26 +48,19 @@ public partial class PosterCarousel : UserControl
         InitializeComponent();
         _rotation.Tick += (_, _) =>
         {
-            if (CanRotate())
+            if (_rotation.IsEnabled && _press is null && _animation is null)
             {
-                Move(1);
-            }
-            else
-            {
-                _rotation.Stop();
+                AnimateTo(NearestPosition() + 1, TimeSpan.FromMilliseconds(290));
             }
         };
         Loaded += (_, _) => QueueRebuild();
         Unloaded += (_, _) =>
         {
             ClearPress();
-            CommitSlide();
+            SnapTo(NearestPosition());
             _rotation.Stop();
         };
-        IsVisibleChanged += (_, _) => ScheduleRotation();
-        MouseEnter += (_, _) => ScheduleRotation();
-        MouseLeave += (_, _) => ScheduleRotation();
-        IsKeyboardFocusWithinChanged += (_, _) => ScheduleRotation();
+        IsVisibleChanged += (_, _) => RestartRotation();
     }
 
     public IEnumerable<MediaCardViewModel>? ItemsSource
@@ -79,9 +75,9 @@ public partial class PosterCarousel : UserControl
         set => SetValue(OpenCommandProperty, value);
     }
 
-    private double Offset => (double)GetValue(OffsetProperty);
+    private double Position => (double)GetValue(PositionProperty);
     private bool UseCompactLayout => _posters.Count < StackMinimum;
-    private double PosterSpacing => UseCompactLayout ? CompactSpacing : StackSpacing;
+    private double SlotWidth => (UseCompactLayout ? CompactSpacing : StackSpacing) * _layoutScale;
 
     private static void OnItemsSourceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
@@ -119,10 +115,10 @@ public partial class PosterCarousel : UserControl
     private void Rebuild()
     {
         ClearPress();
-        CommitSlide();
+        StopAnimation();
         var currentId = (Caption.DataContext as MediaCardViewModel)?.Id;
         var items = ItemsSource?.ToArray() ?? [];
-        _active = Math.Max(0, Array.FindIndex(items, card => card.Id == currentId));
+        var active = Math.Max(0, Array.FindIndex(items, card => card.Id == currentId));
         _posters.Clear();
         _dots.Clear();
         PosterStage.Children.Clear();
@@ -153,7 +149,11 @@ public partial class PosterCarousel : UserControl
         }
         Navigation.Visibility = _posters.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ResizeStage();
+        _active = active;
+        SetCurrentValue(PositionProperty, (double)active);
         ApplySelection();
+        PositionPosters();
+        RestartRotation();
     }
 
     private void ApplySelection()
@@ -167,121 +167,147 @@ public partial class PosterCarousel : UserControl
             _dots[index].IsChecked = selected;
             _dots[index].IsTabStop = selected;
         }
+    }
+
+    private void OnPositionChanged()
+    {
+        if (_posters.Count == 0)
+        {
+            return;
+        }
+
+        var selected = WrapIndex(NearestPosition());
+        if (selected != _active)
+        {
+            _active = selected;
+            ApplySelection();
+        }
         PositionPosters();
-        ScheduleRotation();
     }
 
     private void PositionPosters()
     {
+        if (_posters.Count == 0)
+        {
+            return;
+        }
+
         var centerX = (PosterStage.ActualWidth - PosterWidth) / 2;
         var centerY = (PosterStage.Height - PosterHeight) / 2;
-        var offset = Offset;
-        var progress = Math.Min(Math.Abs(offset), 1);
-        var incoming = _posters.Count > 0 ? IndexAfter(offset < 0 ? 1 : -1) : -1;
+        var position = Position;
+        var viewRadius = Math.Min(StackViewRadius, _posters.Count / 2.0);
         for (var index = 0; index < _posters.Count; index++)
         {
-            // Keep each poster in a stable slot when the whole list fits on screen.
+            var relative = RelativePosition(index, position);
             double slot;
             double distance;
+            double opacity;
             if (UseCompactLayout)
             {
                 slot = index - (_posters.Count - 1) / 2.0;
-                distance = index == _active ? progress : index == incoming ? 1 - progress : 1;
+                distance = Math.Min(Math.Abs(relative), 1);
+                opacity = 1;
             }
             else
             {
-                slot = RelativeIndex(index, preferPrevious: offset > 0) + offset;
+                slot = relative;
                 distance = Math.Abs(slot);
+                opacity = Math.Clamp((viewRadius - distance) * 2, 0, 1);
             }
             var poster = _posters[index];
-            poster.Visibility = distance < 3 ? Visibility.Visible : Visibility.Collapsed;
+            poster.Visibility = opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (poster.Visibility == Visibility.Collapsed)
             {
                 continue;
             }
-            var scale = (1 - 0.14 * Math.Min(distance, 2)) * _layoutScale;
+            var scale = (1 - 0.14 * Math.Min(distance, 3)) * _layoutScale;
             var transform = (TransformGroup)poster.RenderTransform;
             var size = (ScaleTransform)transform.Children[0];
             var translation = (TranslateTransform)transform.Children[1];
             size.ScaleX = size.ScaleY = scale;
-            translation.X = slot * PosterSpacing * _layoutScale;
+            translation.X = slot * SlotWidth;
             Canvas.SetLeft(poster, centerX);
             Canvas.SetTop(poster, centerY);
-            Panel.SetZIndex(poster, (int)((3 - distance) * 1000));
-            poster.Opacity = Math.Clamp(3 - distance, 0, 1);
+            Panel.SetZIndex(poster, (int)((StackViewRadius - distance) * 1000));
+            poster.Opacity = opacity;
         }
     }
 
-    private int IndexAfter(int direction) => (_active + direction + _posters.Count) % _posters.Count;
+    private int NearestPosition() => (int)Math.Round(Position, MidpointRounding.AwayFromZero);
 
-    private int RelativeIndex(int index, bool preferPrevious = false)
+    private int WrapIndex(int position)
     {
         var count = _posters.Count;
-        var forward = (index - _active + count) % count;
-        var backward = count - forward;
-        return forward > backward || preferPrevious && forward == backward ? -backward : forward;
+        return count == 0 ? 0 : (position % count + count) % count;
     }
 
-    private void Move(int direction)
+    private double RelativePosition(int index, double position)
     {
-        if (_posters.Count < 2)
-        {
-            return;
-        }
-        CommitSlideIfPending();
-        SlideTo(IndexAfter(direction), direction);
+        var count = _posters.Count;
+        var difference = index - position;
+        return difference - count * Math.Floor(difference / count + 0.5);
     }
 
     private void Select(int index)
     {
-        CommitSlideIfPending();
-        SlideTo(index, RelativeIndex(index));
+        _rotation.Stop();
+        StopAnimation();
+        var destination = Position + RelativePosition(index, Position);
+        AnimateTo((int)Math.Round(destination), TimeSpan.FromMilliseconds(290));
     }
 
-    private void SlideTo(int index, int direction)
+    private void AnimateTo(int destination, TimeSpan duration)
     {
-        _rotation.Stop();
-        _target = index;
-        if (!SystemParameters.ClientAreaAnimation || Math.Abs(direction) > 1 || direction == 0 && Offset == 0)
+        if (!SystemParameters.ClientAreaAnimation || Position == destination)
         {
-            CommitSlide();
+            SnapTo(destination);
             return;
         }
-        var animation = new DoubleAnimation(Offset, -direction, TimeSpan.FromMilliseconds(290))
+
+        var animation = new DoubleAnimation(Position, destination, duration)
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
         };
-        animation.Completed += (_, _) => CommitSlide();
-        BeginAnimation(OffsetProperty, animation);
+        _animation = animation;
+        animation.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(_animation, animation))
+            {
+                SnapTo(destination);
+            }
+        };
+        BeginAnimation(PositionProperty, animation);
     }
 
-    private void CommitSlideIfPending()
+    private void StopAnimation()
+        => SetPositionWithoutAnimation(Position);
+
+    private void SetPositionWithoutAnimation(double position)
     {
-        if (_target.HasValue)
-        {
-            CommitSlide();
-        }
+        _animation = null;
+        BeginAnimation(PositionProperty, null);
+        SetValue(PositionProperty, position);
     }
 
-    private void CommitSlide()
+    private void SnapTo(int destination)
     {
-        if (_target is { } target)
+        SetPositionWithoutAnimation(WrapIndex(destination));
+        // Auto-rotation keeps its current five-second cadence. Manual gestures restart it.
+        if (!_rotation.IsEnabled)
         {
-            _target = null;
-            _active = target;
+            RestartRotation();
         }
-        BeginAnimation(OffsetProperty, null);
-        SetCurrentValue(OffsetProperty, 0d);
-        ApplySelection();
     }
 
     private void OnPosterPress(object sender, MouseButtonEventArgs e)
     {
         if (_posters.Count > 1)
         {
-            CommitSlideIfPending();
-            _press = e.GetPosition(PosterStage);
             _rotation.Stop();
+            StopAnimation();
+            _press = e.GetPosition(PosterStage);
+            _pressPosition = Position;
+            _motion.Start(_press.Value.X, e.Timestamp);
         }
     }
 
@@ -291,7 +317,9 @@ public partial class PosterCarousel : UserControl
         {
             return;
         }
-        var delta = e.GetPosition(PosterStage) - anchor;
+        var point = e.GetPosition(PosterStage);
+        _motion.Record(point.X, e.Timestamp);
+        var delta = point - anchor;
         if (!_dragging)
         {
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance || Math.Abs(delta.X) < Math.Abs(delta.Y)
@@ -302,35 +330,47 @@ public partial class PosterCarousel : UserControl
             _dragging = true;
         }
         e.Handled = true;
-        SetCurrentValue(OffsetProperty, Math.Clamp(delta.X / (PosterSpacing * _layoutScale), -1, 1));
+        SetCurrentValue(PositionProperty, _pressPosition - delta.X / SlotWidth);
     }
 
     private void OnPosterRelease(object sender, MouseButtonEventArgs e)
     {
-        var dragged = _dragging;
-        ClearPress();
-        if (!dragged)
+        if (_press is not { } anchor)
         {
-            ScheduleRotation();
             return;
         }
+        if (!_dragging)
+        {
+            ClearPress();
+            AnimateTo(NearestPosition(), TimeSpan.FromMilliseconds(200));
+            return;
+        }
+
         e.Handled = true;
-        if (Math.Abs(Offset) >= 0.30)
-        {
-            Move(Offset < 0 ? 1 : -1);
-        }
-        else
-        {
-            SlideTo(_active, 0);
-        }
+        var x = e.GetPosition(PosterStage).X;
+        var speed = -_motion.ReleaseVelocity(x, e.Timestamp);
+        SetCurrentValue(PositionProperty, _pressPosition - (x - anchor.X) / SlotWidth);
+        ClearPress();
+        var travel = SystemParameters.ClientAreaAnimation ? PosterDragMotion.Travel(speed) : 0;
+        var destination = (int)Math.Round(Position + travel / SlotWidth, MidpointRounding.AwayFromZero);
+        AnimateTo(destination, PosterDragMotion.GlideDuration((destination - Position) * SlotWidth, speed));
     }
 
     private void OnPosterCaptureLost(object sender, MouseEventArgs e)
     {
-        if (_dragging && ReferenceEquals(e.OriginalSource, PosterStage))
+        if (_press is not null && !PosterStage.IsMouseCaptured && !PosterStage.IsMouseCaptureWithin)
         {
             ClearPress();
-            CommitSlide();
+            SnapTo(NearestPosition());
+        }
+    }
+
+    private void OnPosterStageMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (_press is not null && !PosterStage.IsMouseCaptureWithin)
+        {
+            ClearPress();
+            AnimateTo(NearestPosition(), TimeSpan.FromMilliseconds(200));
         }
     }
 
@@ -379,7 +419,7 @@ public partial class PosterCarousel : UserControl
         if (_posters.Count > 1 && e.Key is (Key.Left or Key.Right))
         {
             Focus();
-            Move(e.Key == Key.Right ? 1 : -1);
+            Select(WrapIndex(NearestPosition() + (e.Key == Key.Right ? 1 : -1)));
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && ReferenceEquals(e.OriginalSource, this))
@@ -397,24 +437,21 @@ public partial class PosterCarousel : UserControl
 
     private void ResizeStage()
     {
-        var layoutWidth = UseCompactLayout ? PosterWidth + Math.Max(_posters.Count - 1, 0) * CompactSpacing + 16 : 650;
+        var layoutWidth = UseCompactLayout ? PosterWidth + Math.Max(_posters.Count - 1, 0) * CompactSpacing + 16 : 862;
         var maxScale = _posters.Count == 1 ? 0.82 : 1;
         _layoutScale = Math.Clamp(PosterStage.ActualWidth / layoutWidth, 0.1, maxScale);
         PosterStage.Height = 327 * _layoutScale;
     }
 
-    private void OnRotationToggle(object sender, RoutedEventArgs e) => ScheduleRotation();
+    private void OnRotationToggle(object sender, RoutedEventArgs e) => RestartRotation();
 
-    private void ScheduleRotation()
+    private void RestartRotation()
     {
         _rotation.Stop();
-        if (CanRotate())
+        if (IsLoaded && IsVisible && _posters.Count > 1 && _press is null && PauseRotation.IsChecked != true)
         {
             _rotation.Start();
         }
     }
 
-    private bool CanRotate() => IsLoaded && IsVisible && _posters.Count > 1 && _target is null && !_dragging
-        && !IsMouseOver && PauseRotation.IsChecked != true
-        && !(IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice);
 }

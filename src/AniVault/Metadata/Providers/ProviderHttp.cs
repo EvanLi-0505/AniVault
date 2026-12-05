@@ -20,11 +20,13 @@ internal sealed class ProviderHttp
 
     private readonly HttpClient _client;
     private readonly string _providerName;
+    private readonly int _maxJsonBytes;
 
-    public ProviderHttp(IHttpClientFactory httpClientFactory, string providerName)
+    public ProviderHttp(IHttpClientFactory httpClientFactory, string providerName, int maxJsonBytes = MaxJsonBytes)
     {
         _client = httpClientFactory.CreateClient(HttpClientName);
         _providerName = providerName;
+        _maxJsonBytes = maxJsonBytes;
     }
 
     public Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken)
@@ -52,7 +54,7 @@ internal sealed class ProviderHttp
             {
                 throw new HttpRequestException("Metadata request failed.", null, response.StatusCode);
             }
-            await response.Content.LoadIntoBufferAsync(MaxJsonBytes, token).ConfigureAwait(false);
+            await response.Content.LoadIntoBufferAsync(_maxJsonBytes, token).ConfigureAwait(false);
             await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             return await JsonDocument.ParseAsync(stream, cancellationToken: token).ConfigureAwait(false);
         }

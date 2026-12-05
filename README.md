@@ -9,7 +9,7 @@
 An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
 SQLite storage, no web components, no telemetry. Startup stays offline.
 
-> Version 2.12.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
+> Version 2.13.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
 > with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
 > "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
 > anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
@@ -29,6 +29,9 @@ in separate windows alongside the main app.
 
 Library groups Anime, Movies, and TV Series and shows watch statuses as tabs. Home poster rows
 can be dragged horizontally, and the highest-rated carousel adapts to the number of rated titles.
+
+Open **Anime schedule** from Home for weekly airings and upcoming premieres in local time. The
+bundled bangumi-data snapshot works offline and can be refreshed when online metadata is enabled.
 
 ## Download & use
 
@@ -169,6 +172,7 @@ The playback screenshot uses the [Sintel trailer](https://studio.blender.org/pro
 - 2.11.3 修复旧线路卡住后无法换源或重新打开剧集的问题。详情页每集旁的 ↗ 可打开当前信源的本集网页。
 - 2.11.4 增加备份恢复回滚，修复在线预览可能串条目，收紧 API 凭据和超时处理。查找剧集支持单源查询与按需加载，并记录分阶段播放日志。
 - 2.12.0 新增独立搜索页和媒体库观看状态标签，主页海报支持左键拖动，高评分轮播会适配作品数量，并修复主题资源导致的启动错误。
+- 2.13.0 新增「新番时间表」与新番预告，带离线排期快照和手动更新。主页轮播扩展至七张海报，支持松手后的惯性滑动，媒体库恢复竖版海报。
 
 ### 下载与使用
 

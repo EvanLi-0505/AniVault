@@ -130,6 +130,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     public IReadOnlyList<LibraryStatusTab> LibraryStatuses { get; }
     public bool IsSearchPage => _preset.Kind == LibraryPageKind.Search;
     public bool IsLibraryPage => _preset.Kind == LibraryPageKind.Library;
+    public bool ShowOnlineSearch => IsSearchPage || IsLibraryPage;
     private MediaType? EffectiveMediaType => IsSearchPage ? Filters.MediaTypeChoice?.Value : _preset.MediaType;
     private bool RatingOutdatedOnly => _preset.RatingOutdatedOnly || LibraryStatus?.RatingOutdated == true;
 
@@ -163,6 +164,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(IsSearchPage));
         OnPropertyChanged(nameof(IsLibraryPage));
+        OnPropertyChanged(nameof(ShowOnlineSearch));
         OnPropertyChanged(nameof(EmptyActionText));
 
         UpdateHeaderCount();

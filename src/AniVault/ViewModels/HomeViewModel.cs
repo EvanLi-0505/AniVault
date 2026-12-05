@@ -101,6 +101,9 @@ public sealed partial class HomeViewModel : ViewModelBase
     private Task Refresh() => LoadAsync();
 
     [RelayCommand]
+    private void OpenAnimeSchedule() => _navigation.NavigateToDetail<AnimeScheduleViewModel>();
+
+    [RelayCommand]
     private void OpenMedia(MediaCardViewModel? card)
     {
         if (card is not null)

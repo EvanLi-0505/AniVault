@@ -9,7 +9,6 @@ public partial class LibraryView : UserControl
 {
     // One MediaCard (172) plus its 7 + 7 side margins.
     private const double PosterSlotWidth = 186;
-    private const double LibraryCardSlotWidth = 330;
 
     public LibraryView()
     {
@@ -36,10 +35,9 @@ public partial class LibraryView : UserControl
         // Always leave room for the vertical scrollbar, whether or not it is showing: otherwise
         // its appearing could remove a column, which changes the page, which could hide it again.
         var usable = width - SystemParameters.VerticalScrollBarWidth;
-        var cardSlotWidth = vm.IsLibraryPage ? LibraryCardSlotWidth : PosterSlotWidth;
-        var columns = Math.Max(1, (int)Math.Floor(usable / cardSlotWidth));
+        var columns = Math.Max(1, (int)Math.Floor(usable / PosterSlotWidth));
 
-        CardGrid.MaxWidth = columns * cardSlotWidth;
+        CardGrid.MaxWidth = columns * PosterSlotWidth;
         vm.SetColumns(columns);
     }
 }
