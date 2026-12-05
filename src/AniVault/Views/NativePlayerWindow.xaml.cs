@@ -751,9 +751,9 @@ public partial class NativePlayerWindow : Window
         }
     }
 
-    private async Task TogglePlaybackAsync()
+    private async Task TogglePlaybackAsync(bool allowWhileLocked = false)
     {
-        if (_isLocked || _switching || _openingSince is not null)
+        if (_closed || (_isLocked && !allowWhileLocked) || _switching || _openingSince is not null)
         {
             return;
         }
@@ -771,7 +771,7 @@ public partial class NativePlayerWindow : Window
             RevealChrome();
         }
         else if (_session is { } session && (IsOffline || await _catalog.IsEnabledAsync())
-                 && !_isLocked && ReferenceEquals(session, _session))
+                 && (allowWhileLocked || !_isLocked) && ReferenceEquals(session, _session))
         {
             ShowPlaybackFeedback(playing: true);
             await RunNativeAsync(session, player => player.SetPause(false));
@@ -814,6 +814,7 @@ public partial class NativePlayerWindow : Window
             DanmakuPanel.Visibility = NetworkPanel.Visibility = Visibility.Collapsed;
             Density.IsDropDownOpen = false;
             PlaybackFeedback.BeginAnimation(OpacityProperty, null);
+            Overlay.Focus();
         }
         RevealChrome();
     }
@@ -847,12 +848,15 @@ public partial class NativePlayerWindow : Window
 
     private void SeekToSlider()
     {
-        SeekPlayback((long)Seek.Value);
+        if (!_isLocked)
+        {
+            SeekPlayback((long)Seek.Value);
+        }
     }
 
     private void SeekPlayback(long position, bool relative = false)
     {
-        if (_isLocked || _closed || _switching || _openingSince is not null
+        if (_closed || _switching || _openingSince is not null
             || _session is not { IsSeekable: true, Length: > 0 } session)
         {
             return;
@@ -1013,9 +1017,9 @@ public partial class NativePlayerWindow : Window
 
     private async void OnPlayerKey(object sender, KeyEventArgs e)
     {
-        if (_isLocked)
+        if (_isLocked && e.Key is (Key.F11 or Key.Escape or Key.Enter))
         {
-            e.Handled = e.Key is Key.F11 or Key.Escape or Key.Space or Key.Enter or Key.Left or Key.Right;
+            e.Handled = true;
             return;
         }
         if (e.Key == Key.F11 || (e.Key == Key.Escape && _beforeFullScreen is not null))
@@ -1042,7 +1046,7 @@ public partial class NativePlayerWindow : Window
             {
                 _videoClickTimer.Stop();
                 _videoClicks = 0;
-                await TogglePlaybackAsync();
+                await TogglePlaybackAsync(allowWhileLocked: true);
             }
         }
         else

@@ -1,8 +1,12 @@
 # Implementation status
 
-**3.0.2 fixes keyboard controls in the native player.** The user confirmed 2.11.4 compatibility with an older
+**3.0.3 keeps playback shortcuts available while the native player is locked.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 3.0.3 · Playback shortcuts while locked
+
+- Press Space to play or pause and Left or Right to seek five seconds while the player is locked. Click the lock button to unlock.
 
 ## 3.0.2 · Player keyboard controls
 
