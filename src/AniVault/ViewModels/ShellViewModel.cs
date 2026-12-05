@@ -32,6 +32,8 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     public ObservableCollection<NavItem> NavItems { get; }
+    public IEnumerable<NavItem> MainNavItems => NavItems.Where(item => item.Key != "Settings");
+    public NavItem SettingsNavItem => NavItems.First(item => item.Key == "Settings");
     public ObservableCollection<LibraryCategoryItem> LibraryCategories { get; } = new();
     public string AppName => _loc.Text("App.Name");
     public string AppTagline => _loc.Text("App.Tagline");
@@ -165,6 +167,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
         OnPropertyChanged(nameof(AppName));
         OnPropertyChanged(nameof(AppTagline));
+        OnPropertyChanged(nameof(MainNavItems));
+        OnPropertyChanged(nameof(SettingsNavItem));
         if (selectedKey is not null)
         {
             NavigatePage(selectedKey);

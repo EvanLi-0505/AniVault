@@ -121,8 +121,10 @@
                     <TextBlock Text="{Binding AppTagline}" Style="{StaticResource Text.Muted}" />
                 </StackPanel>
 
+                <ContentControl DockPanel.Dock="Bottom" Content="{Binding SettingsNavItem}"
+                                ContentTemplate="{StaticResource NavRowTemplate}" Margin="0,0,0,8" Focusable="False" />
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl ItemsSource="{Binding NavItems}" ItemTemplate="{StaticResource NavRowTemplate}" />
+                    <ItemsControl ItemsSource="{Binding MainNavItems}" ItemTemplate="{StaticResource NavRowTemplate}" />
                 </ScrollViewer>
             </DockPanel>
         </Border>
