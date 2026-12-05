@@ -1,8 +1,14 @@
 # Implementation status
 
-**2.14.1 is the acceptance build for episode shortcuts and provider pacing.** The user confirmed 2.11.4 compatibility with an older
+**3.0.0 consolidates the changes shipped locally through 2.14.1.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 3.0.0 · Cumulative release since 2.2.0
+
+- Includes the 2.3.0–2.14.1 playback, offline downloads, library and Home redesign, anime schedule, and personal review changes.
+- Adds Jocy and OmoFun browser shortcuts. OmoFun opens title search from the selected library entry.
+- See the cumulative release report in [English](../RELEASE_3.0.0.en.md) and [Simplified Chinese](../RELEASE_3.0.0.zh-CN.md) for the complete commit history, source policies, and release verification.
 
 ## 2.14.1 · Episode shortcuts and provider limits
 
@@ -15,7 +21,6 @@ on hold. See `CLAUDE.md` for project constraints.
 - Sidebar library categories open directly from Search even when the category is already highlighted.
 - Open My review from the detail page to edit Markdown with a live preview, import UTF-8 TXT or Markdown, and save the review locally. Existing notes stay separate.
 - Export a UTF-8 TXT or Markdown copy with the title, personal rating, favorite and liked states, and review text.
-- 3.0.0 awaits user acceptance.
 
 ## 2.13.7 · girigiri season-name variants
 
