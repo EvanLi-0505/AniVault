@@ -622,11 +622,44 @@ public sealed class PlaybackCatalogTests
 
         var result = Assert.Single(await catalog.SearchAsync([source], title, CancellationToken.None, [japanese]));
 
-        Assert.Equal([title, traditional, japanese], queries);
+        Assert.Equal(["赛博", title, traditional, japanese], queries);
         Assert.Equal("42", result.LoadedPlaylist?.Id);
         Assert.Single(result.Episodes);
         Assert.Equal("42", Assert.Single(PlaybackCatalog.ExactMatches(title, [],
             [new("41", "賽博朋克：邊緣行者"), new("42", traditional)])).Id);
+    }
+
+    [Fact]
+    public async Task Girigiri_Cyberpunk_Shorthand_Finds_Season_Two_In_One_Search()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var requests = new List<string>();
+        var http = new FakeHttpClientFactory()
+            .OnRequest("get_list", request =>
+            {
+                requests.Add(Uri.UnescapeDataString(request.RequestUri!.Query.Split("vod_name=")[1]));
+                return """
+                    {"info":{"rows":[{"vod_id":788,"vod_name":"赛博朋克：边缘行者"},
+                                      {"vod_id":27226,"vod_name":"赛博朋克：边缘行者 第二季"}]}}
+                    """;
+            })
+            .OnRequest("/GV27226/", _ =>
+            {
+                requests.Add("/GV27226/");
+                return string.Concat(Enumerable.Range(1, 2).SelectMany(line =>
+                    Enumerable.Range(1, 10).Select(number => $"""<a class="hide this-link" href="/playGV27226-{line}-{number}/">{number:00}</a>""")));
+            });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(source => source.Provider == PlaybackProvider.Girigiri);
+
+        var result = Assert.Single(await catalog.SearchAsync([source], "赛博朋克边缘行者2",
+            CancellationToken.None, ["赛博朋克：边缘行者"]));
+
+        Assert.Equal(["赛博", "/GV27226/"], requests);
+        Assert.Equal("27226", result.LoadedPlaylist?.Id);
+        Assert.Equal(10, result.Episodes.Count);
+        Assert.All(result.Episodes, episode => Assert.Equal(2, episode.NativeStreams.Count));
     }
 
     [Fact]

@@ -17,17 +17,63 @@ internal static partial class GirigiriPlayback
     {
         var phrase = title.Split(['，', ',', '、', '。', '！', '？'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault(part => part.Length >= 4);
-        var matches = new List<PlaybackPlaylist>();
-        foreach (var term in PlaybackTitleSearch.Terms(title, knownAliases, PlaybackTitleSearch.ChineseKeyword(title) ?? phrase))
+        var heading = SeasonTitle(title);
+        var aliases = heading.Season is { } season
+            ? knownAliases.Where(alias => SeasonTitle(alias).Season == season).ToArray()
+            : knownAliases;
+        var terms = PlaybackTitleSearch.Terms(title, aliases, PlaybackTitleSearch.ChineseKeyword(title) ?? phrase);
+        if (heading.Season is not null && BareSeason().IsMatch(PlaybackTitleSearch.MatchKey(title))
+            && heading.Series.Take(2).All(character => character is >= '\u3400' and <= '\u9fff') && heading.Series.Length >= 4)
         {
-            matches.AddRange(await SearchTitlesAsync(client, source, term, ct));
-            if (ExactMatches(title, knownAliases, matches.DistinctBy(match => match.Id)).Length > 0)
+            // The short query discovers both seasons. The full series key and season identify the work.
+            var keyword = heading.Series[..2];
+            terms = terms.Prepend(PlaybackTitleSearch.ToSimplified(keyword))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
+        }
+
+        var matches = new List<PlaybackPlaylist>();
+        foreach (var term in terms)
+        {
+            foreach (var match in await SearchTitlesAsync(client, source, term, ct))
+            {
+                if (matches.All(previous => previous.Id != match.Id))
+                {
+                    matches.Add(match);
+                }
+            }
+            if (ExactMatches(title, aliases, matches, SeasonKey).Length > 0)
             {
                 break;
             }
         }
-        return await LoadExactMatchAsync(source, title, knownAliases, matches.DistinctBy(match => match.Id).ToArray(),
-            (id, token) => GetEpisodesAsync(client, source, id, token), ct);
+        return await LoadExactMatchAsync(source, title, aliases, matches,
+            (id, token) => GetEpisodesAsync(client, source, id, token), ct, SeasonKey);
+    }
+
+    private static string SeasonKey(string title)
+    {
+        var (series, season) = SeasonTitle(title);
+        return season is { } number ? FormattableString.Invariant($"{series}#{number}") : series;
+    }
+
+    private static (string Series, int? Season) SeasonTitle(string title)
+    {
+        var key = PlaybackTitleSearch.MatchKey(title);
+        var suffix = WrittenSeason().Match(key);
+        if (!suffix.Success && key.Any(character => character is >= '\u3040' and <= '\u9fff'))
+        {
+            suffix = BareSeason().Match(key);
+        }
+        if (!suffix.Success)
+        {
+            return (key, null);
+        }
+
+        var numeral = suffix.Groups["number"].Value;
+        var number = int.TryParse(numeral, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : "一二三四五六七八九十".IndexOf(numeral, StringComparison.Ordinal) + 1;
+        return (suffix.Groups["series"].Value, number);
     }
 
     private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, PlaybackSource source, string title, CancellationToken ct)
@@ -129,6 +175,12 @@ internal static partial class GirigiriPlayback
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(ct);
     }
+
+    [GeneratedRegex(@"^(?<series>.+?)(?:第(?<number>[1-9][0-9]?|[一二三四五六七八九十])[季期]|SEASON(?<number>[1-9][0-9]?))$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex WrittenSeason();
+
+    [GeneratedRegex(@"^(?<series>.{2,}?)(?<![0-9])(?<number>[1-9])$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex BareSeason();
 
     [GeneratedRegex("""class="anthology-tab[^"]*">\s*<div[^>]*>(.*?)</div>""", RegexOptions.Singleline, 500)]
     private static partial Regex LineTabs();

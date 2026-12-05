@@ -1,8 +1,14 @@
 # Implementation status
 
-**2.13.4 is the local refresh, title matching, and restore staging build.** The user confirmed 2.11.4 compatibility with an older
+**2.13.5 is the local girigiri title matching build.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.5 · girigiri seasonal titles
+
+- For a Chinese title with season-number shorthand, query by a short keyword first. Match the full series name and season before loading episodes.
+- The Cyberpunk fixture verifies that one title search and one detail request return season two without selecting season one.
+- Allow 15 seconds for girigiri title search and the follow-up detail request together, within the existing manual lookup deadline.
 
 ## 2.13.4 · Page refresh, title matching, and backup staging
 

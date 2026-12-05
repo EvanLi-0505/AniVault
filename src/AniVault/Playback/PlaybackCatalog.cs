@@ -80,6 +80,7 @@ public sealed partial class PlaybackCatalog(
 {
     internal const string ClientName = "playback";
     private static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(9);
+    private static readonly TimeSpan GirigiriSearchTimeout = TimeSpan.FromSeconds(15);
     private const string SourcesKey = "playback.customSources";
     private const string YouTubeKey = "playback.youtubeKey";
     private readonly object _lookupLock = new();
@@ -316,7 +317,7 @@ public sealed partial class PlaybackCatalog(
                     {
                         using var client = clients.CreateClient(ClientName);
                         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                        deadline.CancelAfter(LookupTimeout);
+                        deadline.CancelAfter(source.Provider == PlaybackProvider.Girigiri ? GirigiriSearchTimeout : LookupTimeout);
                         using var operation = ProviderRequestPolicy.Begin(RequestScope(source), ProviderStage.Search, allowBrowserRetry);
                         return await SearchWithRememberedPlaylistAsync(client, source, title, key, knownAliases,
                             libraryId, allowBrowserRetry, deadline.Token).WaitAsync(deadline.Token).ConfigureAwait(false);
@@ -491,9 +492,9 @@ public sealed partial class PlaybackCatalog(
 
     internal static async Task<PlaybackResult> LoadExactMatchAsync(PlaybackSource source, string title, IReadOnlyList<string> knownAliases,
         IReadOnlyList<PlaybackPlaylist> matches, Func<string, CancellationToken, Task<IReadOnlyList<PlaybackEpisode>>> load,
-        CancellationToken ct)
+        CancellationToken ct, Func<string, string>? matchKey = null)
     {
-        var exact = ExactMatches(title, knownAliases, matches);
+        var exact = ExactMatches(title, knownAliases, matches, matchKey);
         if (exact.Length != 1)
         {
             return new PlaybackResult(source, [], matches);
@@ -503,11 +504,13 @@ public sealed partial class PlaybackCatalog(
         return new PlaybackResult(source, await load(exact[0].Id, ct), matches, LoadedPlaylist: exact[0]);
     }
 
-    internal static PlaybackPlaylist[] ExactMatches(string title, IReadOnlyList<string> aliases, IEnumerable<PlaybackPlaylist> matches)
+    internal static PlaybackPlaylist[] ExactMatches(string title, IReadOnlyList<string> aliases,
+        IEnumerable<PlaybackPlaylist> matches, Func<string, string>? matchKey = null)
     {
-        var normalizedTitles = aliases.Prepend(title).Select(PlaybackTitleSearch.MatchKey)
+        matchKey ??= PlaybackTitleSearch.MatchKey;
+        var normalizedTitles = aliases.Prepend(title).Select(matchKey)
             .Where(normalized => normalized.Length > 0).ToHashSet(StringComparer.Ordinal);
-        return matches.Where(match => normalizedTitles.Contains(PlaybackTitleSearch.MatchKey(match.Title))).Take(2).ToArray();
+        return matches.Where(match => normalizedTitles.Contains(matchKey(match.Title))).Take(2).ToArray();
     }
 
     internal static async Task<JsonDocument> ReadJsonAsync(HttpClient client, HttpRequestMessage request, CancellationToken ct)

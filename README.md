@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前开发版 2.13.4**。同页刷新保留页面，查找剧集支持繁体和日文标题，备份恢复会短暂重试暂存目录提交。版本记录见 [开发进度](docs/STATUS.md)。
+> **当前开发版 2.13.5**。girigiri 可识别中文标题末尾的季数简写，例如「边缘行者2」和「边缘行者 第二季」。版本记录见 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current development build 2.13.4**. Refresh the current page in place, look up episodes by Traditional Chinese and Japanese titles, and retry interrupted backup staging. See the [development status](docs/STATUS.md).
+> **Current development build 2.13.5**. girigiri recognizes season-number shorthand in Chinese titles. See the [development status](docs/STATUS.md).
 
 ### Features
 

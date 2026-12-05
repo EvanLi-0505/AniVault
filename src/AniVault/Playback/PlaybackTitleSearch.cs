@@ -6,6 +6,7 @@ namespace AniVault.Playback;
 internal static class PlaybackTitleSearch
 {
     private const uint TraditionalChinese = 0x04000000;
+    private const uint SimplifiedChinese = 0x02000000;
     private const int MaxSearchTerms = 4;
 
     internal static IEnumerable<string> Terms(string title, IReadOnlyList<string> aliases, string? keyword = null)
@@ -38,21 +39,25 @@ internal static class PlaybackTitleSearch
 
     private static bool IsHan(char character) => character is >= '\u3400' and <= '\u9fff';
 
-    private static string ToTraditional(string value)
+    internal static string ToSimplified(string value) => MapChinese(value, SimplifiedChinese);
+
+    private static string ToTraditional(string value) => MapChinese(value, TraditionalChinese);
+
+    private static string MapChinese(string value, uint mapping)
     {
         if (!value.Any(IsHan))
         {
             return value;
         }
 
-        var length = LCMapStringEx("zh-TW", TraditionalChinese, value, -1, null, 0, IntPtr.Zero, IntPtr.Zero, 0);
+        var length = LCMapStringEx("zh-TW", mapping, value, -1, null, 0, IntPtr.Zero, IntPtr.Zero, 0);
         if (length == 0)
         {
             return value;
         }
 
         var result = new StringBuilder(length);
-        return LCMapStringEx("zh-TW", TraditionalChinese, value, -1, result, length, IntPtr.Zero, IntPtr.Zero, 0) > 0
+        return LCMapStringEx("zh-TW", mapping, value, -1, result, length, IntPtr.Zero, IntPtr.Zero, 0) > 0
             ? result.ToString()
             : value;
     }
