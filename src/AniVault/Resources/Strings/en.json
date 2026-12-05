@@ -170,6 +170,8 @@
   "Playback.Disabled": "Enable online viewing in Settings → Network / online access.",
   "Playback.TitleHint": "Title to look up",
   "Playback.Find": "Find episodes",
+  "Playback.ForceRefresh": "Refresh now",
+  "Playback.ForceRefreshHint": "Skip cached results and request the latest episodes from the source.",
   "Playback.ChannelSearch": "Open source website",
   "Playback.OpenPlaylist": "Load videos",
   "Playback.ChoosePlaylist": "Choose the matching title, then load its episodes.",

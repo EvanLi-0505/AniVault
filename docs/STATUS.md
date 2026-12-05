@@ -1,8 +1,13 @@
 # Implementation status
 
-**2.13.5 is the local girigiri title matching build.** The user confirmed 2.11.4 compatibility with an older
+**2.13.6 is the local playback request optimization build.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.6 · Playback lookup reuse
+
+- Reuse successful empty lookups for 45 seconds per source, query, and title aliases. The Refresh now action requests a fresh result. Provider cooldowns still apply.
+- Automatically remember a built-in source ID after a unique match successfully loads episodes. Reuse that ID after restart and search by title again when its detail page is gone or has no episodes.
 
 ## 2.13.5 · girigiri seasonal titles
 

@@ -170,6 +170,8 @@
   "Playback.Disabled": "请在「设置 → 网络 / 在线访问」中开启在线观看。",
   "Playback.TitleHint": "查找用的作品名",
   "Playback.Find": "查找剧集",
+  "Playback.ForceRefresh": "强制刷新",
+  "Playback.ForceRefreshHint": "跳过结果缓存，向片源重新请求剧集。",
   "Playback.ChannelSearch": "打开来源网站",
   "Playback.OpenPlaylist": "加载剧集",
   "Playback.ChoosePlaylist": "请选择对应的作品，再加载剧集。",

@@ -241,6 +241,7 @@ public sealed partial class PlaybackViewModel(
     private void CancelLookup()
     {
         FindCommand.Cancel();
+        RefreshEpisodesCommand.Cancel();
         LoadPlaylistCommand.Cancel();
         LoadPresetEpisodesCommand.Cancel();
     }
@@ -296,13 +297,21 @@ public sealed partial class PlaybackViewModel(
     }
 
     private async Task<bool> LookupAsync(IReadOnlyList<PlaybackSource> sources, CancellationToken ct, bool reuseRecent = false,
-        bool allowBrowserRetry = false)
+        bool allowBrowserRetry = false, bool forceRefresh = false)
     {
         var title = SearchTitle.Trim();
         var aliases = SearchTitle == _libraryTitle ? _knownAliases : [];
         int? libraryId = _mediaId > 0 && title == _libraryTitle ? _mediaId : null;
-        var results = await Task.Run(() => catalog.SearchAsync(sources, title, ct, aliases, libraryId, reuseRecent, allowBrowserRetry), ct).WaitAsync(ct);
+        var results = await Task.Run(() => catalog.SearchAsync(sources, title, ct, aliases, libraryId,
+            reuseRecent, allowBrowserRetry, forceRefresh), ct).WaitAsync(ct);
         ct.ThrowIfCancellationRequested();
+        if (forceRefresh)
+        {
+            foreach (var result in results)
+            {
+                _loaded.Remove(result.Source);
+            }
+        }
         ApplyLookupResults(results);
         return results.Any(result => result.Episodes.Count > 0 || result.Playlists.Count > 0);
     }
@@ -315,8 +324,18 @@ public sealed partial class PlaybackViewModel(
     }
 
     [RelayCommand]
-    private async Task FindAsync(CancellationToken ct)
+    private Task FindAsync(CancellationToken ct) => FindCoreAsync(forceRefresh: false, ct);
+
+    [RelayCommand]
+    private Task RefreshEpisodesAsync(CancellationToken ct) => FindCoreAsync(forceRefresh: true, ct);
+
+    private async Task FindCoreAsync(bool forceRefresh, CancellationToken ct)
     {
+        if (IsBusy || IsInspectingQualities)
+        {
+            return;
+        }
+
         DismissToast();
         LoadPresetEpisodesCommand.Cancel();
         if (string.IsNullOrWhiteSpace(SearchTitle))
@@ -325,26 +344,25 @@ public sealed partial class PlaybackViewModel(
             return;
         }
 
-        if (!await ConfirmEnabledAsync())
-        {
-            return;
-        }
-
         IsBusy = true;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(18));
         try
         {
+            if (!await ConfirmEnabledAsync())
+            {
+                return;
+            }
             if (SourcePreference is { } selected && selected != _automatic)
             {
-                await LookupAsync([selected], deadline.Token, reuseRecent: true, allowBrowserRetry: true);
+                await LookupAsync([selected], deadline.Token, reuseRecent: true, allowBrowserRetry: true, forceRefresh: forceRefresh);
                 return;
             }
 
             // Sources are already ordered with presets first. Leave the rest for an explicit switch.
             foreach (var source in Sources.Where(source => !source.IsBrowserOnly))
             {
-                if (await LookupAsync([source], deadline.Token, reuseRecent: true))
+                if (await LookupAsync([source], deadline.Token, reuseRecent: true, forceRefresh: forceRefresh))
                 {
                     break;
                 }

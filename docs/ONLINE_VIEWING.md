@@ -9,6 +9,9 @@ provide in-app lines. Fengche, both Sakura sources, Jibi and Fanqie list episode
 HTTPS streams advertised by the site's player. The `yhdm.one` source checks the published candidates
 for availability first. Failed lines offer **Open episode in browser**. Senzhiwu, Haixing, Qisefan, MuteFun and Dida
 provide browser links for each episode.
+Use **Refresh now** beside the source selector to check for new episodes. It bypasses the
+45-second empty-result cache and the existing episode-list cache. A remembered work ID
+lets AniVault request its detail page directly, and provider cooldowns still apply.
 Use the ↗ beside an episode to open its page at the selected source. If the source only provides
 a stream or a title-level search link, AniVault shows a message when the episode page is unavailable.
 AGE and Bahamut provide website shortcuts. If titles are ambiguous, choose the matching title and
@@ -156,6 +159,7 @@ Switch to another source or update its saved URL if a site stops responding.
 线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。
 如果稀饭动漫 Next 的取址接口返回 HTTP 429，播放器会提示等待时间，并提供本集网页入口。
 等待期间会暂停该来源的请求。日志会分别记录服务端响应与冷却期间被本地拦截的请求。
+来源下拉框旁的「强制刷新」会跳过 45 秒的空结果缓存和已载入的剧集列表缓存。已记住的作品会直接请求详情页，来源冷却仍按服务器时间执行。
 「查找选项和手动链接」可修改搜索词或粘贴直链。
 
 单击播放画面可暂停或继续。播放时鼠标静止两秒，画面上的控制栏和侧栏会隐藏。

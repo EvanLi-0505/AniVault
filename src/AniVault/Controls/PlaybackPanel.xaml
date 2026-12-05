@@ -55,6 +55,9 @@
                     <Button Content="{loc:Loc Playback.ChannelSearch}" Margin="8,0,0,0"
                             Style="{StaticResource Button.Ghost}" Command="{Binding OpenChannelCommand}"
                             Visibility="{Binding HasChannelSearch, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="{loc:Loc Playback.ForceRefresh}" Margin="8,0,0,0"
+                            Style="{StaticResource Button.Ghost}" Command="{Binding RefreshEpisodesCommand}"
+                            ToolTip="{loc:Loc Playback.ForceRefreshHint}" />
                 </WrapPanel>
                 <TextBlock Text="{Binding ResolvedSourceName}" Style="{StaticResource Text.Secondary}" Margin="0,8,0,0"
                            Visibility="{Binding ResolvedSourceName, Converter={StaticResource NotEmptyToVisible}}" />

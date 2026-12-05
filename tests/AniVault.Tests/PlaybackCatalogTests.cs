@@ -339,6 +339,131 @@ public sealed class PlaybackCatalogTests
     }
 
     [Fact]
+    public async Task EmptyLookupExpiresAndRefreshBypassesItFromThePlaybackPanel()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var requests = 0;
+        var clock = new LookupClock();
+        var http = new FakeHttpClientFactory().OnRequest("empty.example", _ =>
+        {
+            requests++;
+            return """{"episodes":[]}""";
+        });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings), timeProvider: clock);
+        await catalog.SaveCustomSourcesAsync([new("Empty", "https://empty.example/search?title={title}")]);
+        var panel = new PlaybackViewModel(catalog, new FakeLauncher(), new FakeNativeLauncher(),
+            new LocalizationService(settings), new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 1);
+        panel.SourcePreference = panel.Sources.Single(source => source.Name == "Empty");
+
+        await panel.FindCommand.ExecuteAsync(null);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal(1, requests);
+        await panel.RefreshEpisodesCommand.ExecuteAsync(null);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal(2, requests);
+        panel.SearchTitle = "Example 2";
+        await panel.FindCommand.ExecuteAsync(null);
+        clock.Now += TimeSpan.FromSeconds(44);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal(3, requests);
+        clock.Now += TimeSpan.FromSeconds(1);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal(4, requests);
+    }
+
+    [Fact]
+    public async Task FailedSearchIsNeverCachedAsAnEmptyLookup()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var requests = 0;
+        var http = new FakeHttpClientFactory().OnResponse("empty.example", _ =>
+        {
+            requests++;
+            return new HttpResponseMessage(requests == 1 ? HttpStatusCode.TooManyRequests : HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"episodes":[]}"""),
+            };
+        });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = new PlaybackSource("Empty", null, "https://empty.example/search?title={title}");
+
+        Assert.True(Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None, reuseRecent: true)).Failed);
+        Assert.False(Assert.Single(await catalog.SearchAsync([source], "Example", CancellationToken.None, reuseRecent: true)).Failed);
+        Assert.Equal(2, requests);
+    }
+
+    [Fact]
+    public async Task UniqueMatchIsRememberedAcrossCatalogsAndAStaleIdFallsBackToTitle()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        const string title = "赛博朋克边缘行者2";
+        var requested = new List<string>();
+        var publishedId = 27226;
+        var http = new FakeHttpClientFactory()
+            .OnRequest("get_list", _ =>
+            {
+                requested.Add("search");
+                return $$$"""{"info":{"rows":[{"vod_id":{{{publishedId}}},"vod_name":"赛博朋克：边缘行者 第二季"}]}}""";
+            })
+            .OnResponse("/GV27226/", _ =>
+            {
+                requested.Add("27226");
+                return publishedId == 27226
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""<a href="/playGV27226-1-1/">01</a>""") }
+                    : new HttpResponseMessage(HttpStatusCode.NotFound);
+            })
+            .OnRequest("/GV27227/", _ =>
+            {
+                requested.Add("27227");
+                return """<a href="/playGV27227-1-1/">01</a>""";
+            })
+            .OnRequest("/GV27228/", _ =>
+            {
+                requested.Add("27228");
+                return """<a href="/playGV27228-1-2/">02</a>""";
+            });
+        PlaybackCatalog NewCatalog() => new(http, settings, new SecureSettingsService(settings));
+        var catalog = NewCatalog();
+        var source = (await catalog.GetSourcesAsync()).Single(item => item.Provider == PlaybackProvider.Girigiri);
+
+        Assert.Single(Assert.Single(await catalog.SearchAsync([source], title, CancellationToken.None, libraryId: 73)).Episodes);
+        Assert.Equal(["search", "27226"], requested);
+        requested.Clear();
+        Assert.Single(Assert.Single(await NewCatalog().SearchAsync([source], title, CancellationToken.None, libraryId: 73)).Episodes);
+        Assert.Equal(["27226"], requested);
+
+        publishedId = 27227;
+        requested.Clear();
+        var recovered = Assert.Single(await NewCatalog().SearchAsync([source], title, CancellationToken.None, libraryId: 73));
+        Assert.Equal("27227", recovered.LoadedPlaylist?.Id);
+        Assert.Equal(["27226", "search", "27227"], requested);
+        requested.Clear();
+        Assert.Single(Assert.Single(await NewCatalog().SearchAsync([source], title, CancellationToken.None, libraryId: 73)).Episodes);
+        Assert.Equal(["27227"], requested);
+
+        requested.Clear();
+        var ambiguous = Assert.Single(await NewCatalog().SearchAsync([source], "赛博朋克边缘行者", CancellationToken.None, libraryId: 73));
+        Assert.Empty(ambiguous.Episodes);
+        Assert.DoesNotContain("27227", requested);
+
+        await catalog.RememberPlaylistAsync(73, source, new("27228", "Manual selection"), CancellationToken.None);
+        requested.Clear();
+        var manual = Assert.Single(await NewCatalog().SearchAsync([source], title, CancellationToken.None, libraryId: 73, forceRefresh: true));
+        Assert.Equal(2, Assert.Single(manual.Episodes).Number);
+        Assert.Equal(["27228"], requested);
+    }
+
+    private sealed class LookupClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public async Task SubscriptionImportsOnlyExplicitBrowserSearchTemplates()
     {
         using var db = new TestDatabase();
