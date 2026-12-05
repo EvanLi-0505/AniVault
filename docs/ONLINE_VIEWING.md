@@ -2,18 +2,21 @@
 
 Open any title and scroll to **Online episodes**, below the local checklist. Press
 **Find episodes** to load a provider's episodes before selecting an episode. Local episode
-placeholders show a reminder when clicked. **Auto match** checks one source at a time, starting
-with presets, and stops when a source returns episodes or titles to choose from.
+placeholders show a reminder when clicked. **Auto match** checks up to two presets in order,
+or up to two enabled sources if there are no usable presets. It stops at the first list of
+episodes or matching titles.
 Selecting a specific source limits lookup to that source. Xifan Anime Next and girigiri
 provide in-app lines. Fengche, both Sakura sources, Jibi and Fanqie list episodes and try direct
 HTTPS streams advertised by the site's player. The `yhdm.one` source checks the published candidates
 for availability first. Failed lines offer **Open episode in browser**. Senzhiwu, Haixing, Qisefan, MuteFun and Dida
 provide browser links for each episode.
 Use **Refresh now** beside the source selector to check for new episodes. It bypasses the
-45-second empty-result cache and the existing episode-list cache. A remembered work ID
+45-second empty-result cache and the episode-list cache. Verified built-in episode lists
+can be reused for 30 minutes, including after restarting AniVault. A remembered work ID
 lets AniVault request its detail page directly, and provider cooldowns still apply.
-Use the ↗ beside an episode to open its page at the selected source. If the source only provides
-a stream or a title-level search link, AniVault shows a message when the episode page is unavailable.
+Use the ↗ beside an episode to open an already known page at the selected source, even before
+finding episodes in the current window. It reads saved pages locally and makes no provider API call.
+If AniVault has never confirmed the address, find the episodes once or use **Open source website**.
 AGE and Bahamut provide website shortcuts. If titles are ambiguous, choose the matching title and
 load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.
@@ -26,6 +29,10 @@ If Xifan's playback URL endpoint returns HTTP 429, the player shows when you can
 and offers the episode's original web page. Further Xifan playback URL requests are held
 until the source's retry time. Xifan title and episode lookups share the cooldown.
 Playback logs record remote responses and requests skipped during the cooldown.
+Xifan and girigiri leave at least one second between source requests. girigiri also leaves
+at least ten seconds between title searches and treats its search interval notice page as
+a cooldown, even when the page arrives with HTTP 200. Opening a title only uses saved episode
+lists for these two providers, including when the preset's automatic lookup is enabled.
 Click the video to pause or resume. While playing, the controls hide after two seconds
 of inactivity. Move the pointer over the player to show them again. Use the pin icon to
 keep the window on top. The lock button hides the controls and leaves the unlock button visible.
@@ -87,7 +94,8 @@ Xifan and girigiri also show a separate API origin. **Restore defaults** restore
 addresses and enables the source.
 
 Mark a source as a preset to keep it at the top of the source picker and listed in the player.
-Enable automatic episode lookup separately to search that source when you open a title.
+Enable automatic episode lookup separately to use that source when you open a title.
+Xifan and girigiri only read a fresh list saved from a previous manual lookup.
 Opening the app restores local settings. Compatible episode lookups try known title aliases and reuse
 successful automatic results for five minutes. For ambiguous matches, select the work and use
 **Load episodes**. AniVault remembers a loaded selection for that title and source. Updating a site's
@@ -150,7 +158,7 @@ Switch to another source or update its saved URL if a site stops responding.
 ## 在线观看与来源配置
 
 打开作品详情，下滑到本地剧集清单下面的「在线观看剧集」。点击「查找剧集」加载后，再选择要播放的一集。
-已知集数的占位按钮会显示为灰色，点击会提示先查找。「自动匹配」从预设开始逐个查询，找到剧集或可选作品就停止。稀饭动漫 Next 和 girigiri
+已知集数的占位按钮会显示为灰色，点击会提示先查找。「自动匹配」按顺序最多查两个预设，没有可用预设时最多查两个已启用的来源，找到剧集或可选作品就停止。稀饭动漫 Next 和 girigiri
 提供软件内播放线路。风车、两个樱花动漫来源、叽哔和番茄会尝试站点播放器公开的 HTTPS 视频直链，
 其中 `yhdm.one` 会先检查候选线路的可用性。线路失败时可以打开本集网页。
 森之屋、海星、七色番、2k 动漫和嘀嗒影视提供逐集网页链接。AGE 和巴哈姆特提供网站入口。
@@ -159,7 +167,9 @@ Switch to another source or update its saved URL if a site stops responding.
 线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。
 如果稀饭动漫 Next 的取址接口返回 HTTP 429，播放器会提示等待时间，并提供本集网页入口。
 等待期间会暂停该来源的请求。日志会分别记录服务端响应与冷却期间被本地拦截的请求。
-来源下拉框旁的「强制刷新」会跳过 45 秒的空结果缓存和已载入的剧集列表缓存。已记住的作品会直接请求详情页，来源冷却仍按服务器时间执行。
+来源下拉框旁的「强制刷新」会跳过 45 秒的空结果缓存和剧集列表缓存。已确认的内置来源剧集列表可复用 30 分钟，重启后也能读取。已记住的作品会直接请求详情页，来源冷却仍按服务器时间执行。
+剧集右侧的 ↗ 会直接打开所选来源已保存的本集网页，打开详情后即使还没查找也能用，点击不会发起片源 API 请求。首次确认本集网址仍需查找剧集，也可使用「打开来源网站」。
+稀饭和 girigiri 的同源请求至少间隔 1 秒，girigiri 的两次标题搜索至少间隔 10 秒。即使网站返回 HTTP 200，识别到搜索间隔提示页也会停止该源的自动尝试并进入冷却。打开详情时，这两个来源的预设只读取本地已保存的剧集。
 「查找选项和手动链接」可修改搜索词或粘贴直链。
 
 单击播放画面可暂停或继续。播放时鼠标静止两秒，画面上的控制栏和侧栏会隐藏。
@@ -199,7 +209,7 @@ HLS、空间不足、初始化超时或线路不支持时使用普通在线播�
 使用逐集接口的内置来源可替换 HTTPS 根地址，原有搜索和播放路径保持适用。稀饭和 girigiri 也可以单独修改 API 地址。
 点「恢复默认」可还原原始地址并重新启用来源。
 勾选「启动后使用此来源预设」后，来源会优先显示在详情页选择框，也会列在播放器的换源列表中。
-再勾选自动查找，可在打开详情时加载能唯一匹配的剧集。软件会尝试作品别名，并短期复用成功结果。
+再勾选自动查找，可在打开详情时加载能唯一匹配的剧集。稀饭和 girigiri 在这一步只使用之前保存的列表。手动查找会尝试作品别名，并短期复用成功结果。
 作品有歧义时选中正确的作品并加载，软件会记住已确认的条目。更换来源地址后会重新匹配。
 某个来源超时后可以继续尝试其他来源，也可以在设置中修改地址或停用。
 

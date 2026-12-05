@@ -21,6 +21,7 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         public readonly SemaphoreSlim Gate = new(1, 1);
         public ProviderAccessException? Blocked;
         public DateTimeOffset NextRequest;
+        public DateTimeOffset NextSearch;
     }
 
     private readonly ConcurrentDictionary<(string Source, bool Media), SourceState> _sources = new();
@@ -50,52 +51,89 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         var host = request.RequestUri!.IdnHost;
         var stage = media ? ProviderStage.Media : operation?.Stage ?? ProviderStage.Metadata;
         var source = media ? host : operation?.Source ?? host;
+        var girigiri = source.StartsWith("playback:Girigiri:", StringComparison.Ordinal);
+        var limitedSource = girigiri || source.StartsWith("playback:Xifan:", StringComparison.Ordinal);
         var state = _sources.GetOrAdd((source, media), static _ => new());
         var started = Stopwatch.GetTimestamp();
         var sent = false;
-        await state.Gate.WaitAsync(ct).ConfigureAwait(false);
+        var gateHeld = false;
+        DateTimeOffset now;
         try
         {
-            var now = _time.GetUtcNow();
-            if (state.Blocked is { } previous)
+            while (true)
             {
-                if (previous.RetryAt > now || previous.StatusCode == HttpStatusCode.Forbidden && !media && operation?.AllowBrowserRetry != true)
+                await state.Gate.WaitAsync(ct).ConfigureAwait(false);
+                gateHeld = true;
+                now = _time.GetUtcNow();
+                if (state.Blocked is { } previous)
                 {
-                    throw new ProviderAccessException(previous.StatusCode!.Value, previous.RetryAt);
+                    if (previous.RetryAt > now || previous.StatusCode == HttpStatusCode.Forbidden && !media && operation?.AllowBrowserRetry != true)
+                    {
+                        throw new ProviderAccessException(previous.StatusCode!.Value, previous.RetryAt);
+                    }
+                    if (previous.StatusCode == HttpStatusCode.TooManyRequests)
+                    {
+                        state.Blocked = null;
+                    }
                 }
-                if (previous.StatusCode == HttpStatusCode.TooManyRequests)
-                {
-                    state.Blocked = null;
-                }
-            }
 
-            if (!media)
-            {
-                var delay = state.NextRequest - now;
+                if (media)
+                {
+                    break;
+                }
+                var searchInterval = girigiri && stage == ProviderStage.Search;
+                var next = searchInterval && state.NextSearch > state.NextRequest ? state.NextSearch : state.NextRequest;
+                var delay = next - now;
                 if (delay > TimeSpan.Zero)
                 {
-                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                    // Waiting for another title search must leave the gate free for episode/playback requests.
+                    state.Gate.Release();
+                    gateHeld = false;
+                    await Task.Delay(delay, _time, ct).ConfigureAwait(false);
+                    continue;
                 }
-                state.NextRequest = _time.GetUtcNow().AddMilliseconds(250);
+                state.NextRequest = now.AddMilliseconds(limitedSource ? 1000 : 250);
+                if (searchInterval)
+                {
+                    state.NextSearch = now.AddSeconds(10);
+                }
+                break;
             }
             sent = true;
             var response = await send(request, ct).ConfigureAwait(false);
+            bool softLimit;
+            try
+            {
+                softLimit = girigiri && response.IsSuccessStatusCode
+                    && string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase)
+                    && IsSearchIntervalNotice(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            }
+            catch
+            {
+                response.Dispose();
+                throw;
+            }
             var blocked = response.StatusCode == HttpStatusCode.Forbidden
                 || response.Headers.TryGetValues("cf-mitigated", out var headers)
                    && headers.Any(value => value.Equals("challenge", StringComparison.OrdinalIgnoreCase));
-            if (response.StatusCode == HttpStatusCode.TooManyRequests || blocked)
+            if (response.StatusCode == HttpStatusCode.TooManyRequests || blocked || softLimit)
             {
                 now = _time.GetUtcNow();
-                var status = blocked && response.StatusCode != HttpStatusCode.TooManyRequests
+                var status = blocked && !softLimit && response.StatusCode != HttpStatusCode.TooManyRequests
                     ? HttpStatusCode.Forbidden : HttpStatusCode.TooManyRequests;
                 var retry = response.Headers.RetryAfter;
-                var seconds = retry?.Delta?.TotalSeconds ?? (status == HttpStatusCode.Forbidden ? 5 : 60);
+                var seconds = retry?.Delta?.TotalSeconds ?? (softLimit ? 10 : status == HttpStatusCode.Forbidden ? 5 : 60);
                 var until = retry?.Date ?? now.AddSeconds(Math.Clamp(seconds, 1, (DateTimeOffset.MaxValue - now).TotalSeconds - 1));
                 if (until <= now)
                 {
                     until = now.AddSeconds(1);
                 }
                 state.Blocked = new ProviderAccessException(status, until);
+                if (softLimit)
+                {
+                    logger.LogInformation("Provider HTTP {Stage} {Host} displayed a search interval notice (status {ResponseStatus}).",
+                        stage, host, (int)response.StatusCode);
+                }
                 response.Dispose();
                 throw new ProviderAccessException(status, until);
             }
@@ -133,8 +171,19 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         }
         finally
         {
-            state.Gate.Release();
+            if (gateHeld)
+            {
+                state.Gate.Release();
+            }
         }
+    }
+
+    private static bool IsSearchIntervalNotice(string html)
+    {
+        var message = WebUtility.HtmlDecode(html);
+        return (message.Contains("不要頻繁操作", StringComparison.Ordinal) || message.Contains("不要频繁操作", StringComparison.Ordinal))
+            && (message.Contains("搜索時間間隔", StringComparison.Ordinal) || message.Contains("搜索时间间隔", StringComparison.Ordinal)
+                || message.Contains("搜尋時間間隔", StringComparison.Ordinal));
     }
 }
 

@@ -464,6 +464,63 @@ public sealed class PlaybackCatalogTests
     }
 
     [Fact]
+    public async Task SavedEpisodePageOpensBeforeLookupAndFreshListReusesNoProviderRequests()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var clock = new LookupClock();
+        var searches = 0;
+        var details = 0;
+        var requests = new FakeHttpClientFactory()
+            .OnRequest("search_animes", _ =>
+            {
+                searches++;
+                return """[{"id":25,"title":"Example Anime"}]""";
+            })
+            .OnRequest("get_anime_detail", _ =>
+            {
+                details++;
+                return """{"sources":[{"name":"Main","episodes":[{"id":77,"kind":"main","episode_number":1}]}]}""";
+            });
+        PlaybackCatalog NewCatalog() => new(requests, settings, new SecureSettingsService(settings), timeProvider: clock);
+        var catalog = NewCatalog();
+        var source = (await catalog.GetSourcesAsync()).Single(item => item.Provider == PlaybackProvider.Xifan);
+        await catalog.SaveBuiltInSourceAsync(source.NameKey!, new(IsPreset: true, AutoLoadEpisodes: true));
+        var browser = new FakeLauncher();
+        var loc = new LocalizationService(settings);
+        PlaybackViewModel NewPanel() => new(NewCatalog(), browser, new FakeNativeLauncher(), loc,
+            new EmptyCache(), new SeasonDownloadLauncher());
+        var panel = NewPanel();
+        await panel.LoadAsync("Example Anime", episodeCount: 1, mediaId: 73);
+        await panel.LoadPresetEpisodesCommand.ExecuteAsync(null);
+        Assert.Equal(0, searches + details);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal(1, searches);
+        Assert.Equal(1, details);
+
+        panel = NewPanel();
+        await panel.LoadAsync("Example Anime", episodeCount: 1, mediaId: 73);
+        await panel.OpenEpisodeWebsiteCommand.ExecuteAsync(Assert.Single(panel.EpisodeChoices));
+        Assert.Equal("/anime/25/play/77", browser.Opened?.AbsolutePath);
+        Assert.False(panel.CanPlayListedEpisodes);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.True(panel.CanPlayListedEpisodes);
+        Assert.Equal(1, details);
+        await panel.RefreshEpisodesCommand.ExecuteAsync(null);
+        Assert.Equal(2, details);
+
+        clock.Now = clock.Now.AddMinutes(31);
+        panel = NewPanel();
+        await panel.LoadAsync("Example Anime", episodeCount: 1, mediaId: 73);
+        await panel.LoadPresetEpisodesCommand.ExecuteAsync(null);
+        Assert.False(panel.CanPlayListedEpisodes);
+        Assert.Equal(2, details);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal(1, searches);
+        Assert.Equal(3, details);
+    }
+
+    [Fact]
     public async Task SubscriptionImportsOnlyExplicitBrowserSearchTemplates()
     {
         using var db = new TestDatabase();
@@ -624,7 +681,7 @@ public sealed class PlaybackCatalogTests
         await panel.OpenChoiceCommand.ExecuteAsync(localChoice);
         Assert.Equal(loc.Text("Playback.FindRequired"), panel.ToastMessage);
         await panel.OpenEpisodeWebsiteCommand.ExecuteAsync(localChoice);
-        Assert.Equal(loc.Text("Playback.FindRequired"), panel.ToastMessage);
+        Assert.Equal(loc.Text("Playback.EpisodeWebsiteNeedsLookup"), panel.ToastMessage);
         Assert.Equal(0, searches);
         Assert.Null(native.Queue);
         Assert.Null(browser.Opened);
@@ -818,6 +875,36 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(["first.fixture.example"], hosts);
         Assert.Equal("First", panel.SelectedSource!.Name);
         Assert.True(panel.CanPlayListedEpisodes);
+    }
+
+    [Fact]
+    public async Task AutoMatchChecksAtMostTwoPresetsAndTheNextOneIsStillSelectable()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var hosts = new List<string>();
+        var http = new FakeHttpClientFactory().OnRequest(".fixture.example", request =>
+        {
+            hosts.Add(request.RequestUri!.Host);
+            return """{"episodes":[]}""";
+        });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        await catalog.SaveCustomSourcesAsync([
+            new("First", "https://first.fixture.example/?title={title}", IsPreset: true),
+            new("Second", "https://second.fixture.example/?title={title}", IsPreset: true),
+            new("Third", "https://third.fixture.example/?title={title}", IsPreset: true)
+        ]);
+        var panel = new PlaybackViewModel(catalog, new FakeLauncher(), new FakeNativeLauncher(),
+            new LocalizationService(settings), new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example", episodeCount: 1);
+
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal(["first.fixture.example", "second.fixture.example"], hosts);
+
+        panel.SourcePreference = panel.Sources.Single(source => source.Name == "Third");
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal("third.fixture.example", hosts[2]);
+        Assert.Equal(3, hosts.Count);
     }
 
     [Fact]

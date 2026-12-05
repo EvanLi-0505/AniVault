@@ -47,6 +47,60 @@ public class ProviderRequestPolicyTests
     }
 
     [Fact]
+    public async Task GirigiriHtmlSearchNoticeStartsSourceCooldownEvenWithHttp200()
+    {
+        var clock = new ManualClock();
+        var policy = new ProviderRequestPolicy(clock);
+        const string source = "playback:Girigiri:api.example";
+        using var searchRequest = new HttpRequestMessage(HttpMethod.Get, "https://api.example/search");
+        using (ProviderRequestPolicy.Begin(source, ProviderStage.Search))
+        {
+            var pause = await Assert.ThrowsAsync<ProviderAccessException>(() =>
+                policy.SendAsync(searchRequest, false, (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<p>請不要頻繁操作，搜索時間間隔為10秒</p>", System.Text.Encoding.UTF8, "text/html"),
+                }), NullLogger.Instance, CancellationToken.None));
+            Assert.Equal(HttpStatusCode.TooManyRequests, pause.StatusCode);
+            Assert.Equal(clock.Now.AddSeconds(10), pause.RetryAt);
+        }
+
+        using var episodeRequest = new HttpRequestMessage(HttpMethod.Get, "https://website.example/detail");
+        using var detail = ProviderRequestPolicy.Begin(source, ProviderStage.Episodes, allowBrowserRetry: true);
+        await Assert.ThrowsAsync<ProviderAccessException>(() =>
+            policy.SendAsync(episodeRequest, false, (_, _) => throw new InvalidOperationException("Cooldown was bypassed."),
+                NullLogger.Instance, CancellationToken.None));
+        clock.Now = clock.Now.AddSeconds(10);
+        using var reply = await policy.SendAsync(episodeRequest, false, Ok, NullLogger.Instance, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+    }
+
+    [Fact]
+    public async Task GirigiriSearchSpacingAllowsEpisodeDetailBetweenSearches()
+    {
+        var clock = new ManualClock();
+        var policy = new ProviderRequestPolicy(clock);
+        const string source = "playback:Girigiri:api.example";
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/search");
+        using var search = ProviderRequestPolicy.Begin(source, ProviderStage.Search);
+        using var first = await policy.SendAsync(request, false, Ok, NullLogger.Instance, CancellationToken.None);
+        using var waitingSearch = new CancellationTokenSource();
+        var pending = policy.SendAsync(request, false, (_, _) => throw new InvalidOperationException("Search was sent too early."),
+            NullLogger.Instance, waitingSearch.Token);
+        clock.Now = clock.Now.AddSeconds(1);
+        using (ProviderRequestPolicy.AtStage(ProviderStage.Episodes))
+        using (var details = await policy.SendAsync(request, false, Ok, NullLogger.Instance, CancellationToken.None)
+                   .WaitAsync(TimeSpan.FromSeconds(2)))
+        {
+            Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+        }
+        waitingSearch.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        clock.Now = clock.Now.AddSeconds(9);
+        using var next = await policy.SendAsync(request, false, Ok, NullLogger.Instance, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+    }
+
+    [Fact]
     public async Task Challenge_Suppresses_Automatic_Requests_And_Allows_Later_Manual_Check()
     {
         var clock = new ManualClock();

@@ -75,15 +75,6 @@
                            Visibility="{Binding Message, Converter={StaticResource NotEmptyToVisible}}" />
                 <ItemsControl ItemsSource="{Binding EpisodeChoices}" Margin="0,10,0,0"
                               Visibility="{Binding HasEpisodeChoices, Converter={StaticResource BoolToVisibility}}">
-                    <ItemsControl.Style>
-                        <Style TargetType="ItemsControl">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding CanPlayListedEpisodes}" Value="False">
-                                    <Setter Property="Opacity" Value="0.5" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ItemsControl.Style>
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
@@ -96,8 +87,16 @@
                                 </Grid.ColumnDefinitions>
                                 <Button Margin="0,0,4,0" HorizontalContentAlignment="Stretch"
                                         Command="{Binding DataContext.OpenChoiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}"
-                                        Style="{StaticResource Button.Ghost}">
+                                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DataContext.CanPlayListedEpisodes, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="False">
+                                                    <Setter Property="Opacity" Value="0.5" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
                                     <DockPanel>
                                         <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource Brush.Primary}" Text="▶">

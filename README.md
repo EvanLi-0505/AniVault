@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前验收版 2.14.0**。作品详情页新增「我的评价」，支持 Markdown 实时预览与 UTF-8 文本导入和导出，同时修复搜索页切换媒体库分类的问题。版本记录见 [开发进度](docs/STATUS.md)。
+> **当前验收版 2.14.1**。保留「我的评价」功能，改进本集网页入口、片源请求节流和侧边栏设置位置。版本记录见 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -42,7 +42,7 @@
 | 便携版 | 解压 ZIP，双击 `AniVault.exe`。内置播放需要同目录下随包提供的 LibVLCSharp DLL 和 `libvlc` 文件夹。 |
 | 安装版 | 运行 Setup EXE，为当前用户安装并创建开始菜单快捷方式。 |
 
-首次运行时选择数据文件夹，用来保存数据库、海报、日志和备份。换电脑时可以复制整个数据文件夹，再在新安装中选择它，也可以通过设置里的备份与恢复迁移。元数据搜索、海报下载和在线观看可在设置中分别控制。启动和浏览本地片库可离线使用。为来源开启详情页自动查找后，进入作品详情会按预设查询来源。
+首次运行时选择数据文件夹，用来保存数据库、海报、日志和备份。换电脑时可以复制整个数据文件夹，再在新安装中选择它，也可以通过设置里的备份与恢复迁移。元数据搜索、海报下载和在线观看可在设置中分别控制。启动和浏览本地片库可离线使用。开启预设自动查找后，进入详情可加载剧集，稀饭和 girigiri 只读取之前保存的列表。
 
 ### 技术架构与实现
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current acceptance build 2.14.0**. Write personal reviews with a live Markdown preview and UTF-8 import and export. This build also fixes sidebar library navigation from Search. See the [development status](docs/STATUS.md).
+> **Current acceptance build 2.14.1**. Improve episode web links and provider pacing, and pin Settings to the bottom of the sidebar. See the [development status](docs/STATUS.md).
 
 ### Features
 
@@ -105,7 +105,7 @@ Get a Windows 10 / 11 x64 build from [GitHub Releases](../../releases). Both pac
 | Portable ZIP | Extract the archive and run `AniVault.exe`. Keep the bundled LibVLCSharp DLLs and `libvlc` folder beside it for playback. |
 | Setup EXE | Install for the current user and add a Start menu shortcut. |
 
-Choose a data folder on first launch. To move your library, copy the folder to the new location or use ZIP backup and restore in Settings. Startup and local browsing work offline. Settings control online metadata, artwork downloads, and online viewing. Opening a title can look up episodes when its preset has been configured to do so.
+Choose a data folder on first launch. To move your library, copy the folder to the new location or use ZIP backup and restore in Settings. Startup and local browsing work offline. Settings control online metadata, artwork downloads, and online viewing. Opening a title can load episodes through its preset. Xifan and girigiri only read previously saved lists in that step.
 
 ### Architecture and data sources
 

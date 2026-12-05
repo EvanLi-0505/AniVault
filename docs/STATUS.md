@@ -1,8 +1,14 @@
 # Implementation status
 
-**2.14.0 is the acceptance build for personal reviews and the sidebar fix.** The user confirmed 2.11.4 compatibility with an older
+**2.14.1 is the acceptance build for episode shortcuts and provider pacing.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.14.1 · Episode shortcuts and provider limits
+
+- Keep Settings at the bottom of the sidebar.
+- Keep episode browser shortcuts active before lookup. Reuse an already confirmed webpage without a source API call. Reuse verified episode lists for 30 minutes.
+- Keep Xifan and girigiri preset opening local, limit Auto match to two sources, give the two providers a shared one-second request gap, and pace girigiri title searches at least ten seconds apart. Honor HTTP 429 and recognize girigiri's HTML search-interval notice.
 
 ## 2.14.0 · Personal reviews and sidebar navigation
 
