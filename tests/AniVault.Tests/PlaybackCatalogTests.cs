@@ -13,6 +13,7 @@ public sealed class PlaybackCatalogTests
     [Theory]
     [InlineData("Playback.Jocy", "https://jcyapp.cn/")]
     [InlineData("Playback.OmoFun", "https://www.omofuna.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
+    [InlineData("Playback.Jiandan", "https://www.jiandandm.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
     public async Task BuiltInBrowserShortcutsHandOffToBrowserWithoutEpisodeRequests(string sourceKey, string expected)
     {
         using var db = new TestDatabase();

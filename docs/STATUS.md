@@ -1,8 +1,12 @@
 # Implementation status
 
-**3.0.0 consolidates the changes shipped locally through 2.14.1.** The user confirmed 2.11.4 compatibility with an older
+**3.0.1 adds Jiandan Anime as a browser search source.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 3.0.1 · Jiandan Anime
+
+- Select Jiandan Anime in Online episodes and open the source website to pass the title to the site's public search. The site handles verification in the browser.
 
 ## 3.0.0 · Cumulative release since 2.2.0
 

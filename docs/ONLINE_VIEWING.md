@@ -17,7 +17,7 @@ lets AniVault request its detail page directly, and provider cooldowns still app
 Use the ↗ beside an episode to open an already known page at the selected source, even before
 finding episodes in the current window. It reads saved pages locally and makes no provider API call.
 If AniVault has never confirmed the address, find the episodes once or use **Open source website**.
-AGE, Bahamut, Jocy, and OmoFun provide website shortcuts. OmoFun opens a browser search using the title.
+AGE, Bahamut, Jocy, OmoFun, and Jiandan Anime provide website shortcuts. OmoFun and Jiandan Anime open a browser search using the title.
 If titles are ambiguous, choose the matching title and
 load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.
@@ -162,7 +162,7 @@ Switch to another source or update its saved URL if a site stops responding.
 已知集数的占位按钮会显示为灰色，点击会提示先查找。「自动匹配」按顺序最多查两个预设，没有可用预设时最多查两个已启用的来源，找到剧集或可选作品就停止。稀饭动漫 Next 和 girigiri
 提供软件内播放线路。风车、两个樱花动漫来源、叽哔和番茄会尝试站点播放器公开的 HTTPS 视频直链，
 其中 `yhdm.one` 会先检查候选线路的可用性。线路失败时可以打开本集网页。
-森之屋、海星、七色番、2k 动漫和嘀嗒影视提供逐集网页链接。AGE、巴哈姆特、囧次元和 OMO 动画共和国提供浏览器入口。OMO 会带入作品名打开网页搜索。
+森之屋、海星、七色番、2k 动漫和嘀嗒影视提供逐集网页链接。AGE、巴哈姆特、囧次元、OMO 动画共和国和简单动漫提供浏览器入口。OMO 和简单动漫会带入作品名打开网页搜索。
 如果名字匹配不唯一，先选择正确的作品，再点「加载剧集」。
 播放器右上角的「换源」按来源分组列出当前集的线路，「剧集」用于切换集数。
 线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。

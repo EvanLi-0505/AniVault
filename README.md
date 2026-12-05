@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前版本 3.0.0**。集中发布自 2.2.0 以来的本地媒体库、在线观看、离线下载、新番时间表和个人评价改进。详见 [中文发布报告](RELEASE_3.0.0.zh-CN.md)、[English release report](RELEASE_3.0.0.en.md) 和 [开发进度](docs/STATUS.md)。
+> **当前版本 3.0.1**。新增「简单动漫」浏览器搜索入口。3.0.0 的累计变更见 [中文发布报告](RELEASE_3.0.0.zh-CN.md)、[English release report](RELEASE_3.0.0.en.md) 和 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current version 3.0.0**. This release brings together the library, online playback, offline downloads, anime schedule, and personal review work since 2.2.0. See the [English release report](RELEASE_3.0.0.en.md), [中文发布报告](RELEASE_3.0.0.zh-CN.md), and [development status](docs/STATUS.md).
+> **Current version 3.0.1**. Adds a Jiandan Anime browser search shortcut. For the cumulative 3.0.0 changes, see the [English release report](RELEASE_3.0.0.en.md), [中文发布报告](RELEASE_3.0.0.zh-CN.md), and [development status](docs/STATUS.md).
 
 ### Features
 
