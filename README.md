@@ -1,215 +1,134 @@
-# AniVault
+<p align="center"><img src="src/AniVault/Resources/Icons/anivault-logo.png" width="104" alt="AniVault 标志"></p>
 
-<img src="src/AniVault/Resources/Icons/anivault-logo.png" alt="AniVault logo" width="96">
+<h1 align="center">AniVault</h1>
 
-[English](#english) · [简体中文](#简体中文)
+<p align="center">
+  离线优先的 Windows 个人影视库，管理番剧、电影和剧集。<br>
+  An offline-first Windows library for anime, movies, and TV.
+</p>
 
-## English
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-lightgrey" alt="Windows 10 / 11">
+  <img src="https://img.shields.io/badge/desktop-WPF%20%2F%20.NET%2010-6957c8" alt="WPF and .NET 10">
+  <img src="https://img.shields.io/badge/data-offline--first-teal" alt="Offline-first">
+</p>
 
-An offline-first personal anime & media library for Windows. Native WPF (.NET 10),
-SQLite storage, no web components, no telemetry. Startup stays offline.
+<p align="center"><a href="#中文">中文</a> · <a href="#english">English</a> · <a href="../../releases">GitHub Releases</a></p>
 
-> Version 2.13.0 — full local library (CRUD, episodes with a per-title hideable checklist, ratings
-> with a guided questionnaire and automatic tiers, watch statuses incl. rewatching plus a
-> "rating to update" list, always-editable category, searchable tags with drag-to-reorder,
-> anime seasons, artwork with an explicit opt-in compression tool), paged poster grids that
-> always end on a full row with jump-to-page and a dedicated Search page (incl. collapsible tag search
-> and a rating-tier filter), optional online metadata search (Bangumi / AniList / Jikan / Kitsu
-> / TMDB / one custom provider) with duplicate detection and multi-select batch import, ZIP
-> backup/restore (older backups are upgraded automatically), Markdown export, single-instance
-> guard, portable packaging + installer, light/dark themes, and full English / 中文 localization.
-> See [docs/STATUS.md](docs/STATUS.md) for the authoritative feature list and
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component conventions.
+<p align="center"><img src="docs/images/home.jpg" width="1000" alt="AniVault 主页，显示媒体库统计、七张高评分海报和继续观看列表"></p>
 
-![AniVault Home showing separate Continue Watching and Rewatching carousels](docs/images/home-2.2.jpg)
+---
 
-AniVault shows its logo and a loading indicator while opening the library. Select
-a title on its detail page to copy it. Use the rating questionnaire and full rubric
-in separate windows alongside the main app.
+## 中文
 
-Library groups Anime, Movies, and TV Series and shows watch statuses as tabs. Home poster rows
-can be dragged horizontally, and the highest-rated carousel adapts to the number of rated titles.
-
-Open **Anime schedule** from Home for weekly airings and upcoming premieres in local time. The
-bundled bangumi-data snapshot works offline and can be refreshed when online metadata is enabled.
-
-## Download & use
-
-Grab the latest build from the [Releases](../../releases) page — no .NET install needed:
-
-- **`AniVault-<version>-win-x64-portable.zip`** — extract anywhere and run `AniVault.exe`.
-- **`AniVault-<version>-Setup.exe`** — per-user installer (no admin prompt) that adds a
-  Start-menu shortcut. It installs the same application files as the ZIP and has no uninstaller.
-
-On first launch, choose a data folder for the database, artwork, logs and backups.
-To update, close AniVault and replace the application files as a set. Keep the `libvlc`
-folder and LibVLCSharp DLLs beside `AniVault.exe` for in-app playback. If you
-move to another folder, select your existing data folder when prompted.
-
-Online metadata search and artwork downloads default to enabled. Change either
-in **Settings → Network / online access**. Online requests start only when you use
-an online feature, such as **Search online** or **Refresh metadata**.
-
-Use the **Online episodes** panel in a title's details to look up and play episodes using
-Xifan Anime Next, girigiri, or a custom source. Choose a source before lookup or let AniVault
-match one automatically. The native player groups lines by provider, shows the outcome of each
-attempted line, supports always on top
-and stays open when you minimize the main window. Providers that require their own web player
-offer browser links. Use **Episode downloads** to check resolutions, choose a destination,
-and open downloaded episodes. **Settings → Playback sources** shows and lets you update or
-disable built-in sources. Save preferred sources as presets and optionally look up their
-episodes when you open a title. The ↗ next to an episode opens its page at the selected source
-when available.
-
-![AniVault streaming the Sintel trailer with sample danmaku and the source panel](docs/images/online-player.jpg)
-
-The native player shows the full duration and a timeline hover preview. Triple-click the
-video to toggle fullscreen. Load a local danmaku XML file or enter a public Bilibili episode
-CID, and choose a density. The source-network panel offers transfer-rate monitoring and
-optional playback precaching for supported video files. Episode downloads can also create a
-single season ZIP after every episode is available.
-See [Online viewing and source configuration](docs/ONLINE_VIEWING.md).
-
-**Removing AniVault** — delete the app folder (plus the shortcut if you used the installer)
-and, if you want the library gone too, your data folder. The only other thing left on the PC is
-a small runtime cache at `%TEMP%\.net\AniVault` (about 10 MB; Settings → Data folder has a
-button that opens it). AniVault writes nothing to the registry.
-
-## Requirements
-
-- Windows 10/11 x64
-- .NET 10 SDK (to build) — <https://dotnet.microsoft.com/download/dotnet/10.0>
-
-## Build & run
-
-```bash
-dotnet build AniVault.slnx
-dotnet run --project src/AniVault
-```
-
-On first launch AniVault asks you to choose a data folder (e.g. `D:\AniVaultData`).
-Everything — database, artwork, logs, backups — lives there, so the app stays portable.
-
-## Test
-
-```bash
-dotnet test AniVault.slnx
-```
-
-## Package
-
-```powershell
-pwsh build/publish.ps1          # expanded into dist/, ZIP into the version archive
-pwsh build/make-installer.ps1   # Setup.exe into the version archive
-```
-
-Local ZIPs and installers are archived in `../AniVault-Backup/V<version>/` beside the
-repository. `dist/` keeps the current expanded build. The tag-triggered workflow collects
-release packages in its own `dist/` and attaches them to the release.
-See [dist/README.md](dist/README.md).
-
-## Project layout
-
-```
-AniVault.slnx
-src/AniVault/          WPF application (net10.0-windows)
-  Models/              Entities + enums
-  Data/                DbContext, EF configurations, migrations, initializer
-  Services/            Paths, settings, media/tag CRUD, dialogs, navigation, logging,
-                       single-instance guard, theme + localization services
-    Backup/            ZIP backup / restore
-    Export/            Markdown library export (pluggable writers)
-  Metadata/            Online metadata providers (Bangumi/AniList/Jikan/
-                       Kitsu/TMDB/custom), search + import + duplicate detection, gated
-                       behind an explicit button and a settings switch (never automatic)
-  Playback/            Online source lookup, playback queues and launchers
-  Composition/         DI registration, one Add<X>Services extension method per subsystem
-  ViewModels/          MVVM view models (CommunityToolkit.Mvvm)
-  Views/               XAML views and dialog windows
-  Controls/            Reusable UserControls (MediaCard, MediaRow, StatusBadge, RatingBadge,
-                       RatingStars, EmptyState, TagChip, FilterPanel, SearchBox)
-  Resources/           Light/dark themes, control styles, en/zh string tables, rating rubric
-  Utilities/           Converters, enum display labels, image loading, markdown rendering
-tests/AniVault.Tests/  xUnit tests for the offline business logic
-build/                 Packaging scripts (publish, installer, icon)
-dist/                  Build artifacts (git-ignored; go to GitHub Releases)
-docs/                  Architecture & status notes
-.github/workflows/     CI (build+test) and Release (tag v* -> artifacts)
-```
-
-## License
-
-AniVault is released under the [MIT License](LICENSE). See the
-[playback component notices](licenses/THIRD-PARTY-NOTICES.txt) for the included VLC libraries.
-Posters shown in the screenshot belong to their respective rights holders.
-The playback screenshot uses the [Sintel trailer](https://studio.blender.org/projects/sintel/),
-© Blender Foundation, Creative Commons Attribution.
-
-## 简体中文
-
-面向 Windows 的离线优先个人影视库，用于管理番剧、电影和剧集。采用原生 WPF（.NET 10）和 SQLite，
-片库保存在本机。
-
-![AniVault 在线播放《Sintel》预告片，显示弹幕和换源面板](docs/images/online-player.jpg)
+> **当前开发版 2.13.1**。新番时间表支持离线排期和手动更新，本版调整了搜索输入、空片库首页和标签筛选。版本记录见 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
-- 按标题、标签、观看状态、评级和播出季度浏览个人片库。
-- 记录每集观看进度、收藏和备注。使用评分问卷生成个人评分，也可标记「评分待更新」。
-- 主页分别展示「继续观看」和「二刷中」。作品详情里的标题和原名可以选中复制。
-- 评分问卷和完整评分标准可以与主窗口并排使用。启动时会显示 AniVault 标志及加载提示。
-- 可从 Bangumi、AniList、Jikan、Kitsu、TMDB 或自定义提供方查找作品，支持多选导入和可选的海报下载。
-- 支持 ZIP 备份与恢复、Markdown 导出、深浅主题及中英文切换。
-- 2.5.0 内置稀饭动漫 Next 和 girigiri。详情页可直接点集数查找并播放，播放器按来源分组显示可切换的线路。
-- 2.6.0 可折叠在线观看列表、下载剧集离线观看。单击播放画面可暂停，播放时控制栏会在鼠标静止两秒后隐藏。
-- 2.7.0 支持查找前选源、按片源提供的分辨率下载、播放器置顶和锁定。樱花动漫和风车动漫提供逐集网页入口，AGE 和巴哈姆特可在浏览器中打开。
-- 2.8.0 增加独立的剧集下载窗口和右下角全屏图标。最小化主窗口时播放器继续播放。新增樱花动漫（yhdm.one）、叽哔、森之屋、番茄、海星和七色番的剧集查找。
-- 2.9.0 修复切源时列表闪白，纵向显示来源与线路状态。设置里的「播放源管理」支持查看原地址、换域名、停用和恢复内置来源。
-- 2.10.0 支持保存来源预设和在打开详情时自动查找剧集。播放器「换源」显示预设线路和当前可用状态。
-- 2.11.0 支持弹幕、进度条悬停预览、三击全屏、可选全集 ZIP、实时接收速率和播放预缓存。新增 2k 动漫、嘀嗒影视，以及手动导入的 Animeko 搜索入口。
-- 2.11.1 修复勾选特效报错，区分 HLS 媒体读取速率和实际网络接收速率。
-- 2.11.2 修复切换或关闭播放器时 VLC 视频可能另开窗口的问题。稀饭取址接口限流时会提示等待时间，并提供本集网页入口。
-- 2.11.3 修复旧线路卡住后无法换源或重新打开剧集的问题。详情页每集旁的 ↗ 可打开当前信源的本集网页。
-- 2.11.4 增加备份恢复回滚，修复在线预览可能串条目，收紧 API 凭据和超时处理。查找剧集支持单源查询与按需加载，并记录分阶段播放日志。
-- 2.12.0 新增独立搜索页和媒体库观看状态标签，主页海报支持左键拖动，高评分轮播会适配作品数量，并修复主题资源导致的启动错误。
-- 2.13.0 新增「新番时间表」与新番预告，带离线排期快照和手动更新。主页轮播扩展至七张海报，支持松手后的惯性滑动，媒体库恢复竖版海报。
+- **管理片库**。按番剧、电影和剧集整理作品，记录观看状态、逐集进度、二刷、个人评分、收藏和备注。评分问卷可生成分数，作品也可标记「评分待更新」。
+- **搜索与浏览**。独立搜索页可以组合媒体类型、观看状态、时间、评分和标签。主页展示可拖动的高评分海报轮播、继续观看和二刷列表。
+- **在线补全资料**。搜索作品、批量导入、下载海报或刷新元数据。刷新会保留本地评分、备注、标签和观看进度。
+- **观看与下载**。详情页可按集查找线路，用内置 VLC 播放、切源、加载弹幕或下载可用剧集。也可以点击集数旁的图标打开来源的本集网页。在线播放取决于来源的当前可用性。 [在线观看与来源配置](docs/ONLINE_VIEWING.md)
+- **新番时间表**。查看本周和接下来五周的播出排期，以及未来 90 天已有首播日期的作品。随软件提供离线快照，可手动更新。周期推算和待定时间会明确标注。
+- **保存与迁移**。数据保存在自己选定的文件夹。支持 ZIP 备份与恢复、Markdown 导出，以及深浅主题和中英文切换。
 
-### 下载与使用
+### 下载与运行
 
-在 [GitHub Releases](../../releases) 下载，支持 Windows 10/11 x64，无需另装 .NET。
+从 [GitHub Releases](../../releases) 下载 Windows 10 / 11 x64 版本。发布包已捆绑 .NET 运行时。
 
-- **便携 ZIP** `AniVault-<版本>-win-x64-portable.zip`，解压后运行 `AniVault.exe`。
-- **安装程序** `AniVault-<版本>-Setup.exe`，为当前用户安装并创建开始菜单快捷方式，无需管理员权限。
+| 版本 | 用法 |
+| --- | --- |
+| 便携版 | 解压 ZIP，双击 `AniVault.exe`。内置播放需要同目录下随包提供的 LibVLCSharp DLL 和 `libvlc` 文件夹。 |
+| 安装版 | 运行 Setup EXE，为当前用户安装并创建开始菜单快捷方式。 |
 
-首次启动时选择数据文件夹，数据库、海报、日志和备份均保存在其中。升级时先关闭 AniVault，
-再一起替换程序文件。请把 `libvlc` 文件夹和 LibVLCSharp DLL 与 `AniVault.exe` 放在同一目录，
-以便使用内置播放器。如果换了程序位置，在提示时选回原数据文件夹。
+首次运行时选择数据文件夹，用来保存数据库、海报、日志和备份。换电脑时可以复制整个数据文件夹，再在新安装中选择它，也可以通过设置里的备份与恢复迁移。元数据搜索、海报下载和在线观看可在设置中分别控制。启动和浏览本地片库可离线使用。为来源开启详情页自动查找后，进入作品详情会按预设查询来源。
 
-在线检索和海报下载默认开启，可在 **设置 → 网络 / 在线访问** 中独立关闭。
-只有在使用「在线搜索」或「刷新元数据」等在线功能时，软件才会发出相应请求。
+### 技术架构与实现
 
-「允许在线观看」默认勾选。作品详情页可自动查找各剧集接口、切换来源，也可添加自己使用的网站。
-详见 [在线观看与来源配置](docs/ONLINE_VIEWING.md#在线观看与来源配置)。
+| 层 | 实现 |
+| --- | --- |
+| 界面 | .NET 10 和原生 WPF/XAML。共用控件、主题资源和中英文字符串由界面层维护。 |
+| 状态与导航 | CommunityToolkit.Mvvm 将页面状态和命令放在 ViewModel。导航通过 DataTemplate 将 ViewModel 映射到视图。 |
+| 持久化 | EF Core 管理 SQLite 和迁移。媒体库使用本地组合筛选和分页，海报路径相对于数据文件夹保存。ZIP 恢复先校验数据库，再应用备份。 |
+| 在线功能 | 提供方适配器将检索结果统一为内部模型。集数查找按来源返回候选线路，选中线路后再解析媒体地址。LibVLCSharp 负责原生播放。 |
+| 验证与交付 | xUnit 覆盖业务逻辑。WPF 启动检查遍历页面和常用窗口。PowerShell 打包便携版，Inno Setup 构建安装程序。 |
 
-移除软件时可删除程序文件夹和安装时创建的快捷方式。在 **设置 → 数据文件夹** 中可以打开数据文件夹
-和运行时缓存目录 `%TEMP%\.net\AniVault`，便于定位需要保留或清理的文件。
+[架构说明](docs/ARCHITECTURE.md) · [开发进度](docs/STATUS.md)
+
+### 在线 API 与数据源
+
+| 提供方 | AniVault 如何使用 |
+| --- | --- |
+| Bangumi v0、AniList GraphQL | 检索番剧资料，按各提供方可用字段导入标题、简介和海报。 [Bangumi API](https://bangumi.github.io/api/) · [AniList 适配器](src/AniVault/Metadata/Providers/AniListProvider.cs) |
+| Jikan v4、Kitsu JSON:API | 补充番剧资料检索。Jikan 是 MyAnimeList 的非官方只读接口。 [Jikan API](https://docs.api.jikan.moe/) · [Kitsu API](https://kitsu.docs.apiary.io/) |
+| TMDB v3 | 检索电影、剧集及海报，需要用户自己的 API Key。 [TMDB API](https://developer.themoviedb.org/reference/intro/getting-started) |
+| 自定义 REST | 在设置中配置一个元数据提供方及其字段映射。 [架构说明](docs/ARCHITECTURE.md) |
+| bangumi-data | 从公开 JSON 读取播出排期，随软件附带精简快照。 [数据集与 CC BY 4.0 授权](https://github.com/bangumi-data/bangumi-data) |
+| 剧集来源与弹幕 | 来源适配器使用对应站点的接口或网页查找剧集。弹幕可读取本地 XML，也可通过公开的 Bilibili CID 加载。 [来源说明](docs/ONLINE_VIEWING.md) |
 
 ### 从源码构建
 
-使用 Windows x64 和 .NET 10 SDK。
+需要 Windows x64 和 .NET 10 SDK。构建安装包时还需要 Inno Setup。
 
 ```powershell
 dotnet build AniVault.slnx -c Release
 dotnet test AniVault.slnx -c Release
+dotnet run --project src/AniVault
 pwsh build/publish.ps1
 pwsh build/make-installer.ps1
 ```
 
-本地打包后，[dist/](dist/README.md) 保留当前解压版，ZIP 和安装包归档到
-`../AniVault-Backup/V<版本>/`。安装包构建需要 Inno Setup。模块约定和版本记录分别见
-[架构说明](docs/ARCHITECTURE.md) 和 [实施状态](docs/STATUS.md)。
+本地打包后，[dist/](dist/README.md) 保留当前解压版，ZIP 和 Setup EXE 归档到 `../AniVault-Backup/V<版本>/`。
 
-### 许可证
+---
 
-AniVault 采用 [MIT 许可证](LICENSE)。随包 VLC 库的许可见[播放组件声明](licenses/THIRD-PARTY-NOTICES.txt)。
-主页截图中的作品海报归各自权利人所有。播放截图使用 [《Sintel》预告片](https://studio.blender.org/projects/sintel/)，版权归 Blender Foundation，采用 CC BY 许可。
+## English
+
+> **Current development build 2.13.1**. The anime schedule supports offline browsing and manual refresh. This update polishes search inputs, the empty home page, and tag filters. See the [development status](docs/STATUS.md).
+
+### Features
+
+- **Organize your library.** Track anime, movies, and TV with per-episode progress, rewatching, ratings, favorites, and notes. Use the rating questionnaire or mark titles for a later rating.
+- **Search and browse.** Combine media type, watch status, dates, ratings, and tags. Drag the poster rows on Home to browse highest-rated titles, continue watching, or find rewatches.
+- **Import metadata.** Search online, import several titles at once, and optionally download artwork. Metadata updates preserve personal ratings, notes, tags, and watch progress.
+- **Watch and download.** Look up episodes, switch sources, load danmaku, or use the native VLC player. When an episode page is available, open it directly on the source’s website. Playback and downloads depend on source availability. [Online viewing guide](docs/ONLINE_VIEWING.md)
+- **Browse the anime schedule.** The bundled snapshot covers the current and next five weeks of airings and shows dated premieres in the next 90 days. A manual refresh updates the snapshot.
+- **Keep your data local.** Choose where to store your SQLite library, artwork, logs, and backups. Export to Markdown or restore a ZIP backup. Light and dark themes and English and Chinese are available.
+
+### Download and run
+
+Get a Windows 10 / 11 x64 build from [GitHub Releases](../../releases). Both packages bundle the .NET runtime.
+
+| Edition | How to run |
+| --- | --- |
+| Portable ZIP | Extract the archive and run `AniVault.exe`. Keep the bundled LibVLCSharp DLLs and `libvlc` folder beside it for playback. |
+| Setup EXE | Install for the current user and add a Start menu shortcut. |
+
+Choose a data folder on first launch. To move your library, copy the folder to the new location or use ZIP backup and restore in Settings. Startup and local browsing work offline. Settings control online metadata, artwork downloads, and online viewing. Opening a title can look up episodes when its preset has been configured to do so.
+
+### Architecture and data sources
+
+AniVault uses native WPF on .NET 10, CommunityToolkit.Mvvm for page state and commands, and EF Core with SQLite for persistence and migrations. Provider adapters normalize search results. Episode lookups return source lines and resolve the media address when a line is selected. LibVLCSharp handles native playback. ZIP restore validates the SQLite backup before applying it. [Architecture](docs/ARCHITECTURE.md)
+
+Metadata comes from Bangumi v0, AniList GraphQL, Jikan v4, Kitsu JSON:API, TMDB v3, or a configured REST provider. TMDB uses your own API key. The schedule uses a bundled and manually refreshable bangumi-data snapshot. The player can load local XML danmaku or fetch it for a public Bilibili CID. [Metadata adapters](src/AniVault/Metadata/Providers) · [Schedule data](https://github.com/bangumi-data/bangumi-data) · [Playback sources](docs/ONLINE_VIEWING.md)
+
+### Build from source
+
+Use Windows x64 and the .NET 10 SDK, plus Inno Setup to build an installer.
+
+```powershell
+dotnet build AniVault.slnx -c Release
+dotnet test AniVault.slnx -c Release
+dotnet run --project src/AniVault
+pwsh build/publish.ps1
+pwsh build/make-installer.ps1
+```
+
+The expanded local build goes to [dist/](dist/README.md). Local ZIP and Setup files go to `../AniVault-Backup/V<version>/`.
+
+### 许可证 / License
+
+AniVault 使用 [MIT 许可证](LICENSE)。排期数据和播放器组件的授权见 [第三方声明](licenses/THIRD-PARTY-NOTICES.txt)。截图中的海报归各自权利人所有。
+
+AniVault is licensed under the [MIT License](LICENSE). See [third-party notices](licenses/THIRD-PARTY-NOTICES.txt) for the schedule data and playback components. Poster artwork belongs to the respective rights holders.

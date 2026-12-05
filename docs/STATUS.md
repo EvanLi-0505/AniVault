@@ -1,8 +1,14 @@
 # Implementation status
 
-**2.13.0 is the local anime schedule and UI test build.** The user confirmed 2.11.4 compatibility with an older
+**2.13.1 is the local UI polish build.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.1 · Search and empty state polish
+
+- Hide placeholder text when a search or new-tag field receives focus and restore it when the field is empty and unfocused.
+- Center the empty-library card below the Home totals. Use a small filled triangle to show whether the Search tag filters are expanded.
+- Refresh the bilingual README with a new Home screenshot, the current offline and online features, and the technical architecture and data sources.
 
 ## 2.13.0 · Anime schedule and Home refinement
 
