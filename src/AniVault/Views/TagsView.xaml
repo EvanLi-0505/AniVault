@@ -28,7 +28,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- New-tag input: icon + text, with a watermark shown while empty. The TextBox
+            <!-- New-tag input: icon + text, with a placeholder shown before focus. The TextBox
                  is borderless/transparent so it blends into the surrounding themed Border. -->
             <Border Grid.Column="0" Background="{DynamicResource Brush.SurfaceAlt}"
                     BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
@@ -45,14 +45,28 @@
                         <TextBox x:Name="NewTagBox" Text="{Binding NewTagName, UpdateSourceTrigger=PropertyChanged}"
                                  BorderThickness="0" Background="Transparent" FontSize="14"
                                  Padding="0,0,10,0" VerticalContentAlignment="Center"
-                                 ToolTip="{loc:Loc Tags.NewPlaceholder}">
+                                 ToolTip="{loc:Loc Tags.NewPlaceholder}"
+                                 AutomationProperties.Name="{loc:Loc Tags.NewPlaceholder}">
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Return" Command="{Binding CreateTagCommand}" />
                             </TextBox.InputBindings>
                         </TextBox>
-                        <TextBlock Text="{loc:Loc Tags.NewPlaceholder}" Style="{StaticResource Text.Muted}"
-                                   VerticalAlignment="Center" IsHitTestVisible="False"
-                                   Visibility="{Binding NewTagName, Converter={StaticResource EmptyToVisible}}" />
+                        <TextBlock Text="{loc:Loc Tags.NewPlaceholder}" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Text, ElementName=NewTagBox}" Value="" />
+                                                <Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=NewTagBox}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </Grid>
                 </Grid>
             </Border>

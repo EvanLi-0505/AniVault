@@ -20,8 +20,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
     <!-- Product / version metadata (shown in the EXE properties and About text) -->
-    <Version>2.13.0</Version>
-    <InformationalVersion>2.13.0</InformationalVersion>
+    <Version>2.13.1</Version>
+    <InformationalVersion>2.13.1</InformationalVersion>
     <Product>AniVault</Product>
     <Company>AniVault</Company>
     <Authors>AniVault</Authors>

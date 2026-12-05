@@ -65,7 +65,7 @@
             </ItemsControl>
 
             <!-- Empty state -->
-            <controls:EmptyState Title="{loc:Loc Home.EmptyTitle}" Margin="0,24,0,0" HorizontalAlignment="Left"
+            <controls:EmptyState Title="{loc:Loc Home.EmptyTitle}" Margin="0,24,0,0" HorizontalAlignment="Center"
                                  Message="{loc:Loc Home.EmptyMessage}"
                                  Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
 

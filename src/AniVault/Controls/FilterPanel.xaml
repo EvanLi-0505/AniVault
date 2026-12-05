@@ -96,8 +96,20 @@
                     <Button DockPanel.Dock="Left" Style="{StaticResource Button.Ghost}" Padding="9,3"
                             Command="{Binding ToggleCollapsedCommand}" AutomationProperties.Name="{loc:Loc Filter.Tags}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="⌄" Width="14" Visibility="{Binding IsCollapsed, Converter={StaticResource BoolToVisibility}}" />
-                            <TextBlock Text="⌃" Width="14" Visibility="{Binding IsCollapsed, Converter={StaticResource InverseBoolToVisibility}}" />
+                            <Path Data="M 0,0 L 8,0 L 4,5 Z" Fill="{DynamicResource Brush.TextSecondary}"
+                                  Margin="0,0,6,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCollapsed}" Value="False">
+                                                <Setter Property="RenderTransform">
+                                                    <Setter.Value><RotateTransform Angle="180" /></Setter.Value>
+                                                </Setter>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
                             <TextBlock Text="{loc:Loc Filter.Tags}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding SelectedTagCount, StringFormat=' · {0}'}" Foreground="{DynamicResource Brush.TextMuted}"
                                        Visibility="{Binding SelectedTagCount, Converter={StaticResource PositiveToVisible}}" />

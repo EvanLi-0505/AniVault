@@ -34,10 +34,24 @@
                          AutomationProperties.Name="{Binding Placeholder, ElementName=Root}"
                          VerticalContentAlignment="Center" ToolTip="{Binding Placeholder, ElementName=Root}"
                          PreviewKeyDown="OnInputPreviewKeyDown" />
-                <TextBlock Text="{Binding Placeholder, ElementName=Root}" Style="{StaticResource Text.Muted}"
+                <TextBlock Text="{Binding Placeholder, ElementName=Root}"
                            FontSize="{Binding FontSize, ElementName=Root}"
-                           VerticalAlignment="Center" IsHitTestVisible="False"
-                           Visibility="{Binding Text, ElementName=Root, Converter={StaticResource EmptyToVisible}}" />
+                           VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Text, ElementName=Input}" Value="" />
+                                        <Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=Root}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </Grid>
             <Button Grid.Column="2" Content="✕" Style="{StaticResource Button.Ghost}" BorderThickness="0"
                     Padding="8,0" MinWidth="0" Margin="0,0,2,0" VerticalAlignment="Stretch"
