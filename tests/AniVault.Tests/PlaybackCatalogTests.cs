@@ -10,6 +10,33 @@ namespace AniVault.Tests;
 
 public sealed class PlaybackCatalogTests
 {
+    [Theory]
+    [InlineData("Playback.Jocy", "https://jcyapp.cn/")]
+    [InlineData("Playback.OmoFun", "https://www.omofuna.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
+    public async Task BuiltInBrowserShortcutsHandOffToBrowserWithoutEpisodeRequests(string sourceKey, string expected)
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var requests = 0;
+        var http = new FakeHttpClientFactory().OnRequest(".cn", _ => { requests++; return ""; })
+            .OnRequest(".com", _ => { requests++; return ""; });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var browser = new FakeLauncher();
+        var panel = new PlaybackViewModel(catalog, browser, new FakeNativeLauncher(), new LocalizationService(settings),
+            new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("轻松熊", episodeCount: 1);
+        var source = panel.Sources.Single(source => source.NameKey == sourceKey);
+        Assert.True(source.IsBrowserOnly);
+        panel.SourcePreference = source;
+
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Empty(panel.Episodes);
+        Assert.Null(browser.Opened);
+        await panel.OpenChannelCommand.ExecuteAsync(null);
+        Assert.Equal(expected, browser.Opened?.AbsoluteUri);
+        Assert.Equal(0, requests);
+    }
+
     [Fact]
     public async Task Disabled_Blocks_Feed_Requests_And_Browser_Launch()
     {

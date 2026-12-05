@@ -122,6 +122,8 @@ public sealed partial class PlaybackCatalog(
         new("Dida", null, null, "https://www.didahd.xyz/search/-------------.html?wd={title}&submit=", "Playback.Dida", PlaybackProvider.Dida),
         new("AGE Anime", null, null, "https://www.age.tv/", "Playback.Age"),
         new("Bahamut Anime Crazy", null, null, "https://ani.gamer.com.tw/search.php?keyword={title}", "Playback.Bahamut"),
+        new("Jocy", null, null, "https://jcyapp.cn/", "Playback.Jocy"),
+        new("OmoFun", null, null, "https://www.omofuna.com/search/{title}-------------.html", "Playback.OmoFun"),
         new("Bilibili", null, null, "https://www.bilibili.com/anime/", "Playback.Bilibili"),
         new("Muse Asia", "UCGbshtvS9t-8CW11W7TooQg", null),
         new("Ani-One Asia", "UC0wNSTMWIL3qaorLx0jie6A", null),
