@@ -70,18 +70,40 @@ Source: "{#SourcePlayer}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: igno
 Source: "{#SourcePlayer}\LGPL-2.1.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModelId}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModelId}"; Tasks: desktopicon
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModelId}"; Check: IsStandardInstall
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModelId}"; Tasks: desktopicon; Check: IsStandardInstall
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent; Check: IsStandardInstall
 
 ; --- Upgrading over a build from before 1.9.1, which still shipped an uninstaller ---
 [InstallDelete]
-Type: files; Name: "{app}\unins000.exe"
-Type: files; Name: "{app}\unins000.dat"
-Type: files; Name: "{group}\{cm:UninstallProgram,{#AppName}}.lnk"
+Type: files; Name: "{app}\unins000.exe"; Check: IsStandardInstall
+Type: files; Name: "{app}\unins000.dat"; Check: IsStandardInstall
+Type: files; Name: "{group}\{cm:UninstallProgram,{#AppName}}.lnk"; Check: IsStandardInstall
 
 [Registry]
 ; Drop the old "Installed apps" entry, which would otherwise point at the removed uninstaller.
-Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{9C2B7B1E-6E7C-4E2E-9E4B-6D3A1B7F5A20}_is1"; Flags: deletekey
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{9C2B7B1E-6E7C-4E2E-9E4B-6D3A1B7F5A20}_is1"; Flags: deletekey; Check: IsStandardInstall
+
+[Code]
+function IsStandardInstall: Boolean;
+begin
+  Result := ExpandConstant('{param:ANIVAULTQA|0}') <> '1';
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Destination: String;
+  TempDirectory: String;
+begin
+  Result := '';
+  if IsStandardInstall then
+    Exit;
+
+  Destination := RemoveBackslashUnlessRoot(ExpandFileName(WizardDirValue));
+  TempDirectory := RemoveBackslashUnlessRoot(ExpandFileName(ExpandConstant('{%TEMP}')));
+  if (CompareText(ExtractFileDir(Destination), TempDirectory) <> 0) or
+     DirExists(Destination) or FileExists(Destination) then
+    Result := 'AniVault setup testing requires /DIR to point to a new folder directly inside %TEMP%.';
+end;

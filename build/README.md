@@ -33,6 +33,27 @@ version's `PreviousBuilds/`.
 The GitHub release workflow passes `-ReleaseOutput` to both scripts to collect its packages and
 checksums from `dist/`.
 
+## Local installer smoke test
+
+Use `/ANIVAULTQA=1` with an installer built from the current script. This installs the same
+payload in a new folder directly under `%TEMP%` and skips Start menu and desktop shortcuts,
+legacy upgrade cleanup, and automatic launch. Use an isolated Windows environment for
+testing older installers that do not support this switch or for testing actual shortcut
+creation and upgrades.
+
+```powershell
+$setup = Resolve-Path -LiteralPath (Read-Host 'Path to Setup.exe freshly compiled from this checkout')
+$qaDir = Join-Path $env:TEMP "anivault-setup-qa-$([guid]::NewGuid().ToString('N'))"
+$process = Start-Process -FilePath $setup.Path -ArgumentList @(
+    '/ANIVAULTQA=1', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART',
+    "/DIR=`"$qaDir`"", "/LOG=`"$qaDir.log`""
+) -Wait -PassThru -WindowStyle Hidden
+if ($process.ExitCode -ne 0) { throw "Setup failed. See $qaDir.log" }
+Get-Item -LiteralPath (Join-Path $qaDir 'AniVault.exe')
+```
+
+After verifying the files, remove the temporary installation folder.
+
 ## Notes
 
 - `PublishTrimmed` is **off**: trimming is unsupported for WPF.
