@@ -15,6 +15,8 @@ namespace AniVault;
 /// </summary>
 public partial class App
 {
+    private bool _crashDialogPending;
+
     private void SetupGlobalExceptionHandlers()
     {
         // Surface XAML data-binding failures in the log (they are otherwise silent).
@@ -41,24 +43,38 @@ public partial class App
         _recentUiExceptions = now - _lastUiException > TimeSpan.FromMinutes(2) ? 1 : _recentUiExceptions + 1;
         _lastUiException = now;
 
-        // A burst of failures means the app is probably wedged — offer a clean restart.
-        if (_recentUiExceptions >= 5)
+        if (_crashDialogPending || now - _lastCrashDialog < TimeSpan.FromSeconds(5))
         {
-            _recentUiExceptions = 0;
-            if (MessageBox.Show(Loc("Crash.RestartPrompt"), "AniVault",
-                    MessageBoxButton.YesNo, MessageBoxImage.Error) == MessageBoxResult.Yes)
-            {
-                RestartSelf();
-            }
-
             return;
         }
 
-        // Otherwise: a quiet "kept running" note, rate-limited so a repeating fault can't spam it.
-        if (now - _lastCrashDialog > TimeSpan.FromSeconds(5))
+        // Let WPF finish the failing layout pass before opening a modal dispatcher frame.
+        _crashDialogPending = true;
+        _ = Dispatcher.InvokeAsync(ShowCrashDialog, DispatcherPriority.Background);
+    }
+
+    private void ShowCrashDialog()
+    {
+        try
         {
-            _lastCrashDialog = now;
-            MessageBox.Show(Loc("Crash.Continue"), "AniVault", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (_recentUiExceptions >= 5)
+            {
+                _recentUiExceptions = 0;
+                if (MessageBox.Show(Loc("Crash.RestartPrompt"), "AniVault",
+                        MessageBoxButton.YesNo, MessageBoxImage.Error) == MessageBoxResult.Yes)
+                {
+                    RestartSelf();
+                }
+            }
+            else
+            {
+                MessageBox.Show(Loc("Crash.Continue"), "AniVault", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            _lastCrashDialog = DateTimeOffset.UtcNow;
+            _crashDialogPending = false;
         }
     }
 

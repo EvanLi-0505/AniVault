@@ -1,8 +1,14 @@
 # Implementation status
 
-**2.13.1 is the local UI polish build.** The user confirmed 2.11.4 compatibility with an older
+**2.13.2 is the local playback UI fix.** The user confirmed 2.11.4 compatibility with an older
 save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
 on hold. See `CLAUDE.md` for project constraints.
+
+## 2.13.2 · Player lists and schedule headings
+
+- Use a native ListBoxItem template for source, episode, and subtitle rows. The 2.13.1 playback log showed successful stream-address resolution, 19 UI exceptions from the Button style on list rows, then VLC decoding and clean shutdown.
+- Show a single crash prompt at a time and defer it until the dispatcher can finish layout.
+- Display the weekday before the date on schedule headings in Chinese and English.
 
 ## 2.13.1 · Search and empty state polish
 

@@ -169,6 +169,7 @@ public sealed partial class AnimeScheduleViewModel(
         }
 
         var zone = TimeZoneInfo.Local;
+        var languageCulture = CultureInfo.GetCultureInfo(loc.Current == AppLanguage.Chinese ? "zh-Hans" : "en-US");
         var today = AnimeSchedule.LocalDate(DateTimeOffset.UtcNow, zone);
         var week = AnimeSchedule.MondayOf(today).AddDays(7 * _weekOffset);
         PeriodLabel = IsPremiereView
@@ -180,7 +181,7 @@ public sealed partial class AnimeScheduleViewModel(
             .ThenBy(entry => entry.Time ?? TimeOnly.MaxValue)
             .ThenBy(entry => entry.Title.OriginalTitle, StringComparer.CurrentCulture)
             .GroupBy(entry => entry.Date)
-            .Select(group => new AnimeScheduleDay(group.Key.ToString("D", CultureInfo.CurrentCulture),
+            .Select(group => new AnimeScheduleDay(string.Format(languageCulture, loc.Text("Schedule.DayHeading"), group.Key),
                 group.Select(ToRow).ToArray()))
             .ToArray();
     }

@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前开发版 2.13.1**。新番时间表支持离线排期和手动更新，本版调整了搜索输入、空片库首页和标签筛选。版本记录见 [开发进度](docs/STATUS.md)。
+> **当前开发版 2.13.2**。修复播放器来源和线路列表的显示与报错，时间表按星期加日期显示。版本记录见 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current development build 2.13.1**. The anime schedule supports offline browsing and manual refresh. This update polishes search inputs, the empty home page, and tag filters. See the [development status](docs/STATUS.md).
+> **Current development build 2.13.2**. This update fixes rendering errors in the player’s source lists and puts the weekday first on schedule headings. See the [development status](docs/STATUS.md).
 
 ### Features
 

@@ -296,6 +296,7 @@
   "Schedule.ThisWeek": "本周",
   "Schedule.Next": "下一周",
   "Schedule.DateRange": "{0:d} 至 {1:d}",
+  "Schedule.DayHeading": "{0:ddd} · {0:yyyy年M月d日}",
   "Schedule.SnapshotDate": "资料读取于 {0:g}",
   "Schedule.Projected": "周期推算",
   "Schedule.TimeUnknown": "时间待定",

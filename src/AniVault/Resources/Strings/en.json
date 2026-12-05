@@ -296,6 +296,7 @@
   "Schedule.ThisWeek": "This week",
   "Schedule.Next": "Next week",
   "Schedule.DateRange": "{0:d} – {1:d}",
+  "Schedule.DayHeading": "{0:dddd} · {0:MMM d, yyyy}",
   "Schedule.SnapshotDate": "Data retrieved {0:g}",
   "Schedule.Projected": "Estimated",
   "Schedule.TimeUnknown": "Time pending",
