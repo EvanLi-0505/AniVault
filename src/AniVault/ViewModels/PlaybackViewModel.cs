@@ -332,7 +332,7 @@ public sealed partial class PlaybackViewModel(
             }
         }
         ApplyLookupResults(results);
-        return results.Any(result => result.Episodes.Count > 0 || result.Playlists.Count > 0);
+        return results.Any(result => result.Episodes.Count > 0);
     }
 
     private int? LibraryLookupId => _mediaId > 0 && SearchTitle.Trim() == _libraryTitle ? _mediaId : null;

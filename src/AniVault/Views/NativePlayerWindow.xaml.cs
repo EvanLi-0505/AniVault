@@ -38,7 +38,8 @@ public partial class NativePlayerWindow : Window
     private readonly NativePlaybackEntry _start;
     private readonly NativePlaybackQueue _queue;
     private readonly Dictionary<PlaybackSource, PlaybackResult> _loadedSources = new();
-    private bool _loadingSource;
+    private CancellationTokenSource? _selectionRequest;
+    private PlaybackLineItem? _lookupItem;
     private readonly ILocalizationService? _loc;
     private readonly ILogger? _logger;
     private Task _retirement = Task.CompletedTask;
@@ -103,7 +104,7 @@ public partial class NativePlayerWindow : Window
     internal bool IsClosing => _closed;
     internal Task WhenHidden => _windowHidden.Task;
     internal Task WhenClosed => _windowClosed.Task;
-    internal Func<NativePlayerWindow, NativePlaybackEntry, NativePlaybackLine, Uri?, Task<bool>>? RecoverPlaybackAsync { get; init; }
+    internal Func<NativePlayerWindow, NativePlaybackEntry, NativePlaybackLine, Uri?, CancellationToken, Task<bool>>? RecoverPlaybackAsync { get; init; }
 
     internal void RestorePlaybackState(NativePlayerWindow previous, NativePlaybackLine line, Uri? uncachedAddress)
     {
@@ -249,8 +250,12 @@ public partial class NativePlayerWindow : Window
             return;
         }
 
-        if (line == _line)
+        if (line == _line && (_switching || _session is not null))
         {
+            if (!_switching)
+            {
+                _selectionRequest?.Cancel();
+            }
             return;
         }
 
@@ -262,25 +267,65 @@ public partial class NativePlayerWindow : Window
         await PlayLineAsync(line);
     }
 
+    private CancellationTokenSource BeginSelectionRequest(PlaybackLineItem? lookupItem = null)
+    {
+        var previous = _selectionRequest;
+        var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _selectionRequest = request;
+        ClearLookupProgress();
+        _lookupItem = lookupItem;
+        _switching = lookupItem is null;
+        previous?.Cancel();
+        return request;
+    }
+
+    private void ClearLookupProgress()
+    {
+        if (_lookupItem is { Status: PlaybackLineStatus.Connecting } item)
+        {
+            item.Status = PlaybackLineStatus.Unchecked;
+        }
+        _lookupItem = null;
+    }
+
+    private void FinishSelectionRequest(CancellationTokenSource request)
+    {
+        if (!ReferenceEquals(_selectionRequest, request))
+        {
+            return;
+        }
+        _selectionRequest = null;
+        ClearLookupProgress();
+        _switching = false;
+        if (!_closed)
+        {
+            UpdatePlaybackControls(null, EventArgs.Empty);
+        }
+    }
+
     private async Task LoadSourceAsync(PlaybackSource source, NativePlaybackEntry entry, PlaybackLineItem item)
     {
-        if (_loadingSource || _switching)
+        if (_closed || ReferenceEquals(_lookupItem, item) && _selectionRequest?.IsCancellationRequested == false)
         {
             return;
         }
 
-        _loadingSource = true;
+        var wasOpeningLine = _switching;
+        using var request = BeginSelectionRequest(item);
+        if (wasOpeningLine)
+        {
+            SetLineStatus(PlaybackLineStatus.Unchecked);
+            _ended = _line is not null;
+            SetStatus(null);
+        }
         item.Status = PlaybackLineStatus.Connecting;
         try
         {
-            var results = await _catalog.SearchAsync([source], _queue.Title, _lifetime.Token,
-                _queue.LookupAliases, _queue.LibraryId, reuseRecent: true);
-            if (_closed)
-            {
-                return;
-            }
+            var results = await _catalog.SearchAsync([source], _queue.Title, request.Token,
+                _queue.LookupAliases, _queue.LibraryId, reuseRecent: true, requiredEpisode: entry.Episode.Number);
+            request.Token.ThrowIfCancellationRequested();
             _loadedSources[source] = results.FirstOrDefault() ?? new PlaybackResult(source, [], [], Failed: true);
-            if (ReferenceEquals(Episodes.SelectedItem, entry) && !_switching)
+            if (ReferenceEquals(Episodes.SelectedItem, entry))
             {
                 PopulateLines(entry, _line, _line);
             }
@@ -291,29 +336,29 @@ public partial class NativePlayerWindow : Window
                     : Text("Playback.SourceBrowserRequired");
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (!_closed)
+            if (!request.IsCancellationRequested)
             {
                 item.Status = PlaybackLineStatus.Failed;
                 _logger?.LogWarning("Playback source lookup failed with {Failure}.", ex.GetType().Name);
             }
         }
-        finally { _loadingSource = false; }
+        finally { FinishSelectionRequest(request); }
     }
 
     private async Task PlayLineAsync(NativePlaybackLine? line, bool allowPrecache = true, Uri? resolvedAddress = null)
     {
-        if (_switching || _closed)
+        if (_closed)
         {
             return;
         }
 
-        _switching = true;
+        using var request = BeginSelectionRequest();
+        var token = request.Token;
         var phase = "StreamAddress";
         var phaseStart = Stopwatch.GetTimestamp();
-        Lines.IsEnabled = Episodes.IsEnabled = false;
         try
         {
             var retiring = RetirePlayerAsync();
@@ -336,39 +381,30 @@ public partial class NativePlayerWindow : Window
             SetStatus("Player.Buffering");
             try
             {
-                await retiring.WaitAsync(TimeSpan.FromSeconds(5), _lifetime.Token);
+                await retiring.WaitAsync(TimeSpan.FromSeconds(5), token);
             }
             catch (TimeoutException)
             {
                 _logger?.LogWarning("VLC did not release its video surface within five seconds of switching.");
-                if (!_closed && Episodes.SelectedItem is NativePlaybackEntry entry && RecoverPlaybackAsync is { } recover
-                    && await recover(this, entry, line, resolvedAddress))
+                if (!token.IsCancellationRequested && Episodes.SelectedItem is NativePlaybackEntry entry
+                    && RecoverPlaybackAsync is { } recover && await recover(this, entry, line, resolvedAddress, token))
                 {
                     return;
                 }
-                if (_closed)
-                {
-                    return;
-                }
+                token.ThrowIfCancellationRequested();
                 _ended = true;
                 SetLineStatus(PlaybackLineStatus.Failed);
                 SetStatus("Player.StoppingPrevious");
                 return;
             }
-            if (_closed)
-            {
-                return;
-            }
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            token.ThrowIfCancellationRequested();
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(8));
             phaseStart = Stopwatch.GetTimestamp();
             var address = resolvedAddress ?? (IsOffline
                 ? await Task.Run(() => GetOfflineAddress(line.Stream.Url), deadline.Token).WaitAsync(deadline.Token)
                 : await _catalog.ResolveStreamAsync(line.Stream, deadline.Token).WaitAsync(deadline.Token));
-            if (_closed)
-            {
-                return;
-            }
+            token.ThrowIfCancellationRequested();
 
             if (address is null)
             {
@@ -388,8 +424,8 @@ public partial class NativePlayerWindow : Window
                 return;
             }
 
-            var cached = await TryPrecacheAsync(address, line.Stream, allowPrecache);
-            if (_closed)
+            var cached = await TryPrecacheAsync(address, line.Stream, allowPrecache, token);
+            if (token.IsCancellationRequested)
             {
                 if (cached is not null)
                 {
@@ -457,9 +493,14 @@ public partial class NativePlayerWindow : Window
             });
             _ = StartMediaAsync(session, _engine, address, line.Stream);
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is VLCException or DllNotFoundException
                                    or EntryPointNotFoundException or BadImageFormatException)
         {
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
             LogPlaybackStage("VlcDecode", phaseStart, ex.GetType().Name);
             _logger?.LogWarning("VLC startup failed: {Failure}", ex.GetType().Name);
             _ = RetirePlayerAsync();
@@ -467,16 +508,19 @@ public partial class NativePlayerWindow : Window
             SetLineStatus(PlaybackLineStatus.Failed);
             SetStatus("Player.EngineFailed");
         }
-        catch (ProviderAccessException ex) when (!_closed)
+        catch (ProviderAccessException ex)
         {
-            LogPlaybackStage(phase, phaseStart, FormattableString.Invariant($"HTTP {(int)ex.StatusCode!}"));
-            ShowProviderFailure(ex);
+            if (!token.IsCancellationRequested)
+            {
+                LogPlaybackStage(phase, phaseStart, FormattableString.Invariant($"HTTP {(int)ex.StatusCode!}"));
+                ShowProviderFailure(ex);
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
                                    or InvalidDataException or UnauthorizedAccessException or RegexMatchTimeoutException
                                    or OperationCanceledException)
         {
-            if (!_closed)
+            if (!token.IsCancellationRequested)
             {
                 var reason = ex switch
                 {
@@ -490,12 +534,7 @@ public partial class NativePlayerWindow : Window
         }
         finally
         {
-            _switching = false;
-            if (!_closed)
-            {
-                Lines.IsEnabled = Episodes.IsEnabled = true;
-                UpdatePlaybackControls(null, EventArgs.Empty);
-            }
+            FinishSelectionRequest(request);
         }
     }
 
@@ -696,8 +735,8 @@ public partial class NativePlayerWindow : Window
         AutomationProperties.SetName(PlayPause, action);
         PlayPause.ToolTip = action;
         PlayPause.IsEnabled = !_switching && _openingSince is null && (session is not null || _ended && _line is not null);
-        Previous.IsEnabled = !_switching && Episodes.SelectedIndex > 0;
-        Next.IsEnabled = !_switching && Episodes.SelectedIndex >= 0 && Episodes.SelectedIndex < Episodes.Items.Count - 1;
+        Previous.IsEnabled = Episodes.SelectedIndex > 0;
+        Next.IsEnabled = Episodes.SelectedIndex >= 0 && Episodes.SelectedIndex < Episodes.Items.Count - 1;
     }
 
     private static string FormatTime(long milliseconds)

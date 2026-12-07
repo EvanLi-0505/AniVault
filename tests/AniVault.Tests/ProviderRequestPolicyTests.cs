@@ -148,6 +148,28 @@ public class ProviderRequestPolicyTests
     }
 
     [Fact]
+    public async Task Canceling_The_Last_Waiter_Cancels_The_Shared_Provider_Operation()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var flight = new SharedProviderOperation<string, int>();
+        using var caller = new CancellationTokenSource();
+        var result = flight.RunAsync("episode", async token =>
+        {
+            using var registration = token.Register(() => canceled.TrySetResult());
+            started.SetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return 0;
+        }, caller.Token);
+
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        caller.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => result);
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(42, await flight.RunAsync("episode", _ => Task.FromResult(42), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Metadata_Deadline_Includes_Reading_The_Body()
     {
         var http = new ProviderHttp(new SlowBodyFactory(), "Fixture");

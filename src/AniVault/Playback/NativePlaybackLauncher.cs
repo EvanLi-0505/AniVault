@@ -75,8 +75,8 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
     {
         var window = new NativePlayerWindow(queue, entry, catalog, browser, logger, danmaku, precache)
         {
-            RecoverPlaybackAsync = (current, nextEntry, nextLine, address) =>
-                RecoverAsync(current, queue, nextEntry, nextLine, address),
+            RecoverPlaybackAsync = (current, nextEntry, nextLine, address, token) =>
+                RecoverAsync(current, queue, nextEntry, nextLine, address, token),
         };
         if (previous is not null && line is not null)
         {
@@ -123,7 +123,7 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
     }
 
     private async Task<bool> RecoverAsync(NativePlayerWindow previous, NativePlaybackQueue queue,
-        NativePlaybackEntry entry, NativePlaybackLine line, Uri? uncachedAddress)
+        NativePlaybackEntry entry, NativePlaybackLine line, Uri? uncachedAddress, CancellationToken token)
     {
         if (!ReferenceEquals(_window, previous) || !await _opening.WaitAsync(0))
         {
@@ -131,7 +131,8 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
         }
         try
         {
-            if ((!queue.IsOffline && !await catalog.IsEnabledAsync()) || !previous.IsVisible || previous.IsClosing)
+            if ((!queue.IsOffline && !await catalog.IsEnabledAsync()) || token.IsCancellationRequested ||
+                !previous.IsVisible || previous.IsClosing)
             {
                 return false;
             }

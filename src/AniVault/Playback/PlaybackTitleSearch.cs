@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace AniVault.Playback;
 
-internal static class PlaybackTitleSearch
+internal static partial class PlaybackTitleSearch
 {
     private const uint TraditionalChinese = 0x04000000;
     private const uint SimplifiedChinese = 0x02000000;
@@ -28,6 +30,53 @@ internal static class PlaybackTitleSearch
         return string.Concat(ToTraditional(normalized).Where(char.IsLetterOrDigit)).ToUpperInvariant();
     }
 
+    internal static (string Series, int? Season) SeasonTitle(string title)
+    {
+        var key = MatchKey(title);
+        var suffix = WrittenSeason().Match(key);
+        if (!suffix.Success && (key.Any(character => character is >= '\u3040' and <= '\u9fff')
+            || SeparatedNumber().IsMatch(title.Normalize(NormalizationForm.FormKC).TrimEnd())))
+        {
+            suffix = BareSeason().Match(key);
+        }
+        if (!suffix.Success)
+        {
+            return (key, null);
+        }
+
+        var numeral = suffix.Groups["number"].Value;
+        var number = int.TryParse(numeral, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : "一二三四五六七八九十".IndexOf(numeral, StringComparison.Ordinal) + 1;
+        return (suffix.Groups["series"].Value, number);
+    }
+
+    internal static IEnumerable<(PlaybackPlaylist Playlist, int Rank)> RankMatches(string title,
+        IReadOnlyList<string> aliases, IEnumerable<PlaybackPlaylist> candidates)
+    {
+        var key = MatchKey(title);
+        var primary = SeasonTitle(title);
+        var aliasKeys = aliases.Select(SeasonTitle)
+            .Where(alias => alias.Series.Length > 0 && (primary.Season is null || alias.Season == primary.Season))
+            .ToHashSet();
+
+        foreach (var candidate in candidates.DistinctBy(playlist => playlist.Id))
+        {
+            var candidateKey = SeasonTitle(candidate.Title);
+            if (key.Length > 0 && MatchKey(candidate.Title) == key)
+            {
+                yield return (candidate, 0);
+            }
+            else if (primary.Series.Length > 0 && primary == candidateKey)
+            {
+                yield return (candidate, 1);
+            }
+            else if (aliasKeys.Contains(candidateKey))
+            {
+                yield return (candidate, 2);
+            }
+        }
+    }
+
     internal static string? ChineseKeyword(string title)
     {
         var prefix = string.Concat(title.TakeWhile(IsHan).Take(4));
@@ -38,6 +87,15 @@ internal static class PlaybackTitleSearch
         => title.Any(character => character is >= '\u3040' and <= '\u30ff');
 
     private static bool IsHan(char character) => character is >= '\u3400' and <= '\u9fff';
+
+    [GeneratedRegex(@"^(?<series>.+?)(?:第(?<number>[1-9][0-9]?|[一二三四五六七八九十])[季期]|SEASON(?<number>[1-9][0-9]?))$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex WrittenSeason();
+
+    [GeneratedRegex(@"^(?<series>.{2,}?)(?<![0-9])(?<number>[1-9])$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex BareSeason();
+
+    [GeneratedRegex(@"\s[1-9]$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex SeparatedNumber();
 
     internal static string ToSimplified(string value) => MapChinese(value, SimplifiedChinese);
 

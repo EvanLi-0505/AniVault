@@ -835,8 +835,75 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(["赛博", title, traditional, japanese], queries);
         Assert.Equal("42", result.LoadedPlaylist?.Id);
         Assert.Single(result.Episodes);
-        Assert.Equal("42", Assert.Single(PlaybackCatalog.ExactMatches(title, [],
-            [new("41", "賽博朋克：邊緣行者"), new("42", traditional)])).Id);
+        Assert.Equal("42", Assert.Single(PlaybackTitleSearch.RankMatches(title, [],
+            [new("41", "賽博朋克：邊緣行者"), new("42", traditional)])).Playlist.Id);
+    }
+
+    [Fact]
+    public async Task Girigiri_Loads_The_Primary_Season_Title_Before_Matching_Aliases()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var details = new List<string>();
+        var http = new FakeHttpClientFactory()
+            .On("get_list", """
+                {"info":{"rows":[{"vod_id":41,"vod_name":"赛博朋克：边缘行者"},
+                                 {"vod_id":43,"vod_name":"Cyberpunk: Edgerunners 2"},
+                                 {"vod_id":42,"vod_name":"赛博朋克：边缘行者第二季"}]}}
+                """)
+            .OnRequest("/GV42/", request =>
+            {
+                details.Add(request.RequestUri!.AbsolutePath);
+                return """<a href="/playGV42-1-1/">01</a>""";
+            })
+            .OnRequest("/GV43/", request =>
+            {
+                details.Add(request.RequestUri!.AbsolutePath);
+                return """<a href="/playGV43-1-1/">01</a>""";
+            });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(source => source.Provider == PlaybackProvider.Girigiri);
+
+        var result = Assert.Single(await catalog.SearchAsync([source], "赛博朋克：边缘行者第二季",
+            CancellationToken.None, ["Cyberpunk: Edgerunners 2", "赛博朋克：边缘行者"]));
+
+        Assert.Equal("42", result.LoadedPlaylist?.Id);
+        Assert.Equal(1, Assert.Single(result.Episodes).Number);
+        Assert.Equal(["/GV42/"], details);
+    }
+
+    [Fact]
+    public async Task Girigiri_Only_Tries_A_Same_Season_Alias_If_The_Requested_Episode_Is_Missing()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var details = new List<string>();
+        var http = new FakeHttpClientFactory()
+            .On("get_list", """
+                {"info":{"rows":[{"vod_id":41,"vod_name":"Cyberpunk: Edgerunners"},
+                                 {"vod_id":42,"vod_name":"赛博朋克：边缘行者第二季"},
+                                 {"vod_id":43,"vod_name":"Cyberpunk: Edgerunners 2"}]}}
+                """)
+            .OnRequest("/GV", request =>
+            {
+                var path = request.RequestUri!.AbsolutePath;
+                details.Add(path);
+                return path switch
+                {
+                    "/GV42/" => """<a href="/playGV42-1-1/">01</a>""",
+                    "/GV43/" => """<a href="/playGV43-1-2/">02</a>""",
+                    _ => throw new InvalidOperationException("The first season is not a candidate."),
+                };
+            });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(source => source.Provider == PlaybackProvider.Girigiri);
+
+        var result = Assert.Single(await catalog.SearchAsync([source], "赛博朋克：边缘行者第二季",
+            CancellationToken.None, ["Cyberpunk: Edgerunners", "Cyberpunk: Edgerunners 2"], requiredEpisode: 2));
+
+        Assert.Equal("43", result.LoadedPlaylist?.Id);
+        Assert.Equal(2, Assert.Single(result.Episodes).Number);
+        Assert.Equal(["/GV42/", "/GV43/"], details);
     }
 
     [Theory]

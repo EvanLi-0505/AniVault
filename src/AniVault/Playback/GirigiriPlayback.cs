@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using static AniVault.Playback.PlaybackCatalog;
+using static AniVault.Playback.PlaybackTitleSearch;
 
 namespace AniVault.Playback;
 
@@ -13,7 +14,7 @@ internal static partial class GirigiriPlayback
     private const string SearchPath = "api.php/Vod/get_list?offset=0&limit=24&vod_name=";
 
     public static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
-        IReadOnlyList<string> knownAliases, CancellationToken ct)
+        IReadOnlyList<string> knownAliases, CancellationToken ct, int? requiredEpisode)
     {
         var phrase = title.Split(['，', ',', '、', '。', '！', '？'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault(part => part.Length >= 4);
@@ -46,40 +47,13 @@ internal static partial class GirigiriPlayback
                     matches.Add(match);
                 }
             }
-            if (ExactMatches(title, aliases, matches, SeasonKey).Length > 0)
+            if (RankMatches(title, aliases, matches).Any())
             {
                 break;
             }
         }
         return await LoadExactMatchAsync(source, title, aliases, matches,
-            (id, token) => GetEpisodesAsync(client, source, id, token), ct, SeasonKey);
-    }
-
-    private static string SeasonKey(string title)
-    {
-        var (series, season) = SeasonTitle(title);
-        return season is { } number ? FormattableString.Invariant($"{series}#{number}") : series;
-    }
-
-    private static (string Series, int? Season) SeasonTitle(string title)
-    {
-        var key = PlaybackTitleSearch.MatchKey(title);
-        var suffix = WrittenSeason().Match(key);
-        if (!suffix.Success && (key.Any(character => character is >= '\u3040' and <= '\u9fff')
-            || SeparatedNumber().IsMatch(title.Normalize(NormalizationForm.FormKC).TrimEnd())))
-        {
-            suffix = BareSeason().Match(key);
-        }
-        if (!suffix.Success)
-        {
-            return (key, null);
-        }
-
-        var numeral = suffix.Groups["number"].Value;
-        var number = int.TryParse(numeral, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed
-            : "一二三四五六七八九十".IndexOf(numeral, StringComparison.Ordinal) + 1;
-        return (suffix.Groups["series"].Value, number);
+            (id, token) => GetEpisodesAsync(client, source, id, token), ct, requiredEpisode);
     }
 
     private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, PlaybackSource source, string title, CancellationToken ct)
@@ -181,15 +155,6 @@ internal static partial class GirigiriPlayback
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(ct);
     }
-
-    [GeneratedRegex(@"^(?<series>.+?)(?:第(?<number>[1-9][0-9]?|[一二三四五六七八九十])[季期]|SEASON(?<number>[1-9][0-9]?))$", RegexOptions.CultureInvariant, 500)]
-    private static partial Regex WrittenSeason();
-
-    [GeneratedRegex(@"^(?<series>.{2,}?)(?<![0-9])(?<number>[1-9])$", RegexOptions.CultureInvariant, 500)]
-    private static partial Regex BareSeason();
-
-    [GeneratedRegex(@"\s[1-9]$", RegexOptions.CultureInvariant, 500)]
-    private static partial Regex SeparatedNumber();
 
     [GeneratedRegex("""class="anthology-tab[^"]*">\s*<div[^>]*>(.*?)</div>""", RegexOptions.Singleline, 500)]
     private static partial Regex LineTabs();

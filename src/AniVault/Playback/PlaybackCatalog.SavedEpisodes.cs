@@ -26,7 +26,7 @@ public sealed partial class PlaybackCatalog
         {
             var key = PlaylistKey(libraryId, source);
             var manual = DeserializeRemembered<PlaybackPlaylist>(await settings.GetAsync(key, ct));
-            return await ReadSavedEpisodesAsync(source, key, title, string.Join('\n', aliases), manual?.Id, freshOnly, ct);
+            return await ReadSavedEpisodesAsync(source, key, title, aliases, manual?.Id, freshOnly, ct);
         }
         catch (SqliteException)
         {
@@ -35,13 +35,15 @@ public sealed partial class PlaybackCatalog
     }
 
     private async Task<PlaybackResult?> ReadSavedEpisodesAsync(PlaybackSource source, string key, string title,
-        string aliases, string? manualId, bool freshOnly, CancellationToken ct)
+        IReadOnlyList<string> aliases, string? manualId, bool freshOnly, CancellationToken ct)
     {
         try
         {
             var saved = DeserializeRemembered<SavedEpisodeList>(await settings.GetAsync(key + ".episodePages", ct));
             if (saved is not { Playlist.Id.Length: > 0, Episodes.Count: > 0 and <= 150 }
-                || saved.Title != title || saved.Aliases != aliases || manualId is not null && saved.Playlist.Id != manualId
+                || saved.Title != title || saved.Aliases != string.Join('\n', aliases)
+                || (manualId is not null ? saved.Playlist.Id != manualId
+                    : !PlaybackTitleSearch.RankMatches(title, aliases, [saved.Playlist]).Any())
                 || freshOnly && _time.GetUtcNow() - saved.CheckedAt >= SavedEpisodeLifetime
                 || !HasStableEpisodePages(source, saved.Episodes))
             {

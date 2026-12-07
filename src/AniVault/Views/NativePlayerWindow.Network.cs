@@ -62,7 +62,7 @@ public partial class NativePlayerWindow
         }
     }
 
-    private async Task<IPrecachedMedia?> TryPrecacheAsync(Uri address, PlaybackStream stream, bool allowed)
+    private async Task<IPrecachedMedia?> TryPrecacheAsync(Uri address, PlaybackStream stream, bool allowed, CancellationToken token)
     {
         if (IsOffline || _precache is null || PrecacheMode.IsChecked != true)
         {
@@ -72,7 +72,7 @@ public partial class NativePlayerWindow
         IPrecachedMedia? input = null;
         if (allowed)
         {
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(4));
             try
             {
@@ -85,7 +85,7 @@ public partial class NativePlayerWindow
                 // Direct playback is still available.
             }
         }
-        if (!_closed)
+        if (!token.IsCancellationRequested)
         {
             PrecacheState.Text = Text(input is null ? "Player.PrecacheFallback" : "Player.PrecacheActive");
         }
