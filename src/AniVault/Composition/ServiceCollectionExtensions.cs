@@ -32,6 +32,7 @@ internal static class ServiceCollectionExtensions
     {
         services.AddSingleton<IBootstrapConfigService, BootstrapConfigService>();
         services.AddSingleton<IAppPathService, AppPathService>();
+        services.AddSingleton<ILibraryCacheService, LibraryCacheService>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IMediaEditorService, MediaEditorService>();
@@ -198,6 +199,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<SeasonsViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<SettingsLogsViewModel>();
+        services.AddTransient<SettingsCacheViewModel>();
         services.AddTransient<BackupExportViewModel>();
         services.AddTransient<MetadataSettingsViewModel>();
         services.AddTransient<CustomProviderViewModel>();

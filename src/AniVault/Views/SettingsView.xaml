@@ -123,6 +123,8 @@
                         </StackPanel>
                     </Border>
 
+                    <views:SettingsCacheView DataContext="{Binding Cache}" Margin="0,16,0,0" />
+
                     <!-- Data folder -->
                     <Border Style="{StaticResource Card}" Padding="20" Margin="0,20,0,0">
                         <StackPanel>
@@ -218,17 +220,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
                 <StackPanel MaxWidth="1000">
                     <TextBlock Text="{loc:Loc Settings.Page.Theme}" Style="{StaticResource Text.Heading}" />
-                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc Settings.Theme}" Style="{StaticResource Text.Subheading}" />
-                            <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme}" Width="170"
-                                      HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{loc:Loc Settings.Theme}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" /></DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-                    </Border>
+                    <views:SettingsAppearanceView />
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
@@ -319,21 +311,43 @@
                     <TextBlock Text="{loc:Loc Settings.Page.Downloads}" Style="{StaticResource Text.Heading}" />
                     <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
                         <StackPanel>
-                            <TextBlock Text="{loc:Loc Settings.DownloadDefaults}" Style="{StaticResource Text.Subheading}" />
-                            <TextBlock Text="{loc:Loc Settings.DownloadDefaultsHint}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding DefaultDownloadFolder}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,10,0,4" />
-                            <WrapPanel Margin="0,4,0,8">
-                                <Button Content="{loc:Loc Settings.DownloadFolder}" Command="{Binding PickDefaultDownloadFolderCommand}"
-                                        Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
-                                <Button Content="{loc:Loc Common.Clear}" Command="{Binding ClearDefaultDownloadFolderCommand}" Style="{StaticResource Button.Ghost}" />
+                            <TextBlock Text="{loc:Loc Settings.DownloadLocation}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{loc:Loc Settings.DownloadDefaultsHint}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,14" TextWrapping="Wrap" />
+                            <TextBlock Text="{loc:Loc Settings.DownloadFolder}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,5" />
+                            <TextBox Text="{Binding DefaultDownloadFolder, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                     AutomationProperties.Name="{loc:Loc Settings.DownloadFolder}"
+                                     Visibility="{Binding DefaultDownloadFolder, Converter={StaticResource NotEmptyToVisible}}" />
+                            <TextBlock Text="{loc:Loc Settings.DownloadFolderUnset}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                                       Visibility="{Binding DefaultDownloadFolder, Converter={StaticResource EmptyToVisible}}" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Content="{loc:Loc Settings.DownloadChangeFolder}" Command="{Binding PickDefaultDownloadFolderCommand}"
+                                        Style="{StaticResource Button.Ghost}" Margin="0,0,8,6" />
+                                <Button Content="{loc:Loc Settings.DownloadOpenFolder}" Command="{Binding OpenDefaultDownloadFolderCommand}"
+                                        Style="{StaticResource Button.Ghost}" Margin="0,0,8,6" />
+                                <Button Content="{loc:Loc Common.Clear}" Command="{Binding ClearDefaultDownloadFolderCommand}"
+                                        Style="{StaticResource Button.Ghost}" Margin="0,0,0,6" />
                             </WrapPanel>
-                            <CheckBox Content="{loc:Loc Settings.DownloadReuseFolder}" IsChecked="{Binding ReuseDownloadFolder}" />
-                            <CheckBox Content="{loc:Loc Settings.DownloadArchive}" IsChecked="{Binding ArchiveDownloads}" />
-                            <Button Content="{loc:Loc Common.Save}" Command="{Binding SaveDownloadDefaultsCommand}"
-                                    Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding DownloadSettingsMessage}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <CheckBox Content="{loc:Loc Settings.DownloadReuseFolder}" IsChecked="{Binding ReuseDownloadFolder}" Margin="0,10,0,0" />
+                            <StackPanel Margin="0,10,0,0" Visibility="{Binding ReuseDownloadFolder, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{loc:Loc Settings.DownloadLastFolder}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,5" />
+                                <TextBox Text="{Binding LastDownloadFolder, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                         AutomationProperties.Name="{loc:Loc Settings.DownloadLastFolder}"
+                                         Visibility="{Binding LastDownloadFolder, Converter={StaticResource NotEmptyToVisible}}" />
+                                <TextBlock Text="{loc:Loc Settings.DownloadLastFolderUnset}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                                           Visibility="{Binding LastDownloadFolder, Converter={StaticResource EmptyToVisible}}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,14,0,14">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.DownloadOptions}" Style="{StaticResource Text.Subheading}" />
+                            <CheckBox Content="{loc:Loc Settings.DownloadArchive}" IsChecked="{Binding ArchiveDownloads}" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Button Content="{loc:Loc Settings.DownloadSave}" Command="{Binding SaveDownloadDefaultsCommand}"
+                            Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding DownloadSettingsMessage}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
             </ScrollViewer>
         </TabItem>

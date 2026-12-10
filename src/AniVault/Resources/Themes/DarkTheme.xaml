@@ -55,6 +55,15 @@
     <SolidColorBrush x:Key="Brush.StatusOnHold" Color="{StaticResource Color.StatusOnHold}" />
     <SolidColorBrush x:Key="Brush.StatusDropped" Color="{StaticResource Color.StatusDropped}" />
     <SolidColorBrush x:Key="Brush.StatusRewatching" Color="{StaticResource Color.StatusRewatching}" />
+    <SolidColorBrush x:Key="Brush.CacheThumbnails" Color="#81A3FF" />
+    <SolidColorBrush x:Key="Brush.CacheSchedule" Color="#61C9AD" />
+    <SolidColorBrush x:Key="Brush.CachePlayback" Color="#EBB469" />
+    <SolidColorBrush x:Key="Brush.Accent.Default" Color="{StaticResource Color.Primary}" />
+    <SolidColorBrush x:Key="Brush.Accent.Teal" Color="#54CFBE" />
+    <SolidColorBrush x:Key="Brush.Accent.Green" Color="#96D879" />
+    <SolidColorBrush x:Key="Brush.Accent.Violet" Color="#BAA6FF" />
+    <SolidColorBrush x:Key="Brush.Accent.Rose" Color="#FF9BB3" />
+    <SolidColorBrush x:Key="Brush.Accent.Amber" Color="#FFC675" />
 
     <!-- Shared metrics (kept in every theme dictionary so a swap never loses them) -->
     <CornerRadius x:Key="Radius.Card">10</CornerRadius>

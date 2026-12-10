@@ -99,11 +99,14 @@ Rule of thumb: if a visual pattern appears on two screens, promote it to `Contro
 
 ## Theming
 
-All colours live in `Resources/Themes/{Dark,Light}Theme.xaml` as `Color.*` / `Brush.*` keys —
+Runtime palette colours live in `Resources/Themes/{Dark,Light}Theme.xaml` as `Color.*` / `Brush.*` keys —
 the two dictionaries carry the **same key set**. Never hard-code a colour in a View or Control;
 reference a brush key with `{DynamicResource Brush.*}` so `ThemeService`'s runtime swap works.
 Custom `ControlTemplate`s (see the `ComboBox` in `Resources/Styles/Controls.xaml`) must theme
 every part — the stock templates fall back to system colours that vanish on our surfaces.
+Settings previews use a shared `Appearance.xaml` palette. The saved theme mode, accent, and
+installed font are independent preferences. The font uses a `Font.App` dynamic resource with
+the built-in font stack as fallback.
 
 ## Strings & localization
 
@@ -149,9 +152,15 @@ that contains one.
 | Database | `<data>/Database/AniVault.db` | EF migrations on startup |
 | Artwork | `<data>/{Anime,Movies,TV}/<mediaId>/poster.*` and `backdrop.*` | DB stores the **relative** path; managed only by `ArtworkService` |
 | Poster thumbnails | `<data>/Cache/thumbnails/poster-<mediaId>.jpg` | derived, safe to delete, not backed up |
+| Schedule snapshot | `<data>/Cache/anime-schedule.json` | disposable offline copy of the schedule |
+| Playback precache | `<data>/Cache/OnlinePlayback/<guid>.media` | active files are held open until playback closes |
 | Logs | `<data>/Logs/app.log` | rotates at ~2 MB |
 | Offline download folders | `<data>/Database/OfflinePlayback/<mediaId>.txt` | legacy pointers in `Cache/OfflinePlayback` are read until the library has a restored index |
 | Backups | `<data>/Backups/*.zip` (default target) | user may pick any folder |
+
+Settings measures and clears the three listed cache categories. Playback cleanup covers files
+older than 24 hours, and files that are still in use are skipped. Legacy offline folder pointers
+and the backup staging directory are outside the cache cleanup scope.
 
 ## Backup format
 

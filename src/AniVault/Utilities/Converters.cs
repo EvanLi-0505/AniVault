@@ -1,12 +1,21 @@
 using System;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using AniVault.Models;
 using AniVault.Services;
 
 namespace AniVault.Utilities;
+
+public sealed class StringContentTemplateSelector : DataTemplateSelector
+{
+    public DataTemplate? TextTemplate { get; set; }
+
+    public override DataTemplate? SelectTemplate(object item, DependencyObject container)
+        => item is string ? TextTemplate : null;
+}
 
 /// <summary>Converts a domain enum to its display label.</summary>
 public sealed class EnumLabelConverter : IValueConverter
@@ -19,6 +28,7 @@ public sealed class EnumLabelConverter : IValueConverter
         AnimeSeason season => EnumDisplay.Label(season),
         MediaSortField field => EnumDisplay.Label(field),
         AppTheme theme => LocalizationService.Instance?.Text($"Theme.{theme}") ?? theme.ToString(),
+        AppAccent accent => LocalizationService.Instance?.Text($"Theme.Accent.{accent}") ?? accent.ToString(),
         AppLanguage lang => LocalizationService.Instance?.Text($"Language.{lang}") ?? lang.ToString(),
         _ => value.ToString() ?? string.Empty,
     };

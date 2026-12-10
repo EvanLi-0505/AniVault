@@ -51,6 +51,15 @@
     <SolidColorBrush x:Key="Brush.StatusOnHold" Color="{StaticResource Color.StatusOnHold}" />
     <SolidColorBrush x:Key="Brush.StatusDropped" Color="{StaticResource Color.StatusDropped}" />
     <SolidColorBrush x:Key="Brush.StatusRewatching" Color="{StaticResource Color.StatusRewatching}" />
+    <SolidColorBrush x:Key="Brush.CacheThumbnails" Color="#426DE0" />
+    <SolidColorBrush x:Key="Brush.CacheSchedule" Color="#127A65" />
+    <SolidColorBrush x:Key="Brush.CachePlayback" Color="#AA6618" />
+    <SolidColorBrush x:Key="Brush.Accent.Default" Color="{StaticResource Color.Primary}" />
+    <SolidColorBrush x:Key="Brush.Accent.Teal" Color="#08786B" />
+    <SolidColorBrush x:Key="Brush.Accent.Green" Color="#356B32" />
+    <SolidColorBrush x:Key="Brush.Accent.Violet" Color="#6946C1" />
+    <SolidColorBrush x:Key="Brush.Accent.Rose" Color="#AC305B" />
+    <SolidColorBrush x:Key="Brush.Accent.Amber" Color="#8E531D" />
 
     <CornerRadius x:Key="Radius.Card">10</CornerRadius>
     <CornerRadius x:Key="Radius.Control">6</CornerRadius>

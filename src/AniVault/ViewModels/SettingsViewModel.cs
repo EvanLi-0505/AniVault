@@ -35,6 +35,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private bool _loaded;
 
     [ObservableProperty] private AppTheme _theme;
+    [ObservableProperty] private AppAccent _accent;
+    [ObservableProperty] private string _uiFont = string.Empty;
     [ObservableProperty] private AppLanguage _language;
     [ObservableProperty] private string _dataDirectory = string.Empty;
     [ObservableProperty] private string _databaseLine = string.Empty;
@@ -44,7 +46,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private bool _onlineSearchEnabled;
     [ObservableProperty] private bool _posterDownloadEnabled;
     [ObservableProperty] private bool _onlineWatchEnabled;
-    [ObservableProperty] private string? _defaultDownloadFolder;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenDefaultDownloadFolderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearDefaultDownloadFolderCommand))]
+    private string? _defaultDownloadFolder;
+    [ObservableProperty] private string? _lastDownloadFolder;
     [ObservableProperty] private bool _reuseDownloadFolder;
     [ObservableProperty] private bool _archiveDownloads;
     [ObservableProperty] private string? _downloadSettingsMessage;
@@ -64,7 +70,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ILogger<SettingsViewModel> logger,
         PlaybackSettingsViewModel playback,
         INativePlaybackLauncher nativePlayback,
-        SettingsLogsViewModel logs)
+        SettingsLogsViewModel logs,
+        SettingsCacheViewModel cache)
     {
         _paths = paths;
         _bootstrap = bootstrap;
@@ -80,11 +87,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _logger = logger;
         Playback = playback;
         Logs = logs;
+        Cache = cache;
         _nativePlayback = nativePlayback;
     }
 
     public PlaybackSettingsViewModel Playback { get; }
     public SettingsLogsViewModel Logs { get; }
+    public SettingsCacheViewModel Cache { get; }
     public string VersionLabel => _loc.Format("Settings.VersionFormat",
         typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]);
     public string ThirdPartyNotices => ReadLicenseText("Notices");
@@ -103,6 +112,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     public AppTheme[] ThemeOptions { get; } = Enum.GetValues<AppTheme>();
+    public AppAccent[] AccentOptions { get; } = Enum.GetValues<AppAccent>();
+    public IReadOnlyList<string> FontOptions => _themeService.FontOptions;
 
     public AppLanguage[] LanguageOptions { get; } = Enum.GetValues<AppLanguage>();
 
@@ -123,6 +134,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         TempFolderLine = _loc.Format("Settings.TempFolderFormat", ExtractionCacheCleaner.GetCacheRoot());
 
         Theme = _themeService.Current;
+        Accent = _themeService.Accent;
+        UiFont = _themeService.FontName;
         Language = _loc.Current;
         OnlineSearchEnabled = await _settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled);
         PosterDownloadEnabled = await _settings.GetBoolAsync(SettingKeys.PosterDownloadEnabled, SettingKeys.DefaultPosterDownloadEnabled);
@@ -137,17 +150,32 @@ public sealed partial class SettingsViewModel : ViewModelBase
         await Playback.LoadAsync();
         var download = await DownloadDefaults.LoadAsync(_settings);
         DefaultDownloadFolder = download.Folder;
+        LastDownloadFolder = await _settings.GetAsync(DownloadDefaults.LastFolderKey);
         ReuseDownloadFolder = download.ReuseFolder;
         ArchiveDownloads = download.Archive;
 
         _loaded = true;
     }
 
-    partial void OnThemeChanged(AppTheme value)
+    partial void OnThemeChanged(AppTheme value) => ApplyAppearanceIfLoaded(() => _themeService.SetThemeAsync(value));
+    partial void OnAccentChanged(AppAccent value) => ApplyAppearanceIfLoaded(() => _themeService.SetAccentAsync(value));
+    partial void OnUiFontChanged(string value) => ApplyAppearanceIfLoaded(() => _themeService.SetFontAsync(value));
+
+    private void ApplyAppearanceIfLoaded(Func<Task> save)
     {
         if (_loaded)
         {
-            _ = _themeService.SetThemeAsync(value);
+            _ = SaveAppearanceAsync(save);
+        }
+    }
+
+    private async Task SaveAppearanceAsync(Func<Task> save)
+    {
+        try { await save(); }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save the appearance setting.");
+            _dialogService.ShowWarning(_loc.Text("Settings.Appearance.SaveFailed"));
         }
     }
 
@@ -182,6 +210,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
         PersistIfLoaded(SettingKeys.OnlineWatchEnabled, value.ToString());
     }
+
+    partial void OnDefaultDownloadFolderChanged(string? value) => DownloadSettingsMessage = null;
+    partial void OnReuseDownloadFolderChanged(bool value) => DownloadSettingsMessage = null;
+    partial void OnArchiveDownloadsChanged(bool value) => DownloadSettingsMessage = null;
 
     [RelayCommand]
     private void ChangeDataFolder()
@@ -227,7 +259,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    private bool HasDefaultDownloadFolder() => !string.IsNullOrWhiteSpace(DefaultDownloadFolder);
+
+    [RelayCommand(CanExecute = nameof(HasDefaultDownloadFolder))]
+    private void OpenDefaultDownloadFolder() => OpenInExplorer(DefaultDownloadFolder);
+
+    [RelayCommand(CanExecute = nameof(HasDefaultDownloadFolder))]
     private void ClearDefaultDownloadFolder() => DefaultDownloadFolder = null;
 
     [RelayCommand]
