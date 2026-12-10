@@ -62,6 +62,9 @@
     <EmbeddedResource Include="Resources/Strings/zh.json" />
     <EmbeddedResource Include="Resources/rating-guide.md" />
     <EmbeddedResource Include="Resources/anime-schedule-snapshot.json" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="AniVault.Licenses.MIT" />
+    <EmbeddedResource Include="../../licenses/THIRD-PARTY-NOTICES.txt" LogicalName="AniVault.Licenses.Notices" />
+    <EmbeddedResource Include="../../licenses/LGPL-2.1.txt" LogicalName="AniVault.Licenses.LGPL-2.1" />
     <!-- Window / taskbar icon, loaded via a pack URI in App.TaskbarIdentity.cs. -->
     <Resource Include="Resources/Icons/AniVault.ico" />
     <Resource Include="Resources/Icons/anivault-logo.png" />

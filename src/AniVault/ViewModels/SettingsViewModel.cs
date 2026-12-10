@@ -87,6 +87,20 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public SettingsLogsViewModel Logs { get; }
     public string VersionLabel => _loc.Format("Settings.VersionFormat",
         typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]);
+    public string ThirdPartyNotices => ReadLicenseText("Notices");
+    public string LgplLicense => ReadLicenseText("LGPL-2.1");
+    public string MitLicense => ReadLicenseText("MIT");
+
+    private string ReadLicenseText(string name)
+    {
+        using var stream = typeof(SettingsViewModel).Assembly.GetManifestResourceStream("AniVault.Licenses." + name);
+        if (stream is null)
+        {
+            return _loc.Text("Settings.LicenseUnavailable");
+        }
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 
     public AppTheme[] ThemeOptions { get; } = Enum.GetValues<AppTheme>();
 
@@ -239,7 +253,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = page is "releases" or "blob/main/LICENSE" ? root + "/" + page : root,
+                FileName = page == "releases" ? root + "/releases" : root,
                 UseShellExecute = true,
             });
         }

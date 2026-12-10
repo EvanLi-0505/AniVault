@@ -238,7 +238,70 @@ public partial class App
         {
             _logger!.LogError("Smoke: settings did not load the existing source cards.");
         }
+        await SmokeCompactSettingsAsync(shell, settingsView, tabs);
         _logger!.LogInformation("Smoke: visited all six settings sections.");
+    }
+
+    private async Task SmokeCompactSettingsAsync(MainWindow shell, SettingsView view, TabControl tabs)
+    {
+        if (view.FindName("ThirdPartyNotices") is Expander notices)
+        {
+            notices.IsExpanded = true;
+            await Task.Delay(50);
+            if (FindVisual<TextBox>(notices)?.Text.Contains("LibVLCSharp", StringComparison.Ordinal) == true)
+            {
+                _logger!.LogInformation("Smoke: read the embedded third-party notices.");
+            }
+            else
+            {
+                _logger!.LogError("Smoke: the third-party notices did not display.");
+            }
+            notices.IsExpanded = false;
+        }
+
+        var originalWidth = shell.Width;
+        var originalSection = tabs.SelectedIndex;
+        try
+        {
+            shell.SetCurrentValue(Window.WidthProperty, 1000d);
+            await Task.Delay(100);
+            if (!view.UsesCompactNavigation
+                || tabs.Template.FindName("CompactCategoryPicker", tabs) is not ComboBox { IsVisible: true } picker
+                || picker.SelectedIndex != originalSection)
+            {
+                _logger!.LogError("Smoke: compact settings lost the selected section.");
+                return;
+            }
+            picker.SetCurrentValue(ComboBox.SelectedIndexProperty, 2);
+            var selected = tabs.SelectedIndex == 2;
+            if (view.DataContext is SettingsViewModel settings && settings.Playback.VisibleCards.FirstOrDefault() is { } row
+                && tabs.Template.FindName("CompactSettingsBack", tabs) is Button back)
+            {
+                settings.Playback.OpenEditorCommand.Execute(row);
+                var editorOpened = settings.Playback.IsEditing;
+                back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (!editorOpened || settings.Playback.IsEditing || !view.IsLoaded)
+                {
+                    _logger!.LogError("Smoke: settings back did not return to the playback source list.");
+                }
+            }
+            shell.SetCurrentValue(Window.WidthProperty, 1280d);
+            await Task.Delay(100);
+            if (selected && !view.UsesCompactNavigation && tabs.SelectedIndex == 2)
+            {
+                _logger!.LogInformation("Smoke: kept the selected settings category across layout changes at {Scale:P0} DPI scaling.",
+                    VisualTreeHelper.GetDpi(view).DpiScaleX);
+            }
+            else
+            {
+                _logger!.LogError("Smoke: compact settings could not switch and retain a category.");
+            }
+        }
+        finally
+        {
+            shell.SetCurrentValue(Window.WidthProperty, originalWidth);
+            tabs.SelectedIndex = originalSection;
+        }
     }
 
     private void SmokeSourceIcons(PlaybackSourcesView sources, PlaybackSettingsViewModel playback)

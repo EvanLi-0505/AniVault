@@ -60,7 +60,7 @@ public sealed class LocalLogReaderTests
         using var library = new TestLibrary();
         var reader = new FileLoggerProvider(library.Paths);
         var loc = new LocalizationService(new SettingsService(library));
-        var viewer = new SettingsLogsViewModel(reader, loc);
+        var viewer = new SettingsLogsViewModel(reader, loc, new DialogService());
         var path = Path.Combine(library.Paths.LogsDirectory, "app.log");
         await File.WriteAllTextAsync(path, """
             2026-12-10 10:00:00.000 [INF] AniVault - unrelated playback
@@ -75,10 +75,12 @@ public sealed class LocalLogReaderTests
         Assert.Contains("PLAYBACK unavailable", viewer.Preview, StringComparison.Ordinal);
         Assert.DoesNotContain("playback delayed", viewer.Preview, StringComparison.Ordinal);
         Assert.Equal(loc.Format("Settings.Logs.Results", 1, 3), viewer.Summary);
+        Assert.True(viewer.ExportSummaryCommand.CanExecute(null));
 
         viewer.Keyword = "missing keyword";
         Assert.Empty(viewer.Preview);
         Assert.Equal(loc.Text("Settings.Logs.NoMatches"), viewer.Summary);
+        Assert.False(viewer.ExportSummaryCommand.CanExecute(null));
 
         reader.Clear();
         await viewer.RefreshCommand.ExecuteAsync(null);

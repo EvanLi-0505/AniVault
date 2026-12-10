@@ -10,6 +10,7 @@
              xmlns:loc="clr-namespace:AniVault.Utilities"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:SettingsViewModel}"
+             SizeChanged="OnLayoutSizeChanged"
              Background="{DynamicResource Brush.Background}">
 
 
@@ -45,24 +46,54 @@
         <TabControl.Template>
             <ControlTemplate TargetType="TabControl">
                 <Grid KeyboardNavigation.TabNavigation="Local">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="202" />
+                        <ColumnDefinition x:Name="SidebarColumn" Width="202" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
+                    <Border x:Name="SettingsSidebar" Grid.RowSpan="2"
+                            Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
                             BorderThickness="0,0,1,0">
                         <DockPanel Margin="0,12,0,0">
-                            <Button DockPanel.Dock="Top" Content="{loc:Loc Settings.Return}" Margin="12,0,12,4"
+                            <Button DockPanel.Dock="Top" Content="{loc:Loc Common.Back}" Margin="12,0,12,4"
                                     HorizontalContentAlignment="Left" Style="{StaticResource Button.Ghost}"
-                                    Command="{Binding DataContext.CloseSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    Click="OnSettingsBack" />
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"
                                           KeyboardNavigation.DirectionalNavigation="Contained" />
                             </ScrollViewer>
                         </DockPanel>
                     </Border>
-                    <ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                    <Border x:Name="CompactNavigation" Grid.Column="1" Visibility="Collapsed" Padding="16,10"
+                            Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
+                            BorderThickness="0,0,0,1">
+                        <DockPanel LastChildFill="False">
+                            <Button x:Name="CompactSettingsBack" DockPanel.Dock="Left" Content="{loc:Loc Common.Back}"
+                                    Style="{StaticResource Button.Ghost}" Margin="0,0,12,0" Click="OnSettingsBack" />
+                            <ComboBox x:Name="CompactCategoryPicker" DockPanel.Dock="Left" Width="226"
+                                      SelectedIndex="{Binding SelectedIndex, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                      AutomationProperties.Name="{loc:Loc Settings.CategoryPicker}">
+                                <ComboBoxItem Content="{loc:Loc Settings.Page.General}" />
+                                <ComboBoxItem Content="{loc:Loc Settings.Page.Theme}" />
+                                <ComboBoxItem Content="{loc:Loc Settings.Page.Sources}" />
+                                <ComboBoxItem Content="{loc:Loc Settings.Page.Downloads}" />
+                                <ComboBoxItem Content="{loc:Loc Settings.Page.Logs}" />
+                                <ComboBoxItem Content="{loc:Loc Settings.Page.About}" />
+                            </ComboBox>
+                        </DockPanel>
+                    </Border>
+                    <ContentPresenter Grid.Row="1" Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
                 </Grid>
+                <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding UsesCompactNavigation, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                        <Setter TargetName="SidebarColumn" Property="Width" Value="0" />
+                        <Setter TargetName="SettingsSidebar" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="CompactNavigation" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </ControlTemplate.Triggers>
             </ControlTemplate>
         </TabControl.Template>
 
@@ -201,7 +232,7 @@
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
-        <TabItem>
+        <TabItem x:Name="SourcesTab">
             <TabItem.Header>
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Settings.Group.Resources}" Style="{StaticResource Text.Muted}"
@@ -330,6 +361,8 @@
                             Style="{StaticResource Button.Primary}" Margin="0,0,8,6" />
                     <Button Content="{loc:Loc Settings.OpenLogsFolder}" Command="{Binding OpenLogsFolderCommand}"
                             Style="{StaticResource Button.Ghost}" Margin="0,0,8,6" />
+                    <Button Content="{loc:Loc Settings.Logs.Export}" Command="{Binding Logs.ExportSummaryCommand}"
+                            ToolTip="{loc:Loc Settings.Logs.ExportHint}" Style="{StaticResource Button.Ghost}" Margin="0,0,8,6" />
                     <Button Content="{loc:Loc Settings.ClearLogs}" Command="{Binding ClearLogsCommand}" Margin="0,0,0,6">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
@@ -363,6 +396,9 @@
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="{Binding Logs.Summary}" Style="{StaticResource Text.Secondary}"
                                    TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Logs.ExportMessage}" Style="{StaticResource Text.Secondary}"
+                                   TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"
+                                   Visibility="{Binding Logs.ExportMessage, Converter={StaticResource NotEmptyToVisible}}" />
                         <TextBox x:Name="LogPreview" Text="{Binding Logs.Preview, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="True"
                                  AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                  VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
@@ -392,9 +428,30 @@
                                         Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
                                 <Button Content="{loc:Loc Settings.ReleaseNotes}" Command="{Binding OpenProjectPageCommand}" CommandParameter="releases"
                                         Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
-                                <Button Content="{loc:Loc Settings.License}" Command="{Binding OpenProjectPageCommand}" CommandParameter="blob/main/LICENSE"
-                                        Style="{StaticResource Button.Ghost}" />
                             </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.AboutLicenses}" Style="{StaticResource Text.Subheading}" />
+                            <Expander x:Name="ThirdPartyNotices" Header="{loc:Loc Settings.ThirdPartyNotices}"
+                                      Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,10,0,0">
+                                <TextBox Text="{Binding ThirdPartyNotices, Mode=OneWay}" IsReadOnly="True"
+                                         AutomationProperties.Name="{loc:Loc Settings.ThirdPartyNotices}" Margin="0,6,0,0"
+                                         TextWrapping="Wrap" MaxHeight="230" VerticalScrollBarVisibility="Auto" />
+                            </Expander>
+                            <Expander Header="{loc:Loc Settings.LgplLicense}"
+                                      Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,10,0,0">
+                                <TextBox Text="{Binding LgplLicense, Mode=OneWay}" IsReadOnly="True"
+                                         AutomationProperties.Name="{loc:Loc Settings.LgplLicense}" Margin="0,6,0,0"
+                                         TextWrapping="Wrap" MaxHeight="230" VerticalScrollBarVisibility="Auto" />
+                            </Expander>
+                            <Expander Header="{loc:Loc Settings.MitLicense}"
+                                      Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,10,0,0">
+                                <TextBox Text="{Binding MitLicense, Mode=OneWay}" IsReadOnly="True"
+                                         AutomationProperties.Name="{loc:Loc Settings.MitLicense}" Margin="0,6,0,0"
+                                         TextWrapping="Wrap" MaxHeight="230" VerticalScrollBarVisibility="Auto" />
+                            </Expander>
                         </StackPanel>
                     </Border>
                 </StackPanel>

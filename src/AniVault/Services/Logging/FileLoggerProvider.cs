@@ -22,7 +22,7 @@ public sealed partial class FileLoggerProvider : ILoggerProvider, ILocalLogReade
     private const long MaxLogBytes = 2 * 1024 * 1024; // rotate at ~2 MB
     private const string ActiveLogName = "app.log";
     private const string RotatedLogName = ActiveLogName + ".1";
-    private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff";
+    internal const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff";
 
     private readonly IAppPathService _paths;
     private readonly object _gate = new();
