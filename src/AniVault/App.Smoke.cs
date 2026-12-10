@@ -28,7 +28,7 @@ public partial class App
         var viewModel = (ShellViewModel)shell.DataContext;
         foreach (var item in viewModel.NavItems.ToList())
         {
-            viewModel.SelectedNavItem = item;
+            viewModel.NavigatePageCommand.Execute(item.Key);
             await Task.Delay(350);
             _logger!.LogInformation("Smoke: visited '{Page}'.", item.Label);
         }
@@ -47,11 +47,12 @@ public partial class App
         await Task.Delay(200);
         foreach (var item in viewModel.NavItems.ToList())
         {
-            viewModel.SelectedNavItem = item;
+            viewModel.NavigatePageCommand.Execute(item.Key);
             await Task.Delay(120);
         }
 
         _logger!.LogInformation("Smoke: visited every page in Chinese.");
+        viewModel.CloseSettingsCommand.Execute(null);
         await loc.SetLanguageAsync(originalLanguage);
 
         var anime = viewModel.LibraryCategories.Single(category => category.Type == MediaType.Anime);

@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using AniVault.Models;
 using AniVault.Playback;
@@ -42,6 +44,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private bool _onlineSearchEnabled;
     [ObservableProperty] private bool _posterDownloadEnabled;
     [ObservableProperty] private bool _onlineWatchEnabled;
+    [ObservableProperty] private string? _defaultDownloadFolder;
+    [ObservableProperty] private bool _reuseDownloadFolder;
+    [ObservableProperty] private bool _archiveDownloads;
+    [ObservableProperty] private string? _downloadSettingsMessage;
 
     public SettingsViewModel(
         IAppPathService paths,
@@ -76,6 +82,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     public PlaybackSettingsViewModel Playback { get; }
+    public string VersionLabel => _loc.Format("Settings.VersionFormat",
+        typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]);
 
     public AppTheme[] ThemeOptions { get; } = Enum.GetValues<AppTheme>();
 
@@ -110,6 +118,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         await Metadata.LoadAsync();
         await Playback.LoadAsync();
+        var download = await DownloadDefaults.LoadAsync(_settings);
+        DefaultDownloadFolder = download.Folder;
+        ReuseDownloadFolder = download.ReuseFolder;
+        ArchiveDownloads = download.Archive;
 
         _loaded = true;
     }
@@ -126,8 +138,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         if (_loaded)
         {
-            _ = _loc.SetLanguageAsync(value);
+            _ = ChangeLanguageAsync(value);
         }
+    }
+
+    private async Task ChangeLanguageAsync(AppLanguage value)
+    {
+        await _loc.SetLanguageAsync(value);
+        OnPropertyChanged(nameof(VersionLabel));
+        await LoadAsync();
     }
 
     partial void OnOnlineSearchEnabledChanged(bool value)
@@ -179,6 +198,52 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [RelayCommand]
     private void OpenLogsFolder() => OpenInExplorer(_paths.IsConfigured ? _paths.LogsDirectory : null);
+
+    [RelayCommand]
+    private void PickDefaultDownloadFolder()
+    {
+        if (_dialogService.PickFolder(_loc.Text("Settings.DownloadFolder"), DefaultDownloadFolder) is { } folder)
+        {
+            DefaultDownloadFolder = folder;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearDefaultDownloadFolder() => DefaultDownloadFolder = null;
+
+    [RelayCommand]
+    private async Task SaveDownloadDefaultsAsync()
+    {
+        try
+        {
+            await new DownloadDefaults(DefaultDownloadFolder, ReuseDownloadFolder, ArchiveDownloads).SaveAsync(_settings);
+            DownloadSettingsMessage = _loc.Text("Settings.DownloadSaved");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save download defaults.");
+            DownloadSettingsMessage = _loc.Text("Settings.DownloadSaveFailed");
+        }
+    }
+
+    [RelayCommand]
+    private void OpenProjectPage(string? page)
+    {
+        const string root = "https://github.com/EvanLi-0505/AniVault";
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = page is "releases" or "blob/main/LICENSE" ? root + "/" + page : root,
+                UseShellExecute = true,
+            });
+        }
+        catch (Win32Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to open the AniVault project page.");
+            _dialogService.ShowWarning(_loc.Text("Settings.BrowserOpenFailed"));
+        }
+    }
 
     [RelayCommand]
     private void OpenTempFolder() => OpenInExplorer(ExtractionCacheCleaner.GetCacheRoot());

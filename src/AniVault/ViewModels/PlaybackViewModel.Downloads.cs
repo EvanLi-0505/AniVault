@@ -1,7 +1,9 @@
 using System.IO;
+using AniVault.Models;
 using AniVault.Playback;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 
 namespace AniVault.ViewModels;
 
@@ -15,6 +17,7 @@ public sealed partial class PlaybackViewModel
     private int _mediaId;
     private string? _offlineFolder;
     private NativePlaybackQueue? _downloadQueue;
+    private bool _downloadDefaultsLoaded;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOfflineEpisodes))]
@@ -48,7 +51,18 @@ public sealed partial class PlaybackViewModel
     }
 
     [RelayCommand]
-    private void OpenDownloadWindow() => downloadLauncher.Open(this);
+    private async Task OpenDownloadWindowAsync()
+    {
+        if (settings is not null && !_downloadDefaultsLoaded && !IsDownloading)
+        {
+            var defaults = await DownloadDefaults.LoadAsync(settings);
+            var last = defaults.ReuseFolder ? await settings.GetAsync(DownloadDefaults.LastFolderKey) : null;
+            DownloadDestination ??= Directory.Exists(last) ? last : Directory.Exists(defaults.Folder) ? defaults.Folder : null;
+            CreateDownloadArchive = defaults.Archive;
+            _downloadDefaultsLoaded = true;
+        }
+        downloadLauncher.Open(this);
+    }
 
     [RelayCommand]
     private void CancelSeasonDownload()
@@ -64,6 +78,25 @@ public sealed partial class PlaybackViewModel
         if (folder is not null)
         {
             DownloadDestination = folder;
+            if (settings is not null)
+            {
+                _ = RememberDownloadFolderAsync(folder);
+            }
+        }
+    }
+
+    private async Task RememberDownloadFolderAsync(string folder)
+    {
+        try
+        {
+            if (settings is not null && (await DownloadDefaults.LoadAsync(settings)).ReuseFolder)
+            {
+                await settings.SetAsync(DownloadDefaults.LastFolderKey, folder);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Failed to remember the selected download folder.");
         }
     }
 

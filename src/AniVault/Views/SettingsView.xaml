@@ -9,278 +9,451 @@
              d:DataContext="{d:DesignInstance vm:SettingsViewModel}"
              Background="{DynamicResource Brush.Background}">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,28">
-        <!-- MaxWidth with the default Stretch alignment centres the column in a wide window. -->
-        <StackPanel MaxWidth="720">
-            <TextBlock Text="{loc:Loc Settings.Title}" Style="{StaticResource Text.Heading}" />
 
-            <!-- Data folder -->
-            <Border Style="{StaticResource Card}" Padding="20" Margin="0,20,0,0">
+    <TabControl TabStripPlacement="Left" KeyboardNavigation.TabNavigation="Local">
+        <TabControl.Resources>
+            <Style TargetType="TabItem">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Border x:Name="NavSurface" Background="Transparent" Margin="7,2"
+                                    BorderThickness="1" CornerRadius="{StaticResource Radius.Control}">
+                                <ContentPresenter ContentSource="Header" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="NavSurface" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="NavSurface" Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
+                                    <Setter TargetName="NavSurface" Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="NavSurface" Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </TabControl.Resources>
+        <TabControl.Template>
+            <ControlTemplate TargetType="TabControl">
+                <Grid KeyboardNavigation.TabNavigation="Local">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="202" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
+                            BorderThickness="0,0,1,0">
+                        <DockPanel Margin="0,12,0,0">
+                            <Button DockPanel.Dock="Top" Content="{loc:Loc Settings.Return}" Margin="12,0,12,4"
+                                    HorizontalContentAlignment="Left" Style="{StaticResource Button.Ghost}"
+                                    Command="{Binding DataContext.CloseSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"
+                                          KeyboardNavigation.DirectionalNavigation="Contained" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                </Grid>
+            </ControlTemplate>
+        </TabControl.Template>
+
+        <TabItem>
+            <TabItem.Header>
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc Settings.DataFolder}" Style="{StaticResource Text.Subheading}" />
-                    <TextBlock Text="{loc:Loc Settings.DataFolderDesc}" Style="{StaticResource Text.Muted}" Margin="0,4,0,10" />
-                    <TextBlock Text="{Binding DataDirectory}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding DatabaseLine}" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding ConfigLine}" Style="{StaticResource Text.Muted}" Margin="0,2,0,0" TextWrapping="Wrap" />
-                    <WrapPanel Margin="0,14,0,-8">
-                        <WrapPanel.Resources>
-                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
-                                <Setter Property="Margin" Value="0,0,8,8" />
-                            </Style>
-                        </WrapPanel.Resources>
-                        <Button Content="{loc:Loc Settings.OpenDataFolder}" Command="{Binding OpenDataFolderCommand}" />
-                        <Button Content="{loc:Loc Settings.OpenLogsFolder}" Command="{Binding OpenLogsFolderCommand}" />
-                        <Button Content="{loc:Loc Settings.ClearLogs}" Command="{Binding ClearLogsCommand}" />
-                        <Button Content="{loc:Loc Settings.CompressArtwork}" Command="{Binding CompressArtworkCommand}" />
-                        <Button Content="{loc:Loc Settings.ChangeDataFolder}" Command="{Binding ChangeDataFolderCommand}" />
-                    </WrapPanel>
-
-                    <!-- The one place outside the data folder where files are left behind. -->
-                    <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,16" />
-
-                    <TextBlock Text="{loc:Loc Settings.TempFolder}" Style="{StaticResource Text.Secondary}" FontWeight="SemiBold" />
-                    <TextBlock Text="{loc:Loc Settings.TempFolderDesc}" Style="{StaticResource Text.Muted}"
-                               TextWrapping="Wrap" Margin="0,4,0,8" />
-                    <TextBlock Text="{Binding TempFolderLine}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
-                    <Button Content="{loc:Loc Settings.OpenTempFolder}" HorizontalAlignment="Left" Margin="0,12,0,0"
-                            Style="{StaticResource Button.Ghost}" Command="{Binding OpenTempFolderCommand}" />
+                    <TextBlock Text="{loc:Loc Settings.Group.Application}" Style="{StaticResource Text.Muted}"
+                               Margin="12,14,8,5" FontWeight="SemiBold" />
+                    <DockPanel Margin="12,10">
+                        <TextBlock DockPanel.Dock="Left" Text="⚙" Width="26" Foreground="{DynamicResource Brush.Primary}" />
+                        <TextBlock Text="{loc:Loc Settings.Page.General}" TextWrapping="Wrap" />
+                    </DockPanel>
                 </StackPanel>
-            </Border>
-
-            <!-- Backup & data -->
-            <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding DataManagement}">
-                <StackPanel>
-                    <TextBlock Text="{loc:Loc Settings.BackupData}" Style="{StaticResource Text.Subheading}" />
-                    <TextBlock TextWrapping="Wrap" Style="{StaticResource Text.Muted}" Margin="0,4,0,12"
-                               Text="{loc:Loc Settings.BackupDesc}" />
-
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="{loc:Loc Settings.BackupNow}" Style="{StaticResource Button.Primary}" Command="{Binding CreateBackupCommand}" />
-                        <Button Content="{loc:Loc Settings.RestoreBackup}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Command="{Binding RestoreBackupCommand}" />
-                        <Button Content="{loc:Loc Settings.OpenBackupFolder}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Command="{Binding OpenBackupFolderCommand}" />
-                    </StackPanel>
-
-                    <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,16" />
-
-                    <TextBlock Text="{loc:Loc Settings.ExportDesc}"
-                               TextWrapping="Wrap" Style="{StaticResource Text.Muted}" Margin="0,0,0,10" />
-                    <Button Content="{loc:Loc Settings.ExportMarkdown}" HorizontalAlignment="Left"
-                            Style="{StaticResource Button.Ghost}" Command="{Binding ExportMarkdownCommand}" />
-
-                    <ProgressBar Style="{StaticResource BusyBar}" IsIndeterminate="False" Height="4" Margin="0,12,0,0"
-                                 Minimum="0" Maximum="1" Value="{Binding BackupProgress, Mode=OneWay}"
-                                 Visibility="{Binding IsBackingUp, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Text.Secondary}" Margin="0,12,0,0"
-                               Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVisible}}" />
-                </StackPanel>
-            </Border>
-
-            <!-- Network / online access -->
-            <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="{loc:Loc Settings.Network}" Style="{StaticResource Text.Subheading}" />
-                    <TextBlock Text="{loc:Loc Settings.NetworkDesc}"
-                               Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,10" />
-                    <CheckBox Content="{loc:Loc Settings.AllowOnlineSearch}" IsChecked="{Binding OnlineSearchEnabled}" />
-                    <CheckBox Content="{loc:Loc Settings.AllowPosterDownload}" IsChecked="{Binding PosterDownloadEnabled}" />
-                    <CheckBox Content="{loc:Loc Playback.Allow}" IsChecked="{Binding OnlineWatchEnabled}" />
-                </StackPanel>
-            </Border>
-
-            <!-- Metadata providers -->
-            <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding Metadata}">
-                <StackPanel>
-                    <TextBlock Text="{loc:Loc Settings.MetadataProvider}" Style="{StaticResource Text.Subheading}" />
-                    <TextBlock Text="{loc:Loc Settings.MetadataProviderDesc}"
-                               Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,10" />
-                    <ItemsControl ItemsSource="{Binding Providers}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="14" Margin="0,0,0,8">
-                                    <StackPanel>
-                                        <RadioButton GroupName="MetaProvider" Content="{Binding DisplayName}" FontWeight="SemiBold"
-                                                     IsChecked="{Binding IsActive, Mode=OneWay}"
-                                                     Command="{Binding DataContext.SelectProviderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                     CommandParameter="{Binding}" />
-                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="24,4,0,0" />
-
-                                        <StackPanel Margin="24,10,0,0" Visibility="{Binding RequiresApiKey, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Style="{StaticResource Text.Secondary}"
-                                                       Text="{Binding HasApiKey, Converter={StaticResource ApiKeyStatus}}" Margin="0,0,0,4" />
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBox Grid.Column="0" Text="{Binding ApiKeyInput, UpdateSourceTrigger=PropertyChanged}"
-                                                         ToolTip="{loc:Loc Settings.ApiKeyPlaceholder}" />
-                                                <Button Grid.Column="1" Content="{loc:Loc Settings.ApiKeySave}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
-                                                        Command="{Binding DataContext.SaveApiKeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}" />
-                                                <Button Grid.Column="2" Content="{loc:Loc Settings.ApiKeyClear}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
-                                                        Command="{Binding DataContext.ClearApiKeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}" />
-                                            </Grid>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Button Content="{loc:Loc Settings.EditCustomProvider}" HorizontalAlignment="Left" Margin="0,4,0,0"
-                            Style="{StaticResource Button.Ghost}" Command="{Binding EditCustomProviderCommand}" />
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding Playback}">
-                <StackPanel>
-                    <TextBlock Text="{loc:Loc Playback.SourceCatalog}" Style="{StaticResource Text.Subheading}" />
-                    <TextBlock Text="{loc:Loc Playback.SourceCatalogHint}" Style="{StaticResource Text.Secondary}"
-                               Margin="0,4,0,12" TextWrapping="Wrap" />
-                    <StackPanel>
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-                        <ComboBox ItemsSource="{Binding BuiltInSources}" SelectedItem="{Binding SelectedBuiltIn}"
-                                  DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.BuiltInSource}" />
-                        <TextBlock Text="{loc:Loc Playback.OriginalSourceUrl}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                        <TextBox Text="{Binding SelectedBuiltIn.OriginalUrl, Mode=OneWay}" IsReadOnly="True"
-                                 AutomationProperties.Name="{loc:Loc Playback.OriginalSourceUrl}" />
-                        <TextBlock Text="{loc:Loc Playback.CurrentSourceAddress}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                        <TextBox Text="{Binding SiteAddress, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
-                                 AutomationProperties.Name="{loc:Loc Playback.CurrentSourceAddress}" />
-                        <StackPanel Visibility="{Binding SelectedBuiltIn.HasApi, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{loc:Loc Playback.OriginalSourceApi}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                            <TextBox Text="{Binding SelectedBuiltIn.OriginalApi, Mode=OneWay}" IsReadOnly="True"
-                                     AutomationProperties.Name="{loc:Loc Playback.OriginalSourceApi}" />
-                            <TextBlock Text="{loc:Loc Playback.CurrentSourceApi}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                            <TextBox Text="{Binding ApiAddress, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
-                                     AutomationProperties.Name="{loc:Loc Playback.CurrentSourceApi}" />
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
+                <StackPanel MaxWidth="1000">
+                    <TextBlock Text="{loc:Loc Settings.Page.General}" Style="{StaticResource Text.Heading}" />
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.Language}" Style="{StaticResource Text.Subheading}" />
+                            <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding Language}" Width="170"
+                                      HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{loc:Loc Settings.Language}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
-                        <TextBlock Text="{Binding BuiltInAddressHint}" Style="{StaticResource Text.Muted}" Margin="0,6,0,0" TextWrapping="Wrap" />
-                        <CheckBox Content="{loc:Loc Playback.EnableSource}" IsChecked="{Binding SourceEnabled}" Margin="0,10,0,0" />
-                        <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding BuiltInPreset}" Margin="0,6,0,0" />
-                        <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding BuiltInAutoLoad}"
-                                  IsEnabled="{Binding CanAutoLoadBuiltIn}" Margin="16,4,0,0" />
-                        <TextBlock Text="{loc:Loc Playback.SourcePresetHint}" Style="{StaticResource Text.Muted}"
-                                   TextWrapping="Wrap" Margin="0,6,0,0" />
-                        <WrapPanel Margin="0,10,0,0">
-                            <Button Content="{loc:Loc Common.Save}" Style="{StaticResource Button.Primary}" Command="{Binding SaveBuiltInCommand}" />
-                            <Button Content="{loc:Loc Playback.ResetSource}" Style="{StaticResource Button.Ghost}"
-                                    Margin="8,0,0,0" Command="{Binding ResetBuiltInCommand}" />
-                        </WrapPanel>
-                        <TextBlock Text="{Binding BuiltInMessage}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0"
-                                   TextWrapping="Wrap" Visibility="{Binding BuiltInMessage, Converter={StaticResource NotEmptyToVisible}}" />
-                    </StackPanel>
-                    <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,14,0,0" />
-                    <Expander Header="{loc:Loc Playback.Subscription}" Margin="0,10,0,0"
-                              Foreground="{DynamicResource Brush.TextPrimary}">
-                        <StackPanel Margin="0,8,0,0">
-                            <TextBlock Text="{loc:Loc Playback.SubscriptionHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
-                            <WrapPanel Margin="0,8,0,0">
-                                <Button Content="{loc:Loc Playback.SubscriptionWeb}" Style="{StaticResource Button.Ghost}"
-                                        Command="{Binding LoadSubscriptionCommand}" CommandParameter="css1" />
-                                <Button Content="{loc:Loc Playback.SubscriptionRss}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
-                                        Command="{Binding LoadSubscriptionCommand}" CommandParameter="bt1" />
+                    </Border>
+
+                    <!-- Data folder -->
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.DataFolder}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{loc:Loc Settings.DataFolderDesc}" Style="{StaticResource Text.Muted}" Margin="0,4,0,10" />
+                            <TextBlock Text="{Binding DataDirectory}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DatabaseLine}" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ConfigLine}" Style="{StaticResource Text.Muted}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,14,0,-8">
+                                <WrapPanel.Resources>
+                                    <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                        <Setter Property="Margin" Value="0,0,8,8" />
+                                    </Style>
+                                </WrapPanel.Resources>
+                                <Button Content="{loc:Loc Settings.OpenDataFolder}" Command="{Binding OpenDataFolderCommand}" />
+                                <Button Content="{loc:Loc Settings.CompressArtwork}" Command="{Binding CompressArtworkCommand}" />
+                                <Button Content="{loc:Loc Settings.ChangeDataFolder}" Command="{Binding ChangeDataFolderCommand}" />
                             </WrapPanel>
-                            <DockPanel Margin="0,8,0,0">
-                                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{loc:Loc Playback.SubscriptionAdd}"
-                                        Style="{StaticResource Button.Ghost}" Command="{Binding AddSubscriptionSourceCommand}" />
-                                <ComboBox ItemsSource="{Binding SubscriptionSources}" SelectedItem="{Binding SelectedSubscriptionSource}"
-                                          DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.Subscription}" />
-                            </DockPanel>
-                            <TextBlock Text="{Binding SelectedSubscriptionSource.UrlTemplate}" Style="{StaticResource Text.Muted}"
-                                       TextWrapping="Wrap" Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding SubscriptionMessage}" Style="{StaticResource Text.Secondary}"
-                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+
+                            <!-- The one place outside the data folder where files are left behind. -->
+                            <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,16" />
+
+                            <TextBlock Text="{loc:Loc Settings.TempFolder}" Style="{StaticResource Text.Secondary}" FontWeight="SemiBold" />
+                            <TextBlock Text="{loc:Loc Settings.TempFolderDesc}" Style="{StaticResource Text.Muted}"
+                                       TextWrapping="Wrap" Margin="0,4,0,8" />
+                            <TextBlock Text="{Binding TempFolderLine}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
+                            <Button Content="{loc:Loc Settings.OpenTempFolder}" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                    Style="{StaticResource Button.Ghost}" Command="{Binding OpenTempFolderCommand}" />
                         </StackPanel>
-                    </Expander>
-                    <Expander Header="{loc:Loc Playback.SourceSettings}" Margin="0,10,0,0"
-                              Foreground="{DynamicResource Brush.TextPrimary}">
-                        <StackPanel Margin="0,8,0,0">
-                            <TextBlock Text="{loc:Loc Playback.KeyHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
-                            <TextBlock Text="{loc:Loc Playback.KeySaved}" Style="{StaticResource Text.Secondary}" Margin="0,4,0,0"
-                                       Visibility="{Binding HasYouTubeKey, Converter={StaticResource BoolToVisibility}}" />
-                            <DockPanel Margin="0,6,0,0">
-                                <Button DockPanel.Dock="Right" Content="{loc:Loc Playback.ClearKey}" Command="{Binding ClearYouTubeKeyCommand}"
-                                        Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
-                                <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Save}" Click="SavePlaybackKey"
-                                        Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
-                                <PasswordBox x:Name="PlaybackKey" Padding="8,5" MaxLength="256"
-                                             AutomationProperties.Name="{loc:Loc Playback.YouTubeKey}"
-                                             Background="{DynamicResource Brush.SurfaceAlt}" Foreground="{DynamicResource Brush.TextPrimary}"
-                                             CaretBrush="{DynamicResource Brush.TextPrimary}" BorderBrush="{DynamicResource Brush.Border}" />
-                            </DockPanel>
-                            <TextBlock Text="{loc:Loc Playback.TemplateHint}" Style="{StaticResource Text.Secondary}"
-                                       TextWrapping="Wrap" Margin="0,12,0,0" />
-                            <ComboBox ItemsSource="{Binding CustomSources}" SelectedItem="{Binding SelectedSource}"
-                                      DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.SourceName}" Margin="0,6,0,0" />
-                            <TextBlock Text="{Binding SelectedSource.UrlTemplate, TargetNullValue=''}" TextWrapping="Wrap"
-                                       Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
-                            <StackPanel Visibility="{Binding HasSelectedCustom, Converter={StaticResource BoolToVisibility}}">
-                                <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding CustomPreset}" Margin="0,8,0,0" />
-                                <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding CustomAutoLoad}"
-                                          IsEnabled="{Binding CanAutoLoadCustom}" Margin="16,4,0,0" />
-                                <Button Content="{loc:Loc Playback.SaveSourcePreset}" Command="{Binding SaveCustomPresetCommand}"
-                                        Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                    </Border>
+
+                    <!-- Backup & data -->
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding DataManagement}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.BackupData}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource Text.Muted}" Margin="0,4,0,12"
+                                       Text="{loc:Loc Settings.BackupDesc}" />
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{loc:Loc Settings.BackupNow}" Style="{StaticResource Button.Primary}" Command="{Binding CreateBackupCommand}" />
+                                <Button Content="{loc:Loc Settings.RestoreBackup}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Command="{Binding RestoreBackupCommand}" />
+                                <Button Content="{loc:Loc Settings.OpenBackupFolder}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}" Command="{Binding OpenBackupFolderCommand}" />
                             </StackPanel>
-                            <WrapPanel Margin="0,6,0,0">
-                                <Button Content="{loc:Loc Playback.AddSource}" Style="{StaticResource Button.Ghost}" Command="{Binding AddSourceCommand}" />
-                                <Button Content="{loc:Loc Playback.AddWebsite}" Style="{StaticResource Button.Ghost}" Command="{Binding AddWebsiteCommand}" Margin="8,0,0,0" />
-                                <Button Content="{loc:Loc Common.Edit}" Style="{StaticResource Button.Ghost}" Command="{Binding EditSourceCommand}" Margin="8,0,0,0" />
-                                <Button Content="{loc:Loc Common.Delete}" Style="{StaticResource Button.Ghost}" Command="{Binding RemoveSourceCommand}" Margin="8,0,0,0" />
+
+                            <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,16" />
+
+                            <TextBlock Text="{loc:Loc Settings.ExportDesc}"
+                                       TextWrapping="Wrap" Style="{StaticResource Text.Muted}" Margin="0,0,0,10" />
+                            <Button Content="{loc:Loc Settings.ExportMarkdown}" HorizontalAlignment="Left"
+                                    Style="{StaticResource Button.Ghost}" Command="{Binding ExportMarkdownCommand}" />
+
+                            <ProgressBar Style="{StaticResource BusyBar}" IsIndeterminate="False" Height="4" Margin="0,12,0,0"
+                                         Minimum="0" Maximum="1" Value="{Binding BackupProgress, Mode=OneWay}"
+                                         Visibility="{Binding IsBackingUp, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Text.Secondary}" Margin="0,12,0,0"
+                                       Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVisible}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Network / online access -->
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.Network}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{loc:Loc Settings.NetworkDesc}"
+                                       Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                            <CheckBox Content="{loc:Loc Settings.AllowOnlineSearch}" IsChecked="{Binding OnlineSearchEnabled}" />
+                            <CheckBox Content="{loc:Loc Settings.AllowPosterDownload}" IsChecked="{Binding PosterDownloadEnabled}" />
+                            <CheckBox Content="{loc:Loc Playback.Allow}" IsChecked="{Binding OnlineWatchEnabled}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Database -->
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,24">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.Database}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{Binding MediaStoredLine}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+                            <TextBlock Text="{loc:Loc Settings.DatabaseDesc}"
+                                       Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem>
+            <TabItem.Header>
+                <StackPanel>
+                    <DockPanel Margin="12,10">
+                        <TextBlock DockPanel.Dock="Left" Text="◐" Width="26" Foreground="{DynamicResource Brush.Primary}" />
+                        <TextBlock Text="{loc:Loc Settings.Page.Theme}" TextWrapping="Wrap" />
+                    </DockPanel>
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
+                <StackPanel MaxWidth="1000">
+                    <TextBlock Text="{loc:Loc Settings.Page.Theme}" Style="{StaticResource Text.Heading}" />
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.Theme}" Style="{StaticResource Text.Subheading}" />
+                            <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme}" Width="170"
+                                      HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{loc:Loc Settings.Theme}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem>
+            <TabItem.Header>
+                <StackPanel>
+                    <TextBlock Text="{loc:Loc Settings.Group.Resources}" Style="{StaticResource Text.Muted}"
+                               Margin="12,14,8,5" FontWeight="SemiBold" />
+                    <DockPanel Margin="12,10">
+                        <TextBlock DockPanel.Dock="Left" Text="▤" Width="26" Foreground="{DynamicResource Brush.Primary}" />
+                        <TextBlock Text="{loc:Loc Settings.Page.Sources}" TextWrapping="Wrap" />
+                    </DockPanel>
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
+                <StackPanel MaxWidth="1000">
+                    <TextBlock Text="{loc:Loc Settings.Page.Sources}" Style="{StaticResource Text.Heading}" />
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding Playback}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Playback.SourceCatalog}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{loc:Loc Playback.SourceCatalogHint}" Style="{StaticResource Text.Secondary}"
+                                       Margin="0,4,0,12" TextWrapping="Wrap" />
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                <Setter Property="IsEnabled" Value="False" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <ComboBox ItemsSource="{Binding BuiltInSources}" SelectedItem="{Binding SelectedBuiltIn}"
+                                          DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.BuiltInSource}" />
+                                <TextBlock Text="{loc:Loc Playback.OriginalSourceUrl}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding SelectedBuiltIn.OriginalUrl, Mode=OneWay}" IsReadOnly="True"
+                                         AutomationProperties.Name="{loc:Loc Playback.OriginalSourceUrl}" />
+                                <TextBlock Text="{loc:Loc Playback.CurrentSourceAddress}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding SiteAddress, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
+                                         AutomationProperties.Name="{loc:Loc Playback.CurrentSourceAddress}" />
+                                <StackPanel Visibility="{Binding SelectedBuiltIn.HasApi, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{loc:Loc Playback.OriginalSourceApi}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
+                                    <TextBox Text="{Binding SelectedBuiltIn.OriginalApi, Mode=OneWay}" IsReadOnly="True"
+                                             AutomationProperties.Name="{loc:Loc Playback.OriginalSourceApi}" />
+                                    <TextBlock Text="{loc:Loc Playback.CurrentSourceApi}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
+                                    <TextBox Text="{Binding ApiAddress, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
+                                             AutomationProperties.Name="{loc:Loc Playback.CurrentSourceApi}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding BuiltInAddressHint}" Style="{StaticResource Text.Muted}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                <CheckBox Content="{loc:Loc Playback.EnableSource}" IsChecked="{Binding SourceEnabled}" Margin="0,10,0,0" />
+                                <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding BuiltInPreset}" Margin="0,6,0,0" />
+                                <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding BuiltInAutoLoad}"
+                                          IsEnabled="{Binding CanAutoLoadBuiltIn}" Margin="16,4,0,0" />
+                                <TextBlock Text="{loc:Loc Playback.SourcePresetHint}" Style="{StaticResource Text.Muted}"
+                                           TextWrapping="Wrap" Margin="0,6,0,0" />
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button Content="{loc:Loc Common.Save}" Style="{StaticResource Button.Primary}" Command="{Binding SaveBuiltInCommand}" />
+                                    <Button Content="{loc:Loc Playback.ResetSource}" Style="{StaticResource Button.Ghost}"
+                                            Margin="8,0,0,0" Command="{Binding ResetBuiltInCommand}" />
+                                </WrapPanel>
+                                <TextBlock Text="{Binding BuiltInMessage}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0"
+                                           TextWrapping="Wrap" Visibility="{Binding BuiltInMessage, Converter={StaticResource NotEmptyToVisible}}" />
+                            </StackPanel>
+                            <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,14,0,0" />
+                            <Expander Header="{loc:Loc Playback.Subscription}" Margin="0,10,0,0"
+                                      Foreground="{DynamicResource Brush.TextPrimary}">
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="{loc:Loc Playback.SubscriptionHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button Content="{loc:Loc Playback.SubscriptionWeb}" Style="{StaticResource Button.Ghost}"
+                                                Command="{Binding LoadSubscriptionCommand}" CommandParameter="css1" />
+                                        <Button Content="{loc:Loc Playback.SubscriptionRss}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
+                                                Command="{Binding LoadSubscriptionCommand}" CommandParameter="bt1" />
+                                    </WrapPanel>
+                                    <DockPanel Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{loc:Loc Playback.SubscriptionAdd}"
+                                                Style="{StaticResource Button.Ghost}" Command="{Binding AddSubscriptionSourceCommand}" />
+                                        <ComboBox ItemsSource="{Binding SubscriptionSources}" SelectedItem="{Binding SelectedSubscriptionSource}"
+                                                  DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.Subscription}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding SelectedSubscriptionSource.UrlTemplate}" Style="{StaticResource Text.Muted}"
+                                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding SubscriptionMessage}" Style="{StaticResource Text.Secondary}"
+                                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Expander>
+                            <Expander Header="{loc:Loc Playback.SourceSettings}" Margin="0,10,0,0"
+                                      Foreground="{DynamicResource Brush.TextPrimary}">
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="{loc:Loc Playback.KeyHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{loc:Loc Playback.KeySaved}" Style="{StaticResource Text.Secondary}" Margin="0,4,0,0"
+                                               Visibility="{Binding HasYouTubeKey, Converter={StaticResource BoolToVisibility}}" />
+                                    <DockPanel Margin="0,6,0,0">
+                                        <Button DockPanel.Dock="Right" Content="{loc:Loc Playback.ClearKey}" Command="{Binding ClearYouTubeKeyCommand}"
+                                                Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
+                                        <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Save}" Click="SavePlaybackKey"
+                                                Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
+                                        <PasswordBox x:Name="PlaybackKey" Padding="8,5" MaxLength="256"
+                                                     AutomationProperties.Name="{loc:Loc Playback.YouTubeKey}"
+                                                     Background="{DynamicResource Brush.SurfaceAlt}" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                     CaretBrush="{DynamicResource Brush.TextPrimary}" BorderBrush="{DynamicResource Brush.Border}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{loc:Loc Playback.TemplateHint}" Style="{StaticResource Text.Secondary}"
+                                               TextWrapping="Wrap" Margin="0,12,0,0" />
+                                    <ComboBox ItemsSource="{Binding CustomSources}" SelectedItem="{Binding SelectedSource}"
+                                              DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.SourceName}" Margin="0,6,0,0" />
+                                    <TextBlock Text="{Binding SelectedSource.UrlTemplate, TargetNullValue=''}" TextWrapping="Wrap"
+                                               Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+                                    <StackPanel Visibility="{Binding HasSelectedCustom, Converter={StaticResource BoolToVisibility}}">
+                                        <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding CustomPreset}" Margin="0,8,0,0" />
+                                        <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding CustomAutoLoad}"
+                                                  IsEnabled="{Binding CanAutoLoadCustom}" Margin="16,4,0,0" />
+                                        <Button Content="{loc:Loc Playback.SaveSourcePreset}" Command="{Binding SaveCustomPresetCommand}"
+                                                Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                    <WrapPanel Margin="0,6,0,0">
+                                        <Button Content="{loc:Loc Playback.AddSource}" Style="{StaticResource Button.Ghost}" Command="{Binding AddSourceCommand}" />
+                                        <Button Content="{loc:Loc Playback.AddWebsite}" Style="{StaticResource Button.Ghost}" Command="{Binding AddWebsiteCommand}" Margin="8,0,0,0" />
+                                        <Button Content="{loc:Loc Common.Edit}" Style="{StaticResource Button.Ghost}" Command="{Binding EditSourceCommand}" Margin="8,0,0,0" />
+                                        <Button Content="{loc:Loc Common.Delete}" Style="{StaticResource Button.Ghost}" Command="{Binding RemoveSourceCommand}" Margin="8,0,0,0" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Metadata providers -->
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding Metadata}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.MetadataProvider}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{loc:Loc Settings.MetadataProviderDesc}"
+                                       Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                            <ItemsControl ItemsSource="{Binding Providers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="14" Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <RadioButton GroupName="MetaProvider" Content="{Binding DisplayName}" FontWeight="SemiBold"
+                                                             IsChecked="{Binding IsActive, Mode=OneWay}"
+                                                             Command="{Binding DataContext.SelectProviderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                             CommandParameter="{Binding}" />
+                                                <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="24,4,0,0" />
+
+                                                <StackPanel Margin="24,10,0,0" Visibility="{Binding RequiresApiKey, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Style="{StaticResource Text.Secondary}"
+                                                               Text="{Binding HasApiKey, Converter={StaticResource ApiKeyStatus}}" Margin="0,0,0,4" />
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBox Grid.Column="0" Text="{Binding ApiKeyInput, UpdateSourceTrigger=PropertyChanged}"
+                                                                 ToolTip="{loc:Loc Settings.ApiKeyPlaceholder}" />
+                                                        <Button Grid.Column="1" Content="{loc:Loc Settings.ApiKeySave}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
+                                                                Command="{Binding DataContext.SaveApiKeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Grid.Column="2" Content="{loc:Loc Settings.ApiKeyClear}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
+                                                                Command="{Binding DataContext.ClearApiKeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="{loc:Loc Settings.EditCustomProvider}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                    Style="{StaticResource Button.Ghost}" Command="{Binding EditCustomProviderCommand}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem>
+            <TabItem.Header>
+                <StackPanel>
+                    <DockPanel Margin="12,10">
+                        <TextBlock DockPanel.Dock="Left" Text="↓" Width="26" Foreground="{DynamicResource Brush.Primary}" />
+                        <TextBlock Text="{loc:Loc Settings.Page.Downloads}" TextWrapping="Wrap" />
+                    </DockPanel>
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
+                <StackPanel MaxWidth="1000">
+                    <TextBlock Text="{loc:Loc Settings.Page.Downloads}" Style="{StaticResource Text.Heading}" />
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings.DownloadDefaults}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{loc:Loc Settings.DownloadDefaultsHint}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DefaultDownloadFolder}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,10,0,4" />
+                            <WrapPanel Margin="0,4,0,8">
+                                <Button Content="{loc:Loc Settings.DownloadFolder}" Command="{Binding PickDefaultDownloadFolderCommand}"
+                                        Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
+                                <Button Content="{loc:Loc Common.Clear}" Command="{Binding ClearDefaultDownloadFolderCommand}" Style="{StaticResource Button.Ghost}" />
                             </WrapPanel>
-                            <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <CheckBox Content="{loc:Loc Settings.DownloadReuseFolder}" IsChecked="{Binding ReuseDownloadFolder}" />
+                            <CheckBox Content="{loc:Loc Settings.DownloadArchive}" IsChecked="{Binding ArchiveDownloads}" />
+                            <Button Content="{loc:Loc Common.Save}" Command="{Binding SaveDownloadDefaultsCommand}"
+                                    Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                            <TextBlock Text="{Binding DownloadSettingsMessage}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
                         </StackPanel>
-                    </Expander>
+                    </Border>
                 </StackPanel>
-            </Border>
-
-            <!-- Appearance -->
-            <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+            </ScrollViewer>
+        </TabItem>
+        <TabItem>
+            <TabItem.Header>
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc Settings.Appearance}" Style="{StaticResource Text.Subheading}" />
-                    <Grid Margin="0,8,0,0" HorizontalAlignment="Left">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,24,0">
-                            <TextBlock Text="{loc:Loc Settings.Theme}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme}" Width="150">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" /></DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="{loc:Loc Settings.Language}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding Language}" Width="150">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" /></DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-                    </Grid>
+                    <TextBlock Text="{loc:Loc Settings.Group.Other}" Style="{StaticResource Text.Muted}"
+                               Margin="12,14,8,5" FontWeight="SemiBold" />
+                    <DockPanel Margin="12,10">
+                        <TextBlock DockPanel.Dock="Left" Text="≡" Width="26" Foreground="{DynamicResource Brush.Primary}" />
+                        <TextBlock Text="{loc:Loc Settings.Page.Logs}" TextWrapping="Wrap" />
+                    </DockPanel>
                 </StackPanel>
-            </Border>
-
-            <!-- Database -->
-            <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,24">
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
+                <StackPanel MaxWidth="1000">
+                    <TextBlock Text="{loc:Loc Settings.Page.Logs}" Style="{StaticResource Text.Heading}" />
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+                        <WrapPanel>
+                            <Button Content="{loc:Loc Settings.OpenLogsFolder}" Command="{Binding OpenLogsFolderCommand}"
+                                    Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
+                            <Button Content="{loc:Loc Settings.ClearLogs}" Command="{Binding ClearLogsCommand}" Style="{StaticResource Button.Ghost}" />
+                        </WrapPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem>
+            <TabItem.Header>
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc Settings.Database}" Style="{StaticResource Text.Subheading}" />
-                    <TextBlock Text="{Binding MediaStoredLine}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
-                    <TextBlock Text="{loc:Loc Settings.DatabaseDesc}"
-                               Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <DockPanel Margin="12,10">
+                        <TextBlock DockPanel.Dock="Left" Text="ⓘ" Width="26" Foreground="{DynamicResource Brush.Primary}" />
+                        <TextBlock Text="{loc:Loc Settings.Page.About}" TextWrapping="Wrap" />
+                    </DockPanel>
                 </StackPanel>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
+                <StackPanel MaxWidth="1000">
+                    <TextBlock Text="{loc:Loc Settings.Page.About}" Style="{StaticResource Text.Heading}" />
+                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc App.Name}" Style="{StaticResource Text.Subheading}" />
+                            <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Content="{loc:Loc Settings.ProjectHome}" Command="{Binding OpenProjectPageCommand}"
+                                        Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
+                                <Button Content="{loc:Loc Settings.ReleaseNotes}" Command="{Binding OpenProjectPageCommand}" CommandParameter="releases"
+                                        Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
+                                <Button Content="{loc:Loc Settings.License}" Command="{Binding OpenProjectPageCommand}" CommandParameter="blob/main/LICENSE"
+                                        Style="{StaticResource Button.Ghost}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
 </UserControl>

@@ -15,8 +15,11 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly INavigationService _navigation;
     private readonly LocalizationService _loc;
     private LibraryCategoryItem? _selectedLibraryCategory;
+    private bool _restoringNavSelection;
 
-    [ObservableProperty] private ViewModelBase? _currentViewModel;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSettingsPage))]
+    private ViewModelBase? _currentViewModel;
     [ObservableProperty] private NavItem? _selectedNavItem;
     [ObservableProperty] private bool _isLibraryExpanded;
     [ObservableProperty] private bool _isRefreshingPage;
@@ -37,6 +40,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public ObservableCollection<LibraryCategoryItem> LibraryCategories { get; } = new();
     public string AppName => _loc.Text("App.Name");
     public string AppTagline => _loc.Text("App.Tagline");
+    public bool IsSettingsPage => CurrentViewModel is SettingsViewModel;
 
     public void NavigateToStart() => NavigatePage("Home");
 
@@ -50,7 +54,10 @@ public sealed partial class ShellViewModel : ObservableObject
         if (newValue is not null)
         {
             newValue.IsSelected = true;
-            newValue.Navigate(_navigation);
+            if (!_restoringNavSelection)
+            {
+                newValue.Navigate(_navigation);
+            }
         }
     }
 
@@ -94,6 +101,15 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand]
     private void NavigatePage(string key)
     {
+        if (key == "Settings")
+        {
+            if (!IsSettingsPage)
+            {
+                _navigation.NavigateToDetail<SettingsViewModel>();
+            }
+            return;
+        }
+
         var item = NavItems.FirstOrDefault(i => i.Key == key);
         if (item is null)
         {
@@ -114,6 +130,19 @@ public sealed partial class ShellViewModel : ObservableObject
         else
         {
             SelectedNavItem = item;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseSettings()
+    {
+        if (IsSettingsPage)
+        {
+            _navigation.GoBack();
+            if (IsSettingsPage)
+            {
+                NavigateToStart();
+            }
         }
     }
 
@@ -169,7 +198,14 @@ public sealed partial class ShellViewModel : ObservableObject
         OnPropertyChanged(nameof(AppTagline));
         OnPropertyChanged(nameof(MainNavItems));
         OnPropertyChanged(nameof(SettingsNavItem));
-        if (selectedKey is not null)
+        if (IsSettingsPage && NavItems.FirstOrDefault(item => item.Key == selectedKey) is { } restored)
+        {
+            // Preserve the current settings tab and the original back stack during localization.
+            _restoringNavSelection = true;
+            SelectedNavItem = restored;
+            _restoringNavSelection = false;
+        }
+        else if (selectedKey is not null)
         {
             NavigatePage(selectedKey);
         }
@@ -188,7 +224,7 @@ public sealed partial class ShellViewModel : ObservableObject
             new LibraryPreset(L("Library.Preset.Liked"), L("Library.Preset.LikedSub"), LikedOnly: true))));
         yield return new("Tags", L("Nav.Tags"), "\U0001F3F7", nav => nav.NavigateTo<TagsViewModel>());
         yield return new("Seasons", L("Nav.Seasons"), "\U0001F4C5", nav => nav.NavigateTo<SeasonsViewModel>());
-        yield return new("Settings", L("Nav.Settings"), "⚙", nav => nav.NavigateTo<SettingsViewModel>());
+        yield return new("Settings", L("Nav.Settings"), "⚙", nav => nav.NavigateToDetail<SettingsViewModel>());
     }
 }
 
