@@ -36,7 +36,7 @@ public sealed class AnimeScheduleService : IAnimeScheduleService
         _http = new ProviderHttp(clientFactory, "bangumi-data", MaxFeedBytes);
     }
 
-    private string CachePath => Path.Combine(_paths.CacheDirectory, "anime-schedule.json");
+    private string CachePath => Path.Combine(_paths.CacheDirectory, LibraryCachePaths.Schedule);
 
     public async Task<AnimeScheduleSnapshot> ReadLocalAsync()
     {

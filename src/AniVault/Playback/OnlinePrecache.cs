@@ -42,7 +42,7 @@ public sealed class OnlinePrecache(IAppPathService paths, IHttpClientFactory cli
             return null;
         }
 
-        var folder = Path.Combine(paths.CacheDirectory, "OnlinePlayback");
+        var folder = Path.Combine(paths.CacheDirectory, LibraryCachePaths.OnlinePlayback);
         Directory.CreateDirectory(folder);
         var drive = new DriveInfo(Path.GetPathRoot(folder)!);
         var client = clients.CreateClient(PlaybackCache.ClientName);
@@ -63,7 +63,7 @@ public sealed class OnlinePrecache(IAppPathService paths, IHttpClientFactory cli
             var validator = response.Headers.ETag is { IsWeak: false } etag ? new RangeConditionHeaderValue(etag)
                 : response.Content.Headers.LastModified is { } modified ? new RangeConditionHeaderValue(modified) : null;
             var file = new FileStream(Path.Combine(folder, $"{Guid.NewGuid():N}.media"), FileMode.CreateNew,
-                FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, bufferSize: 1,
+                FileAccess.ReadWrite, FileShare.Read, bufferSize: 1,
                 FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
             var input = new PrecachedMediaInput(file, client, response.RequestMessage?.RequestUri ?? address, source, length, validator);
             transferred = true;
