@@ -14,6 +14,13 @@ public sealed class PlaybackCatalogTests
     [InlineData("Playback.Jocy", "https://jcyapp.cn/")]
     [InlineData("Playback.OmoFun", "https://www.omofuna.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
     [InlineData("Playback.Jiandan", "https://www.jiandandm.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
+    [InlineData("Playback.Mengdao", "https://www.gpjda.com/")]
+    [InlineData("Playback.Kiku", "https://www.dmmiku.com/")]
+    [InlineData("Playback.AnimeBus", "https://dmbus.cc/")]
+    [InlineData("Playback.MxAnime", "https://www.dcc3.com/")]
+    [InlineData("Playback.Moonci", "https://www.moonci.com/")]
+    [InlineData("Playback.AkiAnime", "https://www.akianime.cc/")]
+    [InlineData("Playback.AnimeSeven", "https://anime7.top/")]
     public async Task BuiltInBrowserShortcutsHandOffToBrowserWithoutEpisodeRequests(string sourceKey, string expected)
     {
         using var db = new TestDatabase();
@@ -28,6 +35,8 @@ public sealed class PlaybackCatalogTests
         await panel.LoadAsync("轻松熊", episodeCount: 1);
         var source = panel.Sources.Single(source => source.NameKey == sourceKey);
         Assert.True(source.IsBrowserOnly);
+        Assert.False(source.IsPreset);
+        Assert.False(source.AutoLoadEpisodes);
         panel.SourcePreference = source;
 
         await panel.FindCommand.ExecuteAsync(null);

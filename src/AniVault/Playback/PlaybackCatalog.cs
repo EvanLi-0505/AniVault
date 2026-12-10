@@ -134,6 +134,13 @@ public sealed partial class PlaybackCatalog(
         new("Bilibili", null, null, "https://www.bilibili.com/anime/", "Playback.Bilibili"),
         new("Muse Asia", "UCGbshtvS9t-8CW11W7TooQg", null),
         new("Ani-One Asia", "UC0wNSTMWIL3qaorLx0jie6A", null),
+        new("Mengdao Anime", null, null, "https://www.gpjda.com/", "Playback.Mengdao"),
+        new("Anime KIKU", null, null, "https://www.dmmiku.com/", "Playback.Kiku"),
+        new("Anime Bus", null, null, "https://dmbus.cc/", "Playback.AnimeBus"),
+        new("MX Anime", null, null, "https://www.dcc3.com/", "Playback.MxAnime"),
+        new("Moonci", null, null, "https://www.moonci.com/", "Playback.Moonci"),
+        new("akianime", null, null, "https://www.akianime.cc/", "Playback.AkiAnime"),
+        new("anime7", null, null, "https://anime7.top/", "Playback.AnimeSeven"),
     ];
 
     public Task<bool> IsEnabledAsync()
