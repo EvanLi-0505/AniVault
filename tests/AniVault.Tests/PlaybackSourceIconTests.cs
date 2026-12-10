@@ -1,6 +1,11 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using AniVault.Metadata;
+using AniVault.Models;
 using AniVault.Playback;
 using AniVault.Services;
 using AniVault.Services.Backup;
@@ -11,6 +16,85 @@ namespace AniVault.Tests;
 
 public sealed class PlaybackSourceIconTests
 {
+    [Fact]
+    public async Task SuggestedIconOnlyFetchesOnCommandAndOnlyPersistsOnSave()
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        await settings.SetAsync(SettingKeys.OnlineSearchEnabled, "false");
+        var image = await File.ReadAllBytesAsync(WriteJpeg(library.DataDirectory));
+        var requests = 0;
+        var http = new FakeHttpClientFactory().OnResponse("https://ani.girigirilove.com/brand/icon.png", request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            requests++;
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) };
+            response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            return response;
+        });
+        var (viewer, catalog, _) = OpenSettings(library, http);
+        await viewer.LoadAsync();
+        var source = viewer.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.Girigiri");
+        viewer.OpenEditorCommand.Execute(source);
+        Assert.Equal("https://ani.girigirilove.com/brand/icon.png", viewer.ReferenceIconUrl);
+        Assert.Equal(0, requests);
+        await viewer.DownloadReferenceIconCommand.ExecuteAsync(null);
+        Assert.Equal(0, requests);
+
+        await settings.SetAsync(SettingKeys.OnlineSearchEnabled, "true");
+        await viewer.DownloadReferenceIconCommand.ExecuteAsync(null);
+        Assert.Equal(1, requests);
+        Assert.NotNull(viewer.EditIcon.Image);
+        Assert.Null((await catalog.GetBuiltInSourcesAsync()).Single(item => item.Id == "Playback.Girigiri").IconPng);
+        await viewer.SaveEditorCommand.ExecuteAsync(null);
+        await settings.SetAsync(SettingKeys.OnlineSearchEnabled, "false");
+        var reopened = OpenSettings(library).Viewer;
+        await reopened.LoadAsync();
+        Assert.NotNull(reopened.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.Girigiri").Icon.Image);
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public async Task ReferenceSearchOnlyChangesTheSelectedBrowserEntryOnSave()
+    {
+        using var library = new TestLibrary();
+        var (viewer, catalog, _) = OpenSettings(library);
+        await catalog.SaveBuiltInSourceAsync("Playback.AkiAnime", new("https://custom.example/"));
+        await viewer.LoadAsync();
+        viewer.OpenEditorCommand.Execute(viewer.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.AkiAnime"));
+        Assert.Equal("https://custom.example/", viewer.SiteAddress);
+        viewer.UseReferenceSearchCommand.Execute(null);
+        Assert.Equal("https://www.akianime.cc/bgmsearch/-------------.html?wd={title}", viewer.SiteAddress);
+        Assert.Equal("custom.example", (await catalog.GetSourcesAsync()).Single(item => item.NameKey == "Playback.AkiAnime").BuildBrowserLink("86")!.Host);
+        await viewer.SaveEditorCommand.ExecuteAsync(null);
+        var applied = (await catalog.GetSourcesAsync()).Single(item => item.NameKey == "Playback.AkiAnime");
+        Assert.True(applied.IsBrowserOnly);
+        Assert.False(applied.IsPreset || applied.AutoLoadEpisodes);
+        Assert.Equal("https://www.akianime.cc/bgmsearch/-------------.html?wd=%E7%95%AA%26%3F", applied.BuildBrowserLink("番&?")!.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData(302, "image/png", 10)]
+    [InlineData(200, "text/html", 10)]
+    [InlineData(200, "image/png", 524289)]
+    public async Task SuggestedIconRejectsRedirectsHtmlAndOversizedBodies(int status, string mediaType, int size)
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        await settings.SetAsync(SettingKeys.OnlineSearchEnabled, "true");
+        var requests = 0;
+        var http = new FakeHttpClientFactory().OnResponse("https://next.xifanacg.com/favicon.ico", _ =>
+        {
+            requests++;
+            var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent(new byte[size]) };
+            response.Headers.Location = new Uri("https://other.example/");
+            response.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+            return response;
+        });
+        Assert.Null(await new SourceIconDownloadService(http, settings).DownloadAsync("Playback.Xifan", CancellationToken.None));
+        Assert.Equal(1, requests);
+    }
+
     [Fact]
     public async Task LocalIconsSurviveReloadAndRestoreWithoutTheirInputFile()
     {
@@ -107,13 +191,15 @@ public sealed class PlaybackSourceIconTests
         return path;
     }
 
-    private static (PlaybackSettingsViewModel Viewer, PlaybackCatalog Catalog, FilePicker Dialogs) OpenSettings(TestLibrary library)
+    private static (PlaybackSettingsViewModel Viewer, PlaybackCatalog Catalog, FilePicker Dialogs) OpenSettings(TestLibrary library,
+        FakeHttpClientFactory? http = null)
     {
         var settings = new SettingsService(library);
-        var catalog = new PlaybackCatalog(new FakeHttpClientFactory(), settings, new SecureSettingsService(settings));
+        http ??= new FakeHttpClientFactory();
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
         var dialogs = new FilePicker();
         return (new PlaybackSettingsViewModel(catalog, dialogs, new LocalizationService(settings),
-            NullLogger<PlaybackSettingsViewModel>.Instance), catalog, dialogs);
+            NullLogger<PlaybackSettingsViewModel>.Instance, new SourceIconDownloadService(http, settings)), catalog, dialogs);
     }
 
     private static BackupService BackupFor(TestLibrary library)

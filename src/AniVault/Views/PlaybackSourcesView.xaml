@@ -247,6 +247,13 @@
                     <Button Content="{loc:Loc Playback.Card.ClearIcon}" Command="{Binding ClearIconCommand}"
                             IsEnabled="{Binding HasDraftIcon}" Style="{StaticResource Button.Ghost}" VerticalAlignment="Center" />
                 </WrapPanel>
+                <StackPanel Visibility="{Binding ReferenceIconUrl, Converter={StaticResource NotEmptyToVisible}}" Margin="0,10,0,0">
+                    <TextBlock Text="{loc:Loc Playback.Card.ReferenceIconUrl}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding ReferenceIconUrl, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             AutomationProperties.Name="{loc:Loc Playback.Card.ReferenceIconUrl}" />
+                    <Button Content="{loc:Loc Playback.Card.FetchIcon}" Command="{Binding DownloadReferenceIconCommand}"
+                            Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                </StackPanel>
                 <StackPanel Visibility="{Binding EditingBuiltIn, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{loc:Loc Playback.OriginalSourceUrl}" Style="{StaticResource Text.Secondary}" Margin="0,14,0,4" />
                     <TextBox Text="{Binding OriginalUrl, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="{loc:Loc Playback.OriginalSourceUrl}" />
@@ -255,6 +262,13 @@
                 <TextBox Text="{Binding SiteAddress, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
                          AutomationProperties.Name="{loc:Loc Playback.CurrentSourceAddress}" />
                 <TextBlock Text="{Binding AddressHint}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                <StackPanel Visibility="{Binding ReferenceSearchUrl, Converter={StaticResource NotEmptyToVisible}}" Margin="0,10,0,0">
+                    <TextBlock Text="{loc:Loc Playback.Card.ReferenceSearchUrl}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding ReferenceSearchUrl, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             AutomationProperties.Name="{loc:Loc Playback.Card.ReferenceSearchUrl}" />
+                    <Button Content="{loc:Loc Playback.Card.UseReferenceSearch}" Command="{Binding UseReferenceSearchCommand}"
+                            Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                </StackPanel>
                 <StackPanel Visibility="{Binding HasApi, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{loc:Loc Playback.OriginalSourceApi}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
                     <TextBox Text="{Binding OriginalApi, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="{loc:Loc Playback.OriginalSourceApi}" />
@@ -266,7 +280,8 @@
                 <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding SourcePreset}" Margin="0,6,0,0"
                           Visibility="{Binding BrowserOnly, Converter={StaticResource InverseBoolToVisibility}}" />
                 <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding SourceAutoLoad}"
-                          IsEnabled="{Binding CanAutoLoad}" Margin="0,6,0,0" />
+                          IsEnabled="{Binding CanAutoLoad}" Margin="0,6,0,0"
+                          Visibility="{Binding BrowserOnly, Converter={StaticResource InverseBoolToVisibility}}" />
                 <WrapPanel Margin="0,14,0,0">
                     <Button Content="{loc:Loc Common.Save}" Command="{Binding SaveEditorCommand}" Style="{StaticResource Button.Primary}" />
                     <Button Content="{loc:Loc Playback.ResetSource}" Command="{Binding ResetEditorCommand}" Style="{StaticResource Button.Ghost}" Margin="8,0,0,0"
@@ -274,6 +289,7 @@
                     <Button Content="{loc:Loc Common.Cancel}" Command="{Binding CloseEditorCommand}" Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
                 </WrapPanel>
                 <TextBlock Text="{Binding EditMessage}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           AutomationProperties.LiveSetting="Polite"
                            Visibility="{Binding EditMessage, Converter={StaticResource NotEmptyToVisible}}" />
             </StackPanel>
         </Border>

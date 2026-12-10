@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows.Media;
+using AniVault.Metadata;
 using AniVault.Playback;
 using AniVault.Services;
 using AniVault.Utilities;
@@ -25,7 +26,7 @@ public sealed record SourceCardRow(PlaybackSourceCard Card, string Name, string 
 }
 
 public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, IDialogService dialogs,
-    ILocalizationService loc, ILogger<PlaybackSettingsViewModel> logger) : ViewModelBase
+    ILocalizationService loc, ILogger<PlaybackSettingsViewModel> logger, ISourceIconDownloadService sourceIcons) : ViewModelBase
 {
     private IReadOnlyList<PlaybackSourceCard> _cards = [];
     private PlaybackSourceCard? _editingCard;
@@ -72,6 +73,9 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     public bool HasDraftIcon => EditIconImage is not null;
     public string? OriginalUrl => _editingCard?.BuiltIn?.Original.BrowserAddressTemplate;
     public string? OriginalApi => _editingCard?.BuiltIn?.Original.ApiOrigin;
+    private PlaybackSourceReference? EditorReference => PlaybackSourceReference.For(_editingCard?.BuiltIn?.Id);
+    public string? ReferenceIconUrl => EditorReference?.IconUrl;
+    public string? ReferenceSearchUrl => EditorReference?.BrowserSearch;
     public bool HasApi => OriginalApi is not null;
     public bool CanAutoLoad => SourcePreset && !BrowserOnly;
     public string AddressHint => loc.Text(EditingCustom
@@ -148,6 +152,8 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         OnPropertyChanged(nameof(HasApi));
         OnPropertyChanged(nameof(OriginalUrl));
         OnPropertyChanged(nameof(OriginalApi));
+        OnPropertyChanged(nameof(ReferenceIconUrl));
+        OnPropertyChanged(nameof(ReferenceSearchUrl));
         OnPropertyChanged(nameof(AddressHint));
         OnPropertyChanged(nameof(EditorTitle));
         IsEditing = true;
@@ -178,6 +184,31 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         }
         EditMessage = null;
     });
+
+    [RelayCommand]
+    private Task DownloadReferenceIconAsync(CancellationToken ct) => UpdateAsync(async () =>
+    {
+        if (_editingCard?.BuiltIn is not { } builtIn || ReferenceIconUrl is null)
+        {
+            return;
+        }
+        EditMessage = loc.Text("Playback.Card.IconFetching");
+        var bytes = await sourceIcons.DownloadAsync(builtIn.Id, ct);
+        var png = bytes is null ? null : await SourceIconImage.ImportAsync(bytes);
+        EditMessage = png is not null && TrySetEditorIcon(png)
+            ? loc.Text("Playback.Card.IconReady")
+            : loc.Text("Playback.Card.IconFetchFailed");
+    });
+
+    [RelayCommand]
+    private void UseReferenceSearch()
+    {
+        if (ReferenceSearchUrl is { } address)
+        {
+            SiteAddress = address;
+            EditMessage = loc.Text("Playback.Card.ReferenceSearchReady");
+        }
+    }
 
     [RelayCommand]
     private void ClearIcon()

@@ -125,6 +125,12 @@ separate browser shortcuts, outside automatic matching and the eight manual cust
 Reading the directory contacts GitHub. Import only saves the selected website addresses locally.
 [AnimeFlow directory](https://github.com/openAnimeFlow/animeFlow-assets/tree/main/plugins).
 
+Some built-in source editors show a suggested icon URL. With online search enabled, choose
+**Fetch site icon**, then **Save** to keep a local copy on the card. The card and backups use
+that saved copy. For AGE Anime, Moonci, akianime, and Orange Anime, **Use suggested search URL**
+fills in an optional browser address. Review it before saving. The title is substituted when
+you open the source in your browser.
+
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
   key. Save it in **Settings → Data sources → YouTube API key**.
   The key is encrypted for the current Windows user. Channel search and Bilibili Anime open in
@@ -238,6 +244,10 @@ HLS、空间不足、初始化超时或线路不支持时使用普通在线播�
 勾选后点击「导入所选」。导入的浏览器入口独立保存，不占用八个手动自建信源名额，默认不参与自动匹配。
 读取目录时只联系 GitHub，导入时只在本地保存网址。
 [AnimeFlow 信源目录](https://github.com/openAnimeFlow/animeFlow-assets/tree/main/plugins)。
+
+部分内置信源的编辑页会显示参考图标地址。启用在线搜索后，点击「获取站点图标」，再保存到卡片。
+卡片和备份使用保存的本地图标。AGE 动漫、月之祠、akianime 和橘子动漫可用「填入参考搜索地址」
+替换编辑中的地址，确认后保存。从作品详情打开来源时，软件会把作品名填入地址，再交给浏览器。
 
 - 哔哩哔哩番剧和 YouTube 频道可在浏览器打开。Muse Asia 和 Ani-One Asia 的应用内查询
   需要在设置中填写 YouTube Data API v3 密钥。可观看的内容受平台和地区限制。

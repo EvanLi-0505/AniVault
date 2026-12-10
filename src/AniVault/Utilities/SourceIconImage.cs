@@ -15,6 +15,12 @@ internal static class SourceIconImage
 
     internal static Task<string?> ImportAsync(string path) => Task.Run(() => Import(path));
 
+    internal static Task<string?> ImportAsync(byte[] bytes) => Task.Run(() =>
+    {
+        using var stream = new MemoryStream(bytes, writable: false);
+        return Import(stream);
+    });
+
     private static string? Import(string path)
     {
         try
@@ -24,11 +30,23 @@ internal static class SourceIconImage
                 return null;
             }
             using var file = File.OpenRead(path);
-            if (file.Length is <= 0 or > ImportByteLimit)
+            return Import(file);
+        }
+        catch (Exception ex) when (IsImageError(ex))
+        {
+            return null;
+        }
+    }
+
+    private static string? Import(Stream input)
+    {
+        try
+        {
+            if (input.Length is <= 0 or > ImportByteLimit)
             {
                 return null;
             }
-            var decoder = BitmapDecoder.Create(file, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile,
+            var decoder = BitmapDecoder.Create(input, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile,
                 BitmapCacheOption.None);
             if (decoder is not (PngBitmapDecoder or JpegBitmapDecoder or BmpBitmapDecoder or GifBitmapDecoder or IconBitmapDecoder)
                 || decoder.Frames.Count == 0)

@@ -56,7 +56,7 @@ public sealed class AnimeFlowDirectoryTests
         Assert.True(await catalog.SaveBuiltInSourceAsync("Playback.Age", new("https://my-age.example/", Disabled: true, IconPng: "saved-icon")));
 
         var vm = new PlaybackSettingsViewModel(catalog, new DialogService(), new LocalizationService(settings),
-            NullLogger<PlaybackSettingsViewModel>.Instance);
+            NullLogger<PlaybackSettingsViewModel>.Instance, new SourceIconDownloadService(http, settings));
         await vm.LoadAsync();
         Assert.Empty(requested);
         await vm.ReadAnimeFlowCommand.ExecuteAsync(null);

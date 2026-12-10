@@ -83,6 +83,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<ProviderRequestPolicy>();
         services.AddSingleton<IAnimeScheduleService, AnimeScheduleService>();
         services.AddSingleton<IAnimeFlowDirectoryClient, AnimeFlowDirectoryClient>();
+        services.AddSingleton<ISourceIconDownloadService, SourceIconDownloadService>();
         services.AddHttpClient(ProviderHttp.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
