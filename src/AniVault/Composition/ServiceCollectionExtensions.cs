@@ -7,6 +7,7 @@ using AniVault.Services;
 using AniVault.Services.Artwork;
 using AniVault.Services.Backup;
 using AniVault.Services.Export;
+using AniVault.Services.Logging;
 using AniVault.ViewModels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +40,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<LocalizationService>();
         services.AddSingleton<ILocalizationService>(sp => sp.GetRequiredService<LocalizationService>());
+        services.AddSingleton<ILocalLogReader>(sp => sp.GetRequiredService<FileLoggerProvider>());
         services.AddSingleton<MainWindow>();
 
         return services;
@@ -193,6 +195,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<TagsViewModel>();
         services.AddTransient<SeasonsViewModel>();
         services.AddTransient<SettingsViewModel>();
+        services.AddTransient<SettingsLogsViewModel>();
         services.AddTransient<BackupExportViewModel>();
         services.AddTransient<MetadataSettingsViewModel>();
         services.AddTransient<CustomProviderViewModel>();

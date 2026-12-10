@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using AniVault.Services;
@@ -16,9 +17,12 @@ namespace AniVault.Services.Logging;
 ///
 /// Never log API keys, personal notes or other sensitive user data.
 /// </summary>
-public sealed class FileLoggerProvider : ILoggerProvider
+public sealed partial class FileLoggerProvider : ILoggerProvider, ILocalLogReader
 {
     private const long MaxLogBytes = 2 * 1024 * 1024; // rotate at ~2 MB
+    private const string ActiveLogName = "app.log";
+    private const string RotatedLogName = ActiveLogName + ".1";
+    private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff";
 
     private readonly IAppPathService _paths;
     private readonly object _gate = new();
@@ -48,7 +52,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
                 return;
             }
 
-            foreach (var name in new[] { "app.log", "app.log.1" })
+            foreach (var name in new[] { ActiveLogName, RotatedLogName })
             {
                 var path = Path.Combine(_paths.LogsDirectory, name);
                 if (File.Exists(path))
@@ -69,7 +73,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
         try
         {
             var line = new StringBuilder()
-                .Append(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"))
+                .Append(DateTimeOffset.Now.ToString(TimestampFormat, CultureInfo.InvariantCulture))
                 .Append(" [").Append(LevelLabel(level)).Append("] ")
                 .Append(categoryName).Append(" - ").Append(message);
 
@@ -81,7 +85,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
             lock (_gate)
             {
                 Directory.CreateDirectory(_paths.LogsDirectory);
-                var path = Path.Combine(_paths.LogsDirectory, "app.log");
+                var path = Path.Combine(_paths.LogsDirectory, ActiveLogName);
                 RotateIfNeeded(path);
                 File.AppendAllText(path, line.Append(Environment.NewLine).ToString());
             }

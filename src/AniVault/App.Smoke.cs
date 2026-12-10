@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using AniVault.Controls;
 using AniVault.Models;
 using AniVault.Services;
 using AniVault.ViewModels;
@@ -186,7 +187,8 @@ public partial class App
     private async Task SmokeSettingsAsync(MainWindow shell, ShellViewModel shellViewModel)
     {
         if (shellViewModel.CurrentViewModel is not SettingsViewModel settings
-            || FindVisual<SettingsView>(shell)?.FindName("SettingsTabs") is not TabControl tabs
+            || FindVisual<SettingsView>(shell) is not { } settingsView
+            || settingsView.FindName("SettingsTabs") is not TabControl tabs
             || tabs.Items.Count != 6)
         {
             _logger!.LogError("Smoke: settings navigation did not show six pages.");
@@ -196,6 +198,10 @@ public partial class App
         {
             tabs.SelectedIndex = section;
             await Task.Delay(60);
+            if (settingsView.FindName("LogPreview") is TextBox { IsVisible: true } preview)
+            {
+                await SmokeLogViewerAsync(settingsView, settings.Logs, preview);
+            }
             if (FindVisual<PlaybackSourcesView>(tabs)?.DataContext is PlaybackSettingsViewModel playback
                 && playback.VisibleCards.FirstOrDefault() is { } source)
             {
@@ -217,6 +223,31 @@ public partial class App
             _logger!.LogError("Smoke: settings did not load the existing source cards.");
         }
         _logger!.LogInformation("Smoke: visited all six settings sections.");
+    }
+
+    private async Task SmokeLogViewerAsync(SettingsView view, SettingsLogsViewModel logs, TextBox preview)
+    {
+        if (view.FindName("LogLevelFilter") is not ComboBox level || view.FindName("LogKeywordFilter") is not SearchBox search)
+        {
+            _logger!.LogError("Smoke: log filter controls did not load.");
+            return;
+        }
+
+        await logs.LoadAsync();
+        search.SetCurrentValue(SearchBox.TextProperty, "MAIN WINDOW SHOWN");
+        level.SetCurrentValue(ComboBox.SelectedValueProperty, LogLevel.Information);
+        var displayed = preview.Text.Contains("Main window shown.", StringComparison.Ordinal)
+            && logs.Keyword == "MAIN WINDOW SHOWN" && logs.Level == LogLevel.Information;
+        level.SetCurrentValue(ComboBox.SelectedValueProperty, LogLevel.Error);
+        var hidden = preview.Text.Length == 0 && logs.Level == LogLevel.Error;
+        if (displayed && hidden)
+        {
+            _logger!.LogInformation("Smoke: viewed and filtered local logs using both controls.");
+        }
+        else
+        {
+            _logger!.LogError("Smoke: local log search or severity filter did not update the preview.");
+        }
     }
 
     private static T? FindVisual<T>(DependencyObject root) where T : DependencyObject

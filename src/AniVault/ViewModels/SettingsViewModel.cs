@@ -63,7 +63,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         MetadataSettingsViewModel metadata,
         ILogger<SettingsViewModel> logger,
         PlaybackSettingsViewModel playback,
-        INativePlaybackLauncher nativePlayback)
+        INativePlaybackLauncher nativePlayback,
+        SettingsLogsViewModel logs)
     {
         _paths = paths;
         _bootstrap = bootstrap;
@@ -78,10 +79,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Metadata = metadata;
         _logger = logger;
         Playback = playback;
+        Logs = logs;
         _nativePlayback = nativePlayback;
     }
 
     public PlaybackSettingsViewModel Playback { get; }
+    public SettingsLogsViewModel Logs { get; }
     public string VersionLabel => _loc.Format("Settings.VersionFormat",
         typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]);
 
@@ -147,6 +150,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         await _loc.SetLanguageAsync(value);
         OnPropertyChanged(nameof(VersionLabel));
         Playback.RefreshLabels();
+        Logs.UpdatePreview();
         await Metadata.LoadAsync();
     }
 
@@ -250,8 +254,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private void OpenTempFolder() => OpenInExplorer(ExtractionCacheCleaner.GetCacheRoot());
 
     [RelayCommand]
-    private void ClearLogs()
+    private async Task ClearLogsAsync()
     {
+        if (Logs.IsBusy)
+        {
+            return;
+        }
         if (!_paths.IsConfigured)
         {
             _dialogService.ShowWarning(_loc.Text("Settings.FolderMissing"));
@@ -267,6 +275,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             _fileLogger.Clear();
             _logger.LogInformation("Log files cleared by the user from Settings.");
+            await Logs.RefreshCommand.ExecuteAsync(null);
             _dialogService.ShowInfo(_loc.Text("Settings.ClearLogsDone"));
         }
         catch (Exception ex)

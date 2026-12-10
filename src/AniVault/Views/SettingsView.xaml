@@ -5,6 +5,8 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:AniVault.ViewModels"
              xmlns:views="clr-namespace:AniVault.Views"
+             xmlns:controls="clr-namespace:AniVault.Controls"
+             xmlns:logging="clr-namespace:Microsoft.Extensions.Logging;assembly=Microsoft.Extensions.Logging.Abstractions"
              xmlns:loc="clr-namespace:AniVault.Utilities"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:SettingsViewModel}"
@@ -315,18 +317,59 @@
                     </DockPanel>
                 </StackPanel>
             </TabItem.Header>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
-                <StackPanel MaxWidth="1000">
-                    <TextBlock Text="{loc:Loc Settings.Page.Logs}" Style="{StaticResource Text.Heading}" />
-                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0">
-                        <WrapPanel>
-                            <Button Content="{loc:Loc Settings.OpenLogsFolder}" Command="{Binding OpenLogsFolderCommand}"
-                                    Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" />
-                            <Button Content="{loc:Loc Settings.ClearLogs}" Command="{Binding ClearLogsCommand}" Style="{StaticResource Button.Ghost}" />
-                        </WrapPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+            <Grid Loaded="LogPaneLoaded" MaxWidth="1100" Margin="28,22">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="{loc:Loc Settings.Page.Logs}" Style="{StaticResource Text.Heading}" />
+                <WrapPanel Grid.Row="1" Margin="0,14,0,4">
+                    <Button Content="{loc:Loc Settings.Logs.Refresh}" Command="{Binding Logs.RefreshCommand}"
+                            Style="{StaticResource Button.Primary}" Margin="0,0,8,6" />
+                    <Button Content="{loc:Loc Settings.OpenLogsFolder}" Command="{Binding OpenLogsFolderCommand}"
+                            Style="{StaticResource Button.Ghost}" Margin="0,0,8,6" />
+                    <Button Content="{loc:Loc Settings.ClearLogs}" Command="{Binding ClearLogsCommand}" Margin="0,0,0,6">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Logs.IsBusy}" Value="True">
+                                        <Setter Property="IsEnabled" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </WrapPanel>
+                <Grid Grid.Row="2" Margin="0,4,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="164" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="LogLevelFilter" SelectedValue="{Binding Logs.Level}" SelectedValuePath="Tag" Margin="0,0,10,0"
+                              AutomationProperties.Name="{loc:Loc Settings.Logs.Level}">
+                        <ComboBoxItem Tag="{x:Static logging:LogLevel.None}" Content="{loc:Loc Settings.Logs.AllLevels}" />
+                        <ComboBoxItem Tag="{x:Static logging:LogLevel.Information}" Content="{loc:Loc Settings.Logs.Information}" />
+                        <ComboBoxItem Tag="{x:Static logging:LogLevel.Warning}" Content="{loc:Loc Settings.Logs.Warning}" />
+                        <ComboBoxItem Tag="{x:Static logging:LogLevel.Error}" Content="{loc:Loc Settings.Logs.Error}" />
+                        <ComboBoxItem Tag="{x:Static logging:LogLevel.Critical}" Content="{loc:Loc Settings.Logs.Critical}" />
+                    </ComboBox>
+                    <controls:SearchBox x:Name="LogKeywordFilter" Grid.Column="1" Text="{Binding Logs.Keyword}" BoxHeight="36"
+                                        Placeholder="{loc:Loc Settings.Logs.Search}" ClearTooltip="{loc:Loc Common.Clear}"
+                                        AutomationProperties.Name="{loc:Loc Settings.Logs.Search}" />
+                </Grid>
+                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Logs.Summary}" Style="{StaticResource Text.Secondary}"
+                                   TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+                        <TextBox x:Name="LogPreview" Text="{Binding Logs.Preview, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="True"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                 VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                                 AutomationProperties.Name="{loc:Loc Settings.Logs.Preview}" />
+                    </DockPanel>
+                </Border>
+            </Grid>
         </TabItem>
         <TabItem>
             <TabItem.Header>
