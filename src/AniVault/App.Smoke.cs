@@ -202,9 +202,10 @@ public partial class App
             {
                 await SmokeLogViewerAsync(settingsView, settings.Logs, preview);
             }
-            if (FindVisual<PlaybackSourcesView>(tabs)?.DataContext is PlaybackSettingsViewModel playback
+            if (FindVisual<PlaybackSourcesView>(tabs) is { DataContext: PlaybackSettingsViewModel playback } sources
                 && playback.VisibleCards.FirstOrDefault() is { } source)
             {
+                SmokeSourceIcons(sources, playback);
                 playback.OpenEditorCommand.Execute(source);
                 await Task.Delay(60);
                 if (playback.IsEditing)
@@ -223,6 +224,31 @@ public partial class App
             _logger!.LogError("Smoke: settings did not load the existing source cards.");
         }
         _logger!.LogInformation("Smoke: visited all six settings sections.");
+    }
+
+    private void SmokeSourceIcons(PlaybackSourcesView sources, PlaybackSettingsViewModel playback)
+    {
+        var fallback = playback.VisibleCards.FirstOrDefault(row => row.Icon.Image is null);
+        if (fallback is not null && FindVisual<TextBlock>(sources, text =>
+            text.IsVisible && ReferenceEquals(text.DataContext, fallback.Icon) && text.Text == fallback.Icon.Initial) is null)
+        {
+            _logger!.LogError("Smoke: the fallback source initial did not appear.");
+        }
+
+        var icons = playback.VisibleCards.Where(row => row.Icon.Image is not null).ToArray();
+        if (icons.Length > 0)
+        {
+            var displayed = icons.Count(row => FindVisual<Image>(sources, image =>
+                image.IsVisible && ReferenceEquals(image.DataContext, row.Icon) && ReferenceEquals(image.Source, row.Icon.Image)) is not null);
+            if (displayed == icons.Length)
+            {
+                _logger!.LogInformation("Smoke: displayed {Count} saved source icons.", displayed);
+            }
+            else
+            {
+                _logger!.LogError("Smoke: displayed {Count} of {Total} saved source icons.", displayed, icons.Length);
+            }
+        }
     }
 
     private async Task SmokeLogViewerAsync(SettingsView view, SettingsLogsViewModel logs, TextBox preview)
@@ -250,15 +276,15 @@ public partial class App
         }
     }
 
-    private static T? FindVisual<T>(DependencyObject root) where T : DependencyObject
+    private static T? FindVisual<T>(DependencyObject root, Func<T, bool>? predicate = null) where T : DependencyObject
     {
-        if (root is T match)
+        if (root is T match && (predicate is null || predicate(match)))
         {
             return match;
         }
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
-            if (FindVisual<T>(VisualTreeHelper.GetChild(root, i)) is { } child)
+            if (FindVisual(VisualTreeHelper.GetChild(root, i), predicate) is { } child)
             {
                 return child;
             }

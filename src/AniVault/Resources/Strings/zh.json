@@ -1,4 +1,9 @@
 {
+  "Playback.Card.Icon": "信源图标",
+  "Playback.Card.ChooseIcon": "选择本地图标",
+  "Playback.Card.ClearIcon": "移除图标",
+  "Playback.Card.IconFiles": "图片 (*.png, *.jpg, *.bmp, *.gif, *.ico)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico",
+  "Playback.Card.IconInvalid": "请选择可读取的 PNG、JPEG、BMP、GIF 或 ICO 图片。文件最大 8 MB，宽高均不能超过 4096 像素。",
   "Settings.Logs.Refresh": "刷新日志",
   "Settings.Logs.Level": "日志级别",
   "Settings.Logs.AllLevels": "全部级别",

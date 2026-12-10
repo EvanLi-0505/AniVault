@@ -9,7 +9,7 @@ public sealed class PlaybackSourceManagementTests
     public void TransferRoundTripUsesOnlyTheShareableFields()
     {
         var source = new CustomPlaybackSource("Feed", "https://feed.example/search?q={title}", IsPreset: true,
-            AutoLoadEpisodes: true, Id: "internal", Disabled: true);
+            AutoLoadEpisodes: true, Id: "internal", Disabled: true, IconPng: "local icon");
         Assert.True(PlaybackSourceTransfer.IsShareable(source));
         var transferred = PlaybackSourceTransfer.Deserialize(PlaybackSourceTransfer.Serialize(source));
         Assert.Equal(new CustomPlaybackSource(source.Name, source.UrlTemplate), transferred);

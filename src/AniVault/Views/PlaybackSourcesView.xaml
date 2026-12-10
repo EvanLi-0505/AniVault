@@ -10,6 +10,22 @@
             <Setter Property="Margin" Value="4,0,0,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <DataTemplate x:Key="SourceIcon">
+            <Border Width="38" Height="38" CornerRadius="8" IsHitTestVisible="False"
+                    Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                <Grid>
+                    <TextBlock x:Name="Initial" Text="{Binding Initial}" FontSize="17" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center"
+                               VerticalAlignment="Center" Visibility="Collapsed" />
+                    <Image Source="{Binding Image}" Margin="4" Stretch="Uniform" />
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
+                    <Setter TargetName="Initial" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
         <DataTemplate x:Key="SourceRow">
             <Border Style="{StaticResource Card}" Padding="7" Margin="0,0,0,6" AllowDrop="True"
                     DragOver="SourceDragOver" Drop="SourceDrop">
@@ -23,11 +39,8 @@
                             Command="{Binding DataContext.OpenEditorCommand, RelativeSource={RelativeSource AncestorType=views:PlaybackSourcesView}}"
                             CommandParameter="{Binding}">
                         <DockPanel>
-                            <Border DockPanel.Dock="Left" Width="38" Height="38" Margin="0,0,10,0" CornerRadius="8"
-                                    Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
-                                <TextBlock Text="{Binding IconText}" FontSize="17" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
+                            <ContentControl DockPanel.Dock="Left" Content="{Binding Icon}"
+                                            ContentTemplate="{StaticResource SourceIcon}" Margin="0,0,10,0" Focusable="False" />
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis">
@@ -158,6 +171,8 @@
                         <DataTemplate>
                             <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,0,6">
                                 <DockPanel>
+                                    <ContentControl DockPanel.Dock="Left" Content="{Binding Icon}"
+                                                    ContentTemplate="{StaticResource SourceIcon}" Margin="0,0,10,0" Focusable="False" />
                                     <Button DockPanel.Dock="Right" Content="{loc:Loc Playback.Card.Restore}" Style="{StaticResource Button.Ghost}"
                                             Command="{Binding DataContext.RestoreCardCommand, RelativeSource={RelativeSource AncestorType=views:PlaybackSourcesView}}"
                                             CommandParameter="{Binding}" />
@@ -181,6 +196,15 @@
                              AutomationProperties.Name="{loc:Loc Playback.SourceName}" />
                     <CheckBox Content="{loc:Loc Playback.Card.Browser}" IsChecked="{Binding BrowserOnly}" Margin="0,8,0,0" />
                 </StackPanel>
+                <TextBlock Text="{loc:Loc Playback.Card.Icon}" Style="{StaticResource Text.Secondary}" Margin="0,14,0,4" />
+                <WrapPanel>
+                    <ContentControl Content="{Binding EditIcon}" ContentTemplate="{StaticResource SourceIcon}"
+                                    Margin="0,0,10,0" Focusable="False" />
+                    <Button Content="{loc:Loc Playback.Card.ChooseIcon}" Command="{Binding ChooseIconCommand}"
+                            Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <Button Content="{loc:Loc Playback.Card.ClearIcon}" Command="{Binding ClearIconCommand}"
+                            IsEnabled="{Binding HasDraftIcon}" Style="{StaticResource Button.Ghost}" VerticalAlignment="Center" />
+                </WrapPanel>
                 <StackPanel Visibility="{Binding EditingBuiltIn, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{loc:Loc Playback.OriginalSourceUrl}" Style="{StaticResource Text.Secondary}" Margin="0,14,0,4" />
                     <TextBox Text="{Binding OriginalUrl, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="{loc:Loc Playback.OriginalSourceUrl}" />

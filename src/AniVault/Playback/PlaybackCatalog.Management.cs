@@ -5,7 +5,10 @@ using System.Text.Json;
 namespace AniVault.Playback;
 
 public sealed record PlaybackSourceCard(string Id, PlaybackSource Source, bool Enabled,
-    BuiltInPlaybackSource? BuiltIn = null, CustomPlaybackSource? Custom = null);
+    BuiltInPlaybackSource? BuiltIn = null, CustomPlaybackSource? Custom = null)
+{
+    public string? IconPng => BuiltIn?.IconPng ?? Custom?.IconPng;
+}
 
 public sealed partial class PlaybackCatalog
 {

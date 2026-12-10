@@ -1,11 +1,14 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AniVault.Playback;
 
 public sealed record BuiltInPlaybackOptions(string? Address = null, string? ApiOrigin = null, bool Disabled = false,
-    bool IsPreset = false, bool AutoLoadEpisodes = false, bool Hidden = false);
+    bool IsPreset = false, bool AutoLoadEpisodes = false, bool Hidden = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconPng = null);
 
-public sealed record BuiltInPlaybackSource(PlaybackSource Original, PlaybackSource Current, bool ConfiguredEnabled, bool Hidden = false)
+public sealed record BuiltInPlaybackSource(PlaybackSource Original, PlaybackSource Current, bool ConfiguredEnabled, bool Hidden = false,
+    string? IconPng = null)
 {
     public string Id => Original.NameKey ?? Original.ChannelId!;
     public bool Enabled => ConfiguredEnabled && !Hidden;
@@ -86,7 +89,7 @@ public sealed partial class PlaybackCatalog
     {
         if (options is null || !IsValidBuiltInOptions(source, options))
         {
-            return new(source, source, true);
+            return new(source, source, true, IconPng: options?.IconPng);
         }
         var browser = options.Address is not { } address ? source.BrowserTemplate
             : source.Provider == PlaybackProvider.None ? address
@@ -98,7 +101,7 @@ public sealed partial class PlaybackCatalog
             IsPreset = options.IsPreset,
             AutoLoadEpisodes = options.IsPreset && options.AutoLoadEpisodes && !source.IsBrowserOnly,
         };
-        return new(source, modified, !options.Disabled, options.Hidden);
+        return new(source, modified, !options.Disabled, options.Hidden, options.IconPng);
     }
 
     private static bool IsValidBuiltInOptions(PlaybackSource source, BuiltInPlaybackOptions options)

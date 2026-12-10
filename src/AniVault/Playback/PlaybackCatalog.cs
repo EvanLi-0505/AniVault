@@ -17,7 +17,8 @@ using Microsoft.Extensions.Logging;
 namespace AniVault.Playback;
 
 public sealed record CustomPlaybackSource(string Name, string UrlTemplate, bool BrowserOnly = false,
-    bool IsPreset = false, bool AutoLoadEpisodes = false, string? Id = null, bool Disabled = false)
+    bool IsPreset = false, bool AutoLoadEpisodes = false, string? Id = null, bool Disabled = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconPng = null)
 {
     public override string ToString() => Name;
 }

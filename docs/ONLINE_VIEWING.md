@@ -92,6 +92,8 @@ Keep HLS episode folders intact so the local playlist can find its segments.
 ## Manage playback sources
 
 Open **Settings → Data sources** and select a playback card to edit its address or enable it.
+Choose a local image in the card editor and save to set its icon. The icon is saved in your
+library and travels with its backups. Removing an icon restores the source's name initial.
 Drag a card or use its arrows to change the order within each preset priority. Built-in cards can
 be hidden and restored. Deleting a custom card removes its configuration and keeps downloaded files.
 Copy shares a browser or feed configuration without stored credentials. **Create a copy** opens a

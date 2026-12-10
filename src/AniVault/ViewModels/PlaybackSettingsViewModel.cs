@@ -2,8 +2,10 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
+using System.Windows.Media;
 using AniVault.Playback;
 using AniVault.Services;
+using AniVault.Utilities;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -12,9 +14,13 @@ using Microsoft.Extensions.Logging;
 
 namespace AniVault.ViewModels;
 
-public sealed record SourceCardRow(PlaybackSourceCard Card, string Name, string Capability, string State)
+public sealed record SourceCardIcon(string Name, ImageSource? Image)
 {
-    public string IconText => StringInfo.GetNextTextElement(Name);
+    public string Initial => StringInfo.GetNextTextElement(Name);
+}
+
+public sealed record SourceCardRow(PlaybackSourceCard Card, string Name, string Capability, string State, SourceCardIcon Icon)
+{
     public bool IsBuiltIn => Card.BuiltIn is not null;
 }
 
@@ -23,6 +29,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
 {
     private IReadOnlyList<PlaybackSourceCard> _cards = [];
     private PlaybackSourceCard? _editingCard;
+    private string? _editIconPng;
 
     [ObservableProperty] private IReadOnlyList<SourceCardRow> _visibleCards = [];
     [ObservableProperty]
@@ -32,7 +39,13 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     [ObservableProperty] private bool _hasYouTubeKey;
     [ObservableProperty] private string? _message;
     [ObservableProperty] private string? _editMessage;
-    [ObservableProperty] private string _editName = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditIcon))]
+    private string _editName = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditIcon))]
+    [NotifyPropertyChangedFor(nameof(HasDraftIcon))]
+    private ImageSource? _editIconImage;
     [ObservableProperty] private string _siteAddress = string.Empty;
     [ObservableProperty] private string _apiAddress = string.Empty;
     [ObservableProperty] private bool _sourceEnabled;
@@ -54,6 +67,8 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     public bool EditingCustom => _editingCard?.BuiltIn is null;
     public bool EditingBuiltIn => !EditingCustom;
     public string EditorTitle => _editingCard is { } card ? DisplayName(card.Source) : loc.Text("Playback.AddSource");
+    public SourceCardIcon EditIcon => new(EditName, EditIconImage);
+    public bool HasDraftIcon => EditIconImage is not null;
     public string? OriginalUrl => _editingCard?.BuiltIn?.Original.BrowserAddressTemplate;
     public string? OriginalApi => _editingCard?.BuiltIn?.Original.ApiOrigin;
     public bool HasApi => OriginalApi is not null;
@@ -87,7 +102,8 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         var state = card.BuiltIn?.Hidden == true ? "Playback.Card.Hidden"
             : !card.Enabled ? "Playback.Card.Disabled"
             : source.IsPreset ? "Playback.SourcePreset" : "Playback.Card.Enabled";
-        return new(card, DisplayName(source), loc.Text(capability), loc.Text(state));
+        var name = DisplayName(source);
+        return new(card, name, loc.Text(capability), loc.Text(state), new(name, SourceIconImage.Decode(card.IconPng)));
     }
 
     private string DisplayName(PlaybackSource source)
@@ -110,6 +126,10 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         }
         _editingCard = card;
         EditName = draft?.Name ?? EditorTitle;
+        if (!TrySetEditorIcon(draft?.IconPng ?? card?.IconPng))
+        {
+            TrySetEditorIcon(null);
+        }
         SiteAddress = draft?.UrlTemplate ?? EditableAddress(card?.Source) ?? string.Empty;
         ApiAddress = card?.Source.ApiOrigin ?? string.Empty;
         BrowserOnly = draft?.BrowserOnly ?? card?.Source.IsBrowserOnly == true;
@@ -132,7 +152,44 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     {
         IsEditing = false;
         _editingCard = null;
+        TrySetEditorIcon(null);
         EditMessage = null;
+    }
+
+    [RelayCommand]
+    private Task ChooseIconAsync() => UpdateAsync(async () =>
+    {
+        var path = dialogs.PickFile(loc.Text("Playback.Card.ChooseIcon"), loc.Text("Playback.Card.IconFiles"));
+        if (path is null)
+        {
+            return;
+        }
+        var png = await SourceIconImage.ImportAsync(path);
+        if (png is null || !TrySetEditorIcon(png))
+        {
+            EditMessage = loc.Text("Playback.Card.IconInvalid");
+            return;
+        }
+        EditMessage = null;
+    });
+
+    [RelayCommand]
+    private void ClearIcon()
+    {
+        TrySetEditorIcon(null);
+        EditMessage = null;
+    }
+
+    private bool TrySetEditorIcon(string? png)
+    {
+        var image = SourceIconImage.Decode(png);
+        if (png is not null && image is null)
+        {
+            return false;
+        }
+        _editIconPng = png;
+        EditIconImage = image;
+        return true;
     }
 
     [RelayCommand]
@@ -143,7 +200,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
             var options = new BuiltInPlaybackOptions(
                 Override(SiteAddress, EditableAddress(builtIn.Original)),
                 Override(ApiAddress, OriginalApi), Disabled: !SourceEnabled,
-                IsPreset: SourcePreset, AutoLoadEpisodes: SourceAutoLoad && CanAutoLoad);
+                IsPreset: SourcePreset, AutoLoadEpisodes: SourceAutoLoad && CanAutoLoad, IconPng: _editIconPng);
             if (!await catalog.SaveBuiltInSourceAsync(builtIn.Id, options))
             {
                 EditMessage = loc.Text("Playback.InvalidSourceAddress");
@@ -155,7 +212,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
             var sources = await catalog.GetCustomSourcesAsync();
             var original = _editingCard?.Custom;
             var replacement = new CustomPlaybackSource(EditName.Trim(), SiteAddress.Trim(), BrowserOnly,
-                SourcePreset, SourceAutoLoad && CanAutoLoad, original?.Id ?? Guid.NewGuid().ToString("N"), !SourceEnabled);
+                SourcePreset, SourceAutoLoad && CanAutoLoad, original?.Id ?? Guid.NewGuid().ToString("N"), !SourceEnabled, _editIconPng);
             if (!PlaybackCatalog.IsValidSource(replacement))
             {
                 EditMessage = AddressHint;
@@ -257,7 +314,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         var name = loc.Format("Playback.Card.CopyName", row.Name);
         var starts = StringInfo.ParseCombiningCharacters(name);
         var end = starts.FirstOrDefault(index => index >= 76, name.Length);
-        BeginEdit(null, source with { Name = name.Length <= 80 ? name : name[..end] });
+        BeginEdit(null, source with { Name = name.Length <= 80 ? name : name[..end], IconPng = row.Card.IconPng });
     }
 
     public string? CopyCard(SourceCardRow row)
