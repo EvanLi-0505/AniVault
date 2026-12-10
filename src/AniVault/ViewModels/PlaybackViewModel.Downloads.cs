@@ -53,12 +53,18 @@ public sealed partial class PlaybackViewModel
     [RelayCommand]
     private async Task OpenDownloadWindowAsync()
     {
-        if (settings is not null && !_downloadDefaultsLoaded && !IsDownloading)
+        if (settings is not null && !IsDownloading && (!_downloadDefaultsLoaded || !Directory.Exists(DownloadDestination)))
         {
             var defaults = await DownloadDefaults.LoadAsync(settings);
-            var last = defaults.ReuseFolder ? await settings.GetAsync(DownloadDefaults.LastFolderKey) : null;
-            DownloadDestination ??= Directory.Exists(last) ? last : Directory.Exists(defaults.Folder) ? defaults.Folder : null;
-            CreateDownloadArchive = defaults.Archive;
+            if (!Directory.Exists(DownloadDestination))
+            {
+                var last = defaults.ReuseFolder ? await settings.GetAsync(DownloadDefaults.LastFolderKey) : null;
+                DownloadDestination = Directory.Exists(last) ? last : Directory.Exists(defaults.Folder) ? defaults.Folder : null;
+            }
+            if (!_downloadDefaultsLoaded)
+            {
+                CreateDownloadArchive = defaults.Archive;
+            }
             _downloadDefaultsLoaded = true;
         }
         downloadLauncher.Open(this);
@@ -72,16 +78,13 @@ public sealed partial class PlaybackViewModel
     }
 
     [RelayCommand]
-    private void ChooseDownloadFolder()
+    private async Task ChooseDownloadFolderAsync()
     {
         var folder = downloadLauncher.PickFolder(loc.Text("Playback.CachePick"), DownloadDestination);
         if (folder is not null)
         {
             DownloadDestination = folder;
-            if (settings is not null)
-            {
-                _ = RememberDownloadFolderAsync(folder);
-            }
+            await RememberDownloadFolderAsync(folder);
         }
     }
 

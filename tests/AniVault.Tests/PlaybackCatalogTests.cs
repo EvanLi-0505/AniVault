@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -10,6 +11,54 @@ namespace AniVault.Tests;
 
 public sealed class PlaybackCatalogTests
 {
+    [Fact]
+    public async Task DownloadDefaultsPreferExistingWorkFolderThenRememberedThenValidDefault()
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        var http = new FakeHttpClientFactory();
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var cache = new PlaybackCache(library.Paths, catalog, http);
+        var workFolder = Directory.CreateDirectory(Path.Combine(library.DataDirectory, "Work downloads")).FullName;
+        var workSeason = Directory.CreateDirectory(Path.Combine(workFolder, "Season")).FullName;
+        var defaultFolder = Directory.CreateDirectory(Path.Combine(library.DataDirectory, "Default downloads")).FullName;
+        var recentFolder = Directory.CreateDirectory(Path.Combine(library.DataDirectory, "Last downloads")).FullName;
+        await OfflineDownloadFolders.SaveAsync(library.Paths, 1, workSeason, CancellationToken.None);
+        await new DownloadDefaults(defaultFolder, ReuseFolder: true, Archive: true).SaveAsync(settings);
+
+        var picker = new TestDownloadLauncher(recentFolder);
+        var first = NewPanel();
+        await first.LoadAsync("Fixture", mediaId: 2);
+        await first.OpenDownloadWindowCommand.ExecuteAsync(null);
+        Assert.Equal(defaultFolder, first.DownloadDestination);
+        Assert.True(first.CreateDownloadArchive);
+        await first.ChooseDownloadFolderCommand.ExecuteAsync(null);
+        Assert.Equal(recentFolder, await settings.GetAsync(DownloadDefaults.LastFolderKey));
+
+        var restarted = NewPanel();
+        await restarted.LoadAsync("Fixture", mediaId: 2);
+        await restarted.OpenDownloadWindowCommand.ExecuteAsync(null);
+        Assert.Equal(recentFolder, restarted.DownloadDestination);
+        restarted.CreateDownloadArchive = false;
+        Directory.Delete(recentFolder);
+        await restarted.OpenDownloadWindowCommand.ExecuteAsync(null);
+        Assert.Equal(defaultFolder, restarted.DownloadDestination);
+        Assert.False(restarted.CreateDownloadArchive);
+        Directory.Delete(defaultFolder);
+        await restarted.OpenDownloadWindowCommand.ExecuteAsync(null);
+        Assert.Null(restarted.DownloadDestination);
+
+        var anotherRecent = Directory.CreateDirectory(Path.Combine(library.DataDirectory, "Another remembered download")).FullName;
+        await settings.SetAsync(DownloadDefaults.LastFolderKey, anotherRecent);
+        var work = NewPanel();
+        await work.LoadAsync("Fixture with existing episodes", mediaId: 1);
+        await work.OpenDownloadWindowCommand.ExecuteAsync(null);
+        Assert.Equal(workFolder, work.DownloadDestination);
+
+        PlaybackViewModel NewPanel() => new(catalog, new FakeLauncher(), new FakeNativeLauncher(),
+            new LocalizationService(settings), cache, picker, settings: settings);
+    }
+
     [Theory]
     [InlineData("Playback.Jocy", "https://jcyapp.cn/")]
     [InlineData("Playback.OmoFun", "https://www.omofuna.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
@@ -1297,5 +1346,12 @@ public sealed class PlaybackCatalogTests
         public Task<PlaybackCacheResult> DownloadAsync(int mediaId, string destination, NativePlaybackQueue queue,
             IProgress<PlaybackCacheProgress> progress, CancellationToken cancellationToken, int? height = null,
             bool createArchive = false) => throw new NotSupportedException();
+    }
+
+    private sealed class TestDownloadLauncher(string pickedFolder) : ISeasonDownloadLauncher
+    {
+        public void Open(PlaybackViewModel model) { }
+        public void Close(PlaybackViewModel model) { }
+        public string? PickFolder(string title, string? initialDirectory) => pickedFolder;
     }
 }
