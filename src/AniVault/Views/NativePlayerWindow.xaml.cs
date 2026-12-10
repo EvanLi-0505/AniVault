@@ -57,7 +57,7 @@ public partial class NativePlayerWindow : Window
     private bool _mediaBufferObserved;
     private bool _updatingSubtitles;
     private (long Time, long Length, DateTimeOffset Deadline)? _resume;
-    private (long Position, Task Command)? _pendingSeek;
+    private (long Position, CancellationTokenSource Cancellation)? _pendingSeek;
     private bool _updatingSelection;
     private bool _closed;
     private bool _allowClose;
@@ -859,7 +859,29 @@ public partial class NativePlayerWindow : Window
         RevealChrome();
     }
 
-    private void SeekPointerUp(object sender, MouseButtonEventArgs e) => SeekToSlider();
+    private void SeekPointerDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_isLocked || !Seek.IsEnabled || Seek.Template.FindName("PART_Track", Seek) is not Track track
+            || track.Thumb.IsMouseOver)
+        {
+            return;
+        }
+
+        // The track does not retain mouse capture on a rail click. Read the pointer
+        // before the playback timer can reset the slider value.
+        e.Handled = true;
+        Seek.Focus();
+        SeekPlayback((long)track.ValueFromPoint(e.GetPosition(track)), coalesce: true);
+    }
+
+    private void SeekDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (!e.Canceled)
+        {
+            SeekToSlider();
+        }
+    }
+
     private void SeekKeyUp(object sender, KeyEventArgs e)
     {
         if (e.Key is Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown)
@@ -894,7 +916,7 @@ public partial class NativePlayerWindow : Window
         }
     }
 
-    private void SeekPlayback(long position, bool relative = false)
+    private void SeekPlayback(long position, bool relative = false, bool coalesce = false)
     {
         if (_closed || _switching || _openingSince is not null
             || _session is not { IsSeekable: true, Length: > 0 } session)
@@ -909,21 +931,46 @@ public partial class NativePlayerWindow : Window
         }
         position = Math.Clamp(position, 0, session.Length);
         _resume = null;
-        _ = SeekSessionAsync(session, position);
+        _ = SeekSessionAsync(session, position, coalesce);
     }
 
-    private long? PendingSeekPosition => _pendingSeek is { Command.IsCompleted: false } seek ? seek.Position : null;
+    private long? PendingSeekPosition => _pendingSeek?.Position;
 
-    private async Task SeekSessionAsync(NativePlaybackSession session, long position)
+    private async Task SeekSessionAsync(NativePlaybackSession session, long position, bool coalesce = false)
     {
-        var command = RunNativeAsync(session, _ => session.Seek(position));
-        _pendingSeek = (position, command);
-        DrawComments();
-        await command;
-        if (ReferenceEquals(_pendingSeek?.Command, command))
+        if (PendingSeekPosition == position)
         {
-            _pendingSeek = null;
-            DrawComments();
+            return;
+        }
+        _pendingSeek?.Cancellation.Cancel();
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        _pendingSeek = (position, cancellation);
+        if (!Seek.IsMouseCaptureWithin)
+        {
+            Seek.Value = position;
+        }
+        DrawComments();
+        try
+        {
+            if (coalesce)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(120), token);
+            }
+            await RunNativeAsync(session, _ =>
+            {
+                token.ThrowIfCancellationRequested();
+                session.Seek(position);
+            });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(_pendingSeek?.Cancellation, cancellation))
+            {
+                _pendingSeek = null;
+                DrawComments();
+            }
         }
     }
 
@@ -1170,6 +1217,7 @@ public partial class NativePlayerWindow : Window
         _session = null;
         _activeAddress = null;
         _openingSince = null;
+        _pendingSeek?.Cancellation.Cancel();
         _pendingSeek = null;
         if (session is not null)
         {

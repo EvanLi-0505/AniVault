@@ -251,9 +251,9 @@
                     <TextBlock x:Name="Clock" DockPanel.Dock="Right" Margin="10,0,0,0" MinWidth="106"
                                VerticalAlignment="Center" Style="{StaticResource Text.Secondary}" />
                     <Grid>
-                    <Slider x:Name="Seek" VerticalAlignment="Center" Minimum="0" Maximum="1" IsMoveToPointEnabled="True"
+                    <Slider x:Name="Seek" VerticalAlignment="Center" Minimum="0" Maximum="1"
                             IsEnabled="False" AutomationProperties.Name="{loc:Loc Player.Seek}"
-                            PreviewMouseLeftButtonUp="SeekPointerUp" KeyUp="SeekKeyUp"
+                            PreviewMouseLeftButtonDown="SeekPointerDown" Thumb.DragCompleted="SeekDragCompleted" KeyUp="SeekKeyUp"
                             MouseMove="UpdateSeekPreview" MouseLeave="HideSeekPreview" />
                     <Popup x:Name="SeekPreview" Placement="Relative"
                            AllowsTransparency="True" IsHitTestVisible="False" VerticalOffset="-55">
