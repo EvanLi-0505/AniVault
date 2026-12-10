@@ -4,13 +4,14 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:AniVault.ViewModels"
+             xmlns:views="clr-namespace:AniVault.Views"
              xmlns:loc="clr-namespace:AniVault.Utilities"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:SettingsViewModel}"
              Background="{DynamicResource Brush.Background}">
 
 
-    <TabControl TabStripPlacement="Left" KeyboardNavigation.TabNavigation="Local">
+    <TabControl x:Name="SettingsTabs" TabStripPlacement="Left" KeyboardNavigation.TabNavigation="Local">
         <TabControl.Resources>
             <Style TargetType="TabItem">
                 <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
@@ -212,118 +213,19 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
                 <StackPanel MaxWidth="1000">
                     <TextBlock Text="{loc:Loc Settings.Page.Sources}" Style="{StaticResource Text.Heading}" />
-                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding Playback}">
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc Playback.SourceCatalog}" Style="{StaticResource Text.Subheading}" />
-                            <TextBlock Text="{loc:Loc Playback.SourceCatalogHint}" Style="{StaticResource Text.Secondary}"
-                                       Margin="0,4,0,12" TextWrapping="Wrap" />
-                            <StackPanel>
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                                <Setter Property="IsEnabled" Value="False" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <ComboBox ItemsSource="{Binding BuiltInSources}" SelectedItem="{Binding SelectedBuiltIn}"
-                                          DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.BuiltInSource}" />
-                                <TextBlock Text="{loc:Loc Playback.OriginalSourceUrl}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                                <TextBox Text="{Binding SelectedBuiltIn.OriginalUrl, Mode=OneWay}" IsReadOnly="True"
-                                         AutomationProperties.Name="{loc:Loc Playback.OriginalSourceUrl}" />
-                                <TextBlock Text="{loc:Loc Playback.CurrentSourceAddress}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                                <TextBox Text="{Binding SiteAddress, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
-                                         AutomationProperties.Name="{loc:Loc Playback.CurrentSourceAddress}" />
-                                <StackPanel Visibility="{Binding SelectedBuiltIn.HasApi, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{loc:Loc Playback.OriginalSourceApi}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                                    <TextBox Text="{Binding SelectedBuiltIn.OriginalApi, Mode=OneWay}" IsReadOnly="True"
-                                             AutomationProperties.Name="{loc:Loc Playback.OriginalSourceApi}" />
-                                    <TextBlock Text="{loc:Loc Playback.CurrentSourceApi}" Style="{StaticResource Text.Secondary}" Margin="0,10,0,4" />
-                                    <TextBox Text="{Binding ApiAddress, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
-                                             AutomationProperties.Name="{loc:Loc Playback.CurrentSourceApi}" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding BuiltInAddressHint}" Style="{StaticResource Text.Muted}" Margin="0,6,0,0" TextWrapping="Wrap" />
-                                <CheckBox Content="{loc:Loc Playback.EnableSource}" IsChecked="{Binding SourceEnabled}" Margin="0,10,0,0" />
-                                <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding BuiltInPreset}" Margin="0,6,0,0" />
-                                <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding BuiltInAutoLoad}"
-                                          IsEnabled="{Binding CanAutoLoadBuiltIn}" Margin="16,4,0,0" />
-                                <TextBlock Text="{loc:Loc Playback.SourcePresetHint}" Style="{StaticResource Text.Muted}"
-                                           TextWrapping="Wrap" Margin="0,6,0,0" />
-                                <WrapPanel Margin="0,10,0,0">
-                                    <Button Content="{loc:Loc Common.Save}" Style="{StaticResource Button.Primary}" Command="{Binding SaveBuiltInCommand}" />
-                                    <Button Content="{loc:Loc Playback.ResetSource}" Style="{StaticResource Button.Ghost}"
-                                            Margin="8,0,0,0" Command="{Binding ResetBuiltInCommand}" />
-                                </WrapPanel>
-                                <TextBlock Text="{Binding BuiltInMessage}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0"
-                                           TextWrapping="Wrap" Visibility="{Binding BuiltInMessage, Converter={StaticResource NotEmptyToVisible}}" />
-                            </StackPanel>
-                            <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,14,0,0" />
-                            <Expander Header="{loc:Loc Playback.Subscription}" Margin="0,10,0,0"
-                                      Foreground="{DynamicResource Brush.TextPrimary}">
-                                <StackPanel Margin="0,8,0,0">
-                                    <TextBlock Text="{loc:Loc Playback.SubscriptionHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
-                                    <WrapPanel Margin="0,8,0,0">
-                                        <Button Content="{loc:Loc Playback.SubscriptionWeb}" Style="{StaticResource Button.Ghost}"
-                                                Command="{Binding LoadSubscriptionCommand}" CommandParameter="css1" />
-                                        <Button Content="{loc:Loc Playback.SubscriptionRss}" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
-                                                Command="{Binding LoadSubscriptionCommand}" CommandParameter="bt1" />
-                                    </WrapPanel>
-                                    <DockPanel Margin="0,8,0,0">
-                                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{loc:Loc Playback.SubscriptionAdd}"
-                                                Style="{StaticResource Button.Ghost}" Command="{Binding AddSubscriptionSourceCommand}" />
-                                        <ComboBox ItemsSource="{Binding SubscriptionSources}" SelectedItem="{Binding SelectedSubscriptionSource}"
-                                                  DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.Subscription}" />
-                                    </DockPanel>
-                                    <TextBlock Text="{Binding SelectedSubscriptionSource.UrlTemplate}" Style="{StaticResource Text.Muted}"
-                                               TextWrapping="Wrap" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding SubscriptionMessage}" Style="{StaticResource Text.Secondary}"
-                                               TextWrapping="Wrap" Margin="0,4,0,0" />
-                                </StackPanel>
-                            </Expander>
-                            <Expander Header="{loc:Loc Playback.SourceSettings}" Margin="0,10,0,0"
-                                      Foreground="{DynamicResource Brush.TextPrimary}">
-                                <StackPanel Margin="0,8,0,0">
-                                    <TextBlock Text="{loc:Loc Playback.KeyHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
-                                    <TextBlock Text="{loc:Loc Playback.KeySaved}" Style="{StaticResource Text.Secondary}" Margin="0,4,0,0"
-                                               Visibility="{Binding HasYouTubeKey, Converter={StaticResource BoolToVisibility}}" />
-                                    <DockPanel Margin="0,6,0,0">
-                                        <Button DockPanel.Dock="Right" Content="{loc:Loc Playback.ClearKey}" Command="{Binding ClearYouTubeKeyCommand}"
-                                                Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
-                                        <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Save}" Click="SavePlaybackKey"
-                                                Style="{StaticResource Button.Ghost}" Margin="8,0,0,0" />
-                                        <PasswordBox x:Name="PlaybackKey" Padding="8,5" MaxLength="256"
-                                                     AutomationProperties.Name="{loc:Loc Playback.YouTubeKey}"
-                                                     Background="{DynamicResource Brush.SurfaceAlt}" Foreground="{DynamicResource Brush.TextPrimary}"
-                                                     CaretBrush="{DynamicResource Brush.TextPrimary}" BorderBrush="{DynamicResource Brush.Border}" />
-                                    </DockPanel>
-                                    <TextBlock Text="{loc:Loc Playback.TemplateHint}" Style="{StaticResource Text.Secondary}"
-                                               TextWrapping="Wrap" Margin="0,12,0,0" />
-                                    <ComboBox ItemsSource="{Binding CustomSources}" SelectedItem="{Binding SelectedSource}"
-                                              DisplayMemberPath="Name" AutomationProperties.Name="{loc:Loc Playback.SourceName}" Margin="0,6,0,0" />
-                                    <TextBlock Text="{Binding SelectedSource.UrlTemplate, TargetNullValue=''}" TextWrapping="Wrap"
-                                               Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
-                                    <StackPanel Visibility="{Binding HasSelectedCustom, Converter={StaticResource BoolToVisibility}}">
-                                        <CheckBox Content="{loc:Loc Playback.SourcePreset}" IsChecked="{Binding CustomPreset}" Margin="0,8,0,0" />
-                                        <CheckBox Content="{loc:Loc Playback.SourceAutoEpisodes}" IsChecked="{Binding CustomAutoLoad}"
-                                                  IsEnabled="{Binding CanAutoLoadCustom}" Margin="16,4,0,0" />
-                                        <Button Content="{loc:Loc Playback.SaveSourcePreset}" Command="{Binding SaveCustomPresetCommand}"
-                                                Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                    <WrapPanel Margin="0,6,0,0">
-                                        <Button Content="{loc:Loc Playback.AddSource}" Style="{StaticResource Button.Ghost}" Command="{Binding AddSourceCommand}" />
-                                        <Button Content="{loc:Loc Playback.AddWebsite}" Style="{StaticResource Button.Ghost}" Command="{Binding AddWebsiteCommand}" Margin="8,0,0,0" />
-                                        <Button Content="{loc:Loc Common.Edit}" Style="{StaticResource Button.Ghost}" Command="{Binding EditSourceCommand}" Margin="8,0,0,0" />
-                                        <Button Content="{loc:Loc Common.Delete}" Style="{StaticResource Button.Ghost}" Command="{Binding RemoveSourceCommand}" Margin="8,0,0,0" />
-                                    </WrapPanel>
-                                    <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                                </StackPanel>
-                            </Expander>
-                        </StackPanel>
-                    </Border>
+                    <views:PlaybackSourcesView DataContext="{Binding Playback}" />
 
                     <!-- Metadata providers -->
-                    <Border Style="{StaticResource Card}" Padding="20" Margin="0,16,0,0" DataContext="{Binding Metadata}">
+                    <Border Padding="20" Margin="0,16,0,0" DataContext="{Binding Metadata}">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.Playback.IsEditing, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <StackPanel>
                             <TextBlock Text="{loc:Loc Settings.MetadataProvider}" Style="{StaticResource Text.Subheading}" />
                             <TextBlock Text="{loc:Loc Settings.MetadataProviderDesc}"

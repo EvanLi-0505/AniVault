@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 namespace AniVault.Playback;
 
 public sealed record CustomPlaybackSource(string Name, string UrlTemplate, bool BrowserOnly = false,
-    bool IsPreset = false, bool AutoLoadEpisodes = false)
+    bool IsPreset = false, bool AutoLoadEpisodes = false, string? Id = null, bool Disabled = false)
 {
     public override string ToString() => Name;
 }
@@ -69,6 +69,9 @@ public interface IPlaybackCatalog
     Task<IReadOnlyList<PlaybackSource>> GetSourcesAsync();
     Task<IReadOnlyList<BuiltInPlaybackSource>> GetBuiltInSourcesAsync();
     Task<bool> SaveBuiltInSourceAsync(string id, BuiltInPlaybackOptions options);
+    Task<IReadOnlyList<PlaybackSourceCard>> GetSourceCardsAsync();
+    Task SaveSourceOrderAsync(IReadOnlyList<string> ids);
+    Task SetBuiltInHiddenAsync(string id, bool hidden);
     Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync();
     Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources);
     Task<IReadOnlyList<CustomPlaybackSource>> LoadSubscriptionAsync(string catalogId, CancellationToken ct);
@@ -137,14 +140,7 @@ public sealed partial class PlaybackCatalog(
         => settings.GetBoolAsync(SettingKeys.OnlineWatchEnabled, SettingKeys.DefaultOnlineWatchEnabled);
 
     public async Task<IReadOnlyList<PlaybackSource>> GetSourcesAsync()
-    {
-        var custom = await GetCustomSourcesAsync();
-        var builtIn = await GetBuiltInSourcesAsync();
-        return [.. custom.Select(s => s.BrowserOnly
-            ? new PlaybackSource(s.Name, null, null, s.UrlTemplate, IsPreset: s.IsPreset)
-            : new PlaybackSource(s.Name, null, s.UrlTemplate, IsPreset: s.IsPreset, AutoLoadEpisodes: s.IsPreset && s.AutoLoadEpisodes)),
-            .. builtIn.Where(item => item.Enabled).Select(item => item.Current)];
-    }
+        => (await GetSourceCardsAsync()).Where(card => card.Enabled).Select(card => card.Source).ToArray();
 
     public async Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync()
     {
@@ -156,8 +152,8 @@ public sealed partial class PlaybackCatalog(
 
         try
         {
-            return (JsonSerializer.Deserialize<CustomPlaybackSource[]>(json) ?? [])
-                .Where(s => s is not null && IsValidSource(s)).Take(8).ToArray();
+            return AssignCustomIds((JsonSerializer.Deserialize<CustomPlaybackSource[]>(json) ?? [])
+                .Where(s => s is not null && IsValidSource(s)).Take(MaxCustomSources));
         }
         catch (JsonException)
         {
@@ -187,12 +183,12 @@ public sealed partial class PlaybackCatalog(
 
     public Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources)
     {
-        if (sources.Count > 8 || sources.Any(s => !IsValidSource(s)))
+        if (sources.Count > MaxCustomSources || sources.Any(s => !IsValidSource(s)))
         {
             throw new ArgumentException("Invalid playback sources.", nameof(sources));
         }
 
-        return settings.SetAsync(SourcesKey, JsonSerializer.Serialize(sources));
+        return settings.SetAsync(SourcesKey, JsonSerializer.Serialize(AssignCustomIds(sources)));
     }
 
     public async Task<bool> HasYouTubeKeyAsync() => !string.IsNullOrWhiteSpace(await secrets.GetAsync(YouTubeKey));

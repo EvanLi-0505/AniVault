@@ -3,11 +3,12 @@ using System.Text.Json;
 namespace AniVault.Playback;
 
 public sealed record BuiltInPlaybackOptions(string? Address = null, string? ApiOrigin = null, bool Disabled = false,
-    bool IsPreset = false, bool AutoLoadEpisodes = false);
+    bool IsPreset = false, bool AutoLoadEpisodes = false, bool Hidden = false);
 
-public sealed record BuiltInPlaybackSource(PlaybackSource Original, PlaybackSource Current, bool Enabled)
+public sealed record BuiltInPlaybackSource(PlaybackSource Original, PlaybackSource Current, bool ConfiguredEnabled, bool Hidden = false)
 {
     public string Id => Original.NameKey ?? Original.ChannelId!;
+    public bool Enabled => ConfiguredEnabled && !Hidden;
 }
 
 public sealed partial class PlaybackCatalog
@@ -29,10 +30,22 @@ public sealed partial class PlaybackCatalog
             return false;
         }
 
+        await UpdateBuiltInOptionsAsync(id, current => options with { Hidden = current.Hidden });
+        return true;
+    }
+
+    public Task SetBuiltInHiddenAsync(string id, bool hidden)
+        => BuiltInSources.Any(candidate => SourceId(candidate) == id)
+            ? UpdateBuiltInOptionsAsync(id, current => current with { Hidden = hidden })
+            : Task.CompletedTask;
+
+    private async Task UpdateBuiltInOptionsAsync(string id, Func<BuiltInPlaybackOptions, BuiltInPlaybackOptions> update)
+    {
         await _builtInWriteGate.WaitAsync();
         try
         {
             var saved = await ReadBuiltInOptionsAsync();
+            var options = update(saved.GetValueOrDefault(id) ?? new());
             if (options == new BuiltInPlaybackOptions())
             {
                 saved.Remove(id);
@@ -42,7 +55,6 @@ public sealed partial class PlaybackCatalog
                 saved[id] = options;
             }
             await settings.SetAsync(BuiltInSettingsKey, saved.Count == 0 ? null : JsonSerializer.Serialize(saved));
-            return true;
         }
         finally
         {
@@ -86,7 +98,7 @@ public sealed partial class PlaybackCatalog
             IsPreset = options.IsPreset,
             AutoLoadEpisodes = options.IsPreset && options.AutoLoadEpisodes && !source.IsBrowserOnly,
         };
-        return new(source, modified, !options.Disabled);
+        return new(source, modified, !options.Disabled, options.Hidden);
     }
 
     private static bool IsValidBuiltInOptions(PlaybackSource source, BuiltInPlaybackOptions options)

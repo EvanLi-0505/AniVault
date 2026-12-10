@@ -146,7 +146,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         await _loc.SetLanguageAsync(value);
         OnPropertyChanged(nameof(VersionLabel));
-        await LoadAsync();
+        Playback.RefreshLabels();
+        await Metadata.LoadAsync();
     }
 
     partial void OnOnlineSearchEnabledChanged(bool value)

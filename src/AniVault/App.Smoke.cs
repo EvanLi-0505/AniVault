@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using AniVault.Models;
 using AniVault.Services;
 using AniVault.ViewModels;
@@ -39,6 +41,7 @@ public partial class App
         await Task.Delay(300);
         await themes.SetThemeAsync(AppTheme.Dark);
         _logger!.LogInformation("Smoke: toggled theme.");
+        await SmokeSettingsAsync(shell, viewModel);
 
         // Exercise the runtime language swap: re-visit every page in Chinese, then restore English.
         var loc = _services!.GetRequiredService<LocalizationService>();
@@ -52,6 +55,7 @@ public partial class App
         }
 
         _logger!.LogInformation("Smoke: visited every page in Chinese.");
+        await SmokeSettingsAsync(shell, viewModel);
         viewModel.CloseSettingsCommand.Execute(null);
         await loc.SetLanguageAsync(originalLanguage);
 
@@ -177,6 +181,58 @@ public partial class App
 
         _logger!.LogInformation("Smoke test complete.");
         Shutdown();
+    }
+
+    private async Task SmokeSettingsAsync(MainWindow shell, ShellViewModel shellViewModel)
+    {
+        if (shellViewModel.CurrentViewModel is not SettingsViewModel settings
+            || FindVisual<SettingsView>(shell)?.FindName("SettingsTabs") is not TabControl tabs
+            || tabs.Items.Count != 6)
+        {
+            _logger!.LogError("Smoke: settings navigation did not show six pages.");
+            return;
+        }
+        for (var section = 0; section < tabs.Items.Count; section++)
+        {
+            tabs.SelectedIndex = section;
+            await Task.Delay(60);
+            if (FindVisual<PlaybackSourcesView>(tabs)?.DataContext is PlaybackSettingsViewModel playback
+                && playback.VisibleCards.FirstOrDefault() is { } source)
+            {
+                playback.OpenEditorCommand.Execute(source);
+                await Task.Delay(60);
+                if (playback.IsEditing)
+                {
+                    playback.CloseEditorCommand.Execute(null);
+                    _logger!.LogInformation("Smoke: opened and returned from the source editor.");
+                }
+                else
+                {
+                    _logger!.LogError("Smoke: source editor did not open.");
+                }
+            }
+        }
+        if (settings.Playback.VisibleCards.Count == 0)
+        {
+            _logger!.LogError("Smoke: settings did not load the existing source cards.");
+        }
+        _logger!.LogInformation("Smoke: visited all six settings sections.");
+    }
+
+    private static T? FindVisual<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match)
+        {
+            return match;
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            if (FindVisual<T>(VisualTreeHelper.GetChild(root, i)) is { } child)
+            {
+                return child;
+            }
+        }
+        return null;
     }
 
     private async Task SmokeShowWindowAsync(string name, Func<Window> create)

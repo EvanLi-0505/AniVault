@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
@@ -6,48 +6,292 @@ using AniVault.Playback;
 using AniVault.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace AniVault.ViewModels;
 
-public sealed record BuiltInSourceChoice(BuiltInPlaybackSource Source, string Name)
+public sealed record SourceCardRow(PlaybackSourceCard Card, string Name, string Capability, string State)
 {
-    public string? OriginalUrl => Source.Original.BrowserAddressTemplate;
-    public string? OriginalApi => Source.Original.ApiOrigin;
-    public bool HasApi => OriginalApi is not null;
-    public override string ToString() => Name;
+    public string IconText => StringInfo.GetNextTextElement(Name);
+    public bool IsBuiltIn => Card.BuiltIn is not null;
 }
 
-public sealed partial class PlaybackSettingsViewModel(
-    IPlaybackCatalog catalog, IDialogService dialogs, ILocalizationService loc) : ViewModelBase
+public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, IDialogService dialogs,
+    ILocalizationService loc, ILogger<PlaybackSettingsViewModel> logger) : ViewModelBase
 {
-    public ObservableCollection<CustomPlaybackSource> CustomSources { get; } = [];
+    private IReadOnlyList<PlaybackSourceCard> _cards = [];
+    private PlaybackSourceCard? _editingCard;
+
+    [ObservableProperty] private IReadOnlyList<SourceCardRow> _visibleCards = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanAutoLoadCustom))]
-    [NotifyPropertyChangedFor(nameof(HasSelectedCustom))]
-    private CustomPlaybackSource? _selectedSource;
+    [NotifyPropertyChangedFor(nameof(HasHiddenCards))]
+    private IReadOnlyList<SourceCardRow> _hiddenCards = [];
+    [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private bool _hasYouTubeKey;
     [ObservableProperty] private string? _message;
-    [ObservableProperty] private IReadOnlyList<BuiltInSourceChoice> _builtInSources = [];
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanAutoLoadBuiltIn))]
-    private BuiltInSourceChoice? _selectedBuiltIn;
+    [ObservableProperty] private string? _editMessage;
+    [ObservableProperty] private string _editName = string.Empty;
     [ObservableProperty] private string _siteAddress = string.Empty;
     [ObservableProperty] private string _apiAddress = string.Empty;
     [ObservableProperty] private bool _sourceEnabled;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanAutoLoadBuiltIn))]
-    private bool _builtInPreset;
-    [ObservableProperty] private bool _builtInAutoLoad;
+    [NotifyPropertyChangedFor(nameof(CanAutoLoad))]
+    private bool _sourcePreset;
+    [ObservableProperty] private bool _sourceAutoLoad;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanAutoLoadCustom))]
-    private bool _customPreset;
-    [ObservableProperty] private bool _customAutoLoad;
-    [ObservableProperty] private string? _builtInMessage;
+    [NotifyPropertyChangedFor(nameof(CanAutoLoad))]
+    [NotifyPropertyChangedFor(nameof(AddressHint))]
+    private bool _browserOnly;
     [ObservableProperty] private IReadOnlyList<CustomPlaybackSource> _subscriptionSources = [];
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AddSubscriptionSourceCommand))]
     private CustomPlaybackSource? _selectedSubscriptionSource;
     [ObservableProperty] private string? _subscriptionMessage;
+
+    public bool HasHiddenCards => HiddenCards.Count > 0;
+    public bool EditingCustom => _editingCard?.BuiltIn is null;
+    public bool EditingBuiltIn => !EditingCustom;
+    public string EditorTitle => _editingCard is { } card ? DisplayName(card.Source) : loc.Text("Playback.AddSource");
+    public string? OriginalUrl => _editingCard?.BuiltIn?.Original.BrowserAddressTemplate;
+    public string? OriginalApi => _editingCard?.BuiltIn?.Original.ApiOrigin;
+    public bool HasApi => OriginalApi is not null;
+    public bool CanAutoLoad => SourcePreset && !BrowserOnly;
+    public string AddressHint => loc.Text(EditingCustom
+        ? BrowserOnly ? "Playback.WebsiteHint" : "Playback.TemplateHint"
+        : _editingCard?.Source.Provider == PlaybackProvider.None ? "Playback.BrowserOverrideHint" : "Playback.OriginOverrideHint");
+
+    public override async Task LoadAsync()
+    {
+        _cards = await catalog.GetSourceCardsAsync();
+        RefreshLabels();
+        HasYouTubeKey = await catalog.HasYouTubeKeyAsync();
+    }
+
+    public void RefreshLabels()
+    {
+        VisibleCards = _cards.Where(card => card.BuiltIn?.Hidden != true).Select(ToRow).ToArray();
+        HiddenCards = _cards.Where(card => card.BuiltIn?.Hidden == true).Select(ToRow).ToArray();
+        OnPropertyChanged(nameof(EditorTitle));
+        OnPropertyChanged(nameof(AddressHint));
+    }
+
+    private SourceCardRow ToRow(PlaybackSourceCard card)
+    {
+        var source = card.Source;
+        var capability = source.IsBrowserOnly ? "Playback.Card.Browser"
+            : source.Provider is PlaybackProvider.Xifan or PlaybackProvider.Girigiri
+                || WebsiteEpisodes.HasDirectLines(source.Provider) || source.UrlTemplate is not null
+                    ? "Playback.Card.Native" : "Playback.Card.Episodes";
+        var state = card.BuiltIn?.Hidden == true ? "Playback.Card.Hidden"
+            : !card.Enabled ? "Playback.Card.Disabled"
+            : source.IsPreset ? "Playback.SourcePreset" : "Playback.Card.Enabled";
+        return new(card, DisplayName(source), loc.Text(capability), loc.Text(state));
+    }
+
+    private string DisplayName(PlaybackSource source)
+        => source.NameKey is { } key ? loc.Text(key) : source.Name;
+
+    [RelayCommand]
+    private void OpenEditor(SourceCardRow row) => BeginEdit(row.Card, row.Card.Custom);
+
+    [RelayCommand]
+    private void AddSource() => BeginEdit(null, new(string.Empty, string.Empty));
+
+    [RelayCommand]
+    private void AddWebsite() => BeginEdit(null, new(string.Empty, string.Empty, BrowserOnly: true));
+
+    private void BeginEdit(PlaybackSourceCard? card, CustomPlaybackSource? draft)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        _editingCard = card;
+        EditName = draft?.Name ?? EditorTitle;
+        SiteAddress = draft?.UrlTemplate ?? EditableAddress(card?.Source) ?? string.Empty;
+        ApiAddress = card?.Source.ApiOrigin ?? string.Empty;
+        BrowserOnly = draft?.BrowserOnly ?? card?.Source.IsBrowserOnly == true;
+        SourcePreset = draft?.IsPreset ?? card?.Source.IsPreset == true;
+        SourceAutoLoad = (draft?.AutoLoadEpisodes ?? card?.Source.AutoLoadEpisodes == true) && CanAutoLoad;
+        SourceEnabled = card?.BuiltIn?.ConfiguredEnabled ?? !(draft?.Disabled ?? false);
+        EditMessage = null;
+        OnPropertyChanged(nameof(EditingCustom));
+        OnPropertyChanged(nameof(EditingBuiltIn));
+        OnPropertyChanged(nameof(HasApi));
+        OnPropertyChanged(nameof(OriginalUrl));
+        OnPropertyChanged(nameof(OriginalApi));
+        OnPropertyChanged(nameof(AddressHint));
+        OnPropertyChanged(nameof(EditorTitle));
+        IsEditing = true;
+    }
+
+    [RelayCommand]
+    private void CloseEditor()
+    {
+        IsEditing = false;
+        _editingCard = null;
+        EditMessage = null;
+    }
+
+    [RelayCommand]
+    private Task SaveEditorAsync() => UpdateAsync(async () =>
+    {
+        if (_editingCard?.BuiltIn is { } builtIn)
+        {
+            var options = new BuiltInPlaybackOptions(
+                Override(SiteAddress, EditableAddress(builtIn.Original)),
+                Override(ApiAddress, OriginalApi), Disabled: !SourceEnabled,
+                IsPreset: SourcePreset, AutoLoadEpisodes: SourceAutoLoad && CanAutoLoad);
+            if (!await catalog.SaveBuiltInSourceAsync(builtIn.Id, options))
+            {
+                EditMessage = loc.Text("Playback.InvalidSourceAddress");
+                return;
+            }
+        }
+        else
+        {
+            var sources = await catalog.GetCustomSourcesAsync();
+            var original = _editingCard?.Custom;
+            var replacement = new CustomPlaybackSource(EditName.Trim(), SiteAddress.Trim(), BrowserOnly,
+                SourcePreset, SourceAutoLoad && CanAutoLoad, original?.Id ?? Guid.NewGuid().ToString("N"), !SourceEnabled);
+            if (!PlaybackCatalog.IsValidSource(replacement))
+            {
+                EditMessage = AddressHint;
+                return;
+            }
+            if (original is null && sources.Count >= PlaybackCatalog.MaxCustomSources)
+            {
+                EditMessage = loc.Text("Playback.SourceLimit");
+                return;
+            }
+            if (original is not null && !sources.Any(source => source.Id == original.Id))
+            {
+                EditMessage = loc.Text("Playback.Card.SaveFailed");
+                return;
+            }
+            await catalog.SaveCustomSourcesAsync(original is null ? [.. sources, replacement]
+                : sources.Select(source => source.Id == original.Id ? replacement : source).ToArray());
+        }
+        CloseEditor();
+        await ReloadWithMessageAsync();
+    });
+
+    [RelayCommand]
+    private Task ResetEditorAsync() => UpdateAsync(async () =>
+    {
+        if (_editingCard?.BuiltIn is not { } builtIn || !await catalog.SaveBuiltInSourceAsync(builtIn.Id, new()))
+        {
+            return;
+        }
+        CloseEditor();
+        await ReloadWithMessageAsync();
+    });
+
+    [RelayCommand]
+    private Task RemoveCardAsync(SourceCardRow row) => UpdateAsync(async () =>
+    {
+        if (row.Card.BuiltIn is { } builtIn)
+        {
+            await catalog.SetBuiltInHiddenAsync(builtIn.Id, true);
+        }
+        else if (row.Card.Custom is { } custom)
+        {
+            if (!dialogs.Confirm(loc.Format("Playback.Card.DeleteConfirm", row.Name)))
+            {
+                return;
+            }
+            var sources = await catalog.GetCustomSourcesAsync();
+            await catalog.SaveCustomSourcesAsync(sources.Where(item => item.Id != custom.Id).ToArray());
+        }
+        await ReloadWithMessageAsync();
+    });
+
+    [RelayCommand]
+    private Task RestoreCardAsync(SourceCardRow row) => UpdateAsync(async () =>
+    {
+        if (row.Card.BuiltIn is { } builtIn)
+        {
+            await catalog.SetBuiltInHiddenAsync(builtIn.Id, false);
+            await ReloadWithMessageAsync();
+        }
+    });
+
+    [RelayCommand]
+    private Task MoveCardUpAsync(SourceCardRow row) => MoveAdjacentAsync(row.Card.Id, -1);
+
+    [RelayCommand]
+    private Task MoveCardDownAsync(SourceCardRow row) => MoveAdjacentAsync(row.Card.Id, 1);
+
+    private Task MoveAdjacentAsync(string id, int direction)
+    {
+        var index = VisibleCards.ToList().FindIndex(row => row.Card.Id == id);
+        var target = index + direction;
+        return index >= 0 && target >= 0 && target < VisibleCards.Count
+            ? MoveAsync(id, VisibleCards[target].Card.Id, after: direction > 0) : Task.CompletedTask;
+    }
+
+    public Task MoveAsync(string id, string targetId, bool after) => UpdateAsync(async () =>
+    {
+        if (id == targetId || !VisibleCards.Any(item => item.Card.Id == id) || !VisibleCards.Any(item => item.Card.Id == targetId))
+        {
+            return;
+        }
+        var ids = _cards.Select(card => card.Id).ToList();
+        ids.Remove(id);
+        ids.Insert(ids.IndexOf(targetId) + (after ? 1 : 0), id);
+        await catalog.SaveSourceOrderAsync(ids);
+        await ReloadWithMessageAsync();
+    });
+
+    [RelayCommand]
+    private void DuplicateCard(SourceCardRow row)
+    {
+        var source = TransferSource(row);
+        if (source is null)
+        {
+            Message = loc.Text("Playback.Card.InvalidTransfer");
+            return;
+        }
+        var name = loc.Format("Playback.Card.CopyName", row.Name);
+        var starts = StringInfo.ParseCombiningCharacters(name);
+        var end = starts.FirstOrDefault(index => index >= 76, name.Length);
+        BeginEdit(null, source with { Name = name.Length <= 80 ? name : name[..end] });
+    }
+
+    public string? CopyCard(SourceCardRow row)
+    {
+        if (TransferSource(row) is not { } source || !PlaybackSourceTransfer.IsShareable(source))
+        {
+            Message = loc.Text("Playback.Card.InvalidTransfer");
+            return null;
+        }
+        return PlaybackSourceTransfer.Serialize(source);
+    }
+
+    public void CopyCompleted() => Message = loc.Text("Playback.Card.Copied");
+
+    public void ClipboardUnavailable() => Message = loc.Text("Playback.Card.ClipboardUnavailable");
+
+    public void PasteCard(string text)
+    {
+        if (PlaybackSourceTransfer.Deserialize(text) is not { } source)
+        {
+            Message = loc.Text("Playback.Card.InvalidTransfer");
+            return;
+        }
+        if (_cards.Any(card => card.Custom?.UrlTemplate == source.UrlTemplate || card.Source.BrowserAddressTemplate == source.UrlTemplate))
+        {
+            Message = loc.Text("Playback.Card.DuplicateAddress");
+            return;
+        }
+        BeginEdit(null, source);
+    }
+
+    private static CustomPlaybackSource? TransferSource(SourceCardRow row)
+        => row.Card.Custom is { } custom ? new(custom.Name, custom.UrlTemplate, custom.BrowserOnly)
+            : row.Card.Source.BrowserAddressTemplate is { } template ? new(row.Name, template, BrowserOnly: true) : null;
 
     [RelayCommand]
     private async Task LoadSubscriptionAsync(string catalogId, CancellationToken ct)
@@ -63,7 +307,7 @@ public sealed partial class PlaybackSettingsViewModel(
         try
         {
             var sources = await catalog.LoadSubscriptionAsync(catalogId, ct);
-            SubscriptionSources = sources.Where(source => !CustomSources.Any(existing => existing.UrlTemplate == source.UrlTemplate)).ToArray();
+            SubscriptionSources = sources.Where(source => !_cards.Any(card => card.Custom?.UrlTemplate == source.UrlTemplate)).ToArray();
             SelectedSubscriptionSource = SubscriptionSources.FirstOrDefault();
             SubscriptionMessage = SubscriptionSources.Count == 0 ? loc.Text("Playback.SubscriptionEmpty")
                 : loc.Format("Playback.SubscriptionCount", SubscriptionSources.Count);
@@ -77,154 +321,12 @@ public sealed partial class PlaybackSettingsViewModel(
     private bool CanAddSubscriptionSource() => SelectedSubscriptionSource is not null;
 
     [RelayCommand(CanExecute = nameof(CanAddSubscriptionSource))]
-    private async Task AddSubscriptionSourceAsync()
+    private void AddSubscriptionSource()
     {
-        if (SelectedSubscriptionSource is not { } source)
+        if (SelectedSubscriptionSource is { } source)
         {
-            return;
+            BeginEdit(null, source);
         }
-        var existing = await catalog.GetCustomSourcesAsync();
-        if (existing.Count >= 8)
-        {
-            SubscriptionMessage = loc.Text("Playback.SourceLimit");
-            return;
-        }
-        if (!existing.Any(item => item.UrlTemplate == source.UrlTemplate))
-        {
-            await catalog.SaveCustomSourcesAsync([.. existing, source]);
-            await LoadAsync();
-            SelectedSource = CustomSources.FirstOrDefault(item => item == source);
-        }
-        SubscriptionSources = SubscriptionSources.Where(item => item != source).ToArray();
-        SelectedSubscriptionSource = SubscriptionSources.FirstOrDefault();
-        SubscriptionMessage = loc.Text("Playback.SourcesSaved");
-    }
-
-    public override async Task LoadAsync()
-    {
-        await LoadBuiltInsAsync(SelectedBuiltIn?.Source.Id);
-        CustomSources.Clear();
-        foreach (var source in await catalog.GetCustomSourcesAsync())
-        {
-            CustomSources.Add(source);
-        }
-
-        SelectedSource = CustomSources.FirstOrDefault();
-        HasYouTubeKey = await catalog.HasYouTubeKeyAsync();
-    }
-
-    private async Task LoadBuiltInsAsync(string? selectedId)
-    {
-        BuiltInSources = (await catalog.GetBuiltInSourcesAsync()).Select(source =>
-        {
-            var name = source.Original.NameKey is { } key ? loc.Text(key) : source.Original.Name;
-            return new BuiltInSourceChoice(source, source.Enabled ? name : loc.Format("Playback.DisabledSourceFormat", name));
-        }).ToArray();
-        SelectedBuiltIn = BuiltInSources.FirstOrDefault(item => item.Source.Id == selectedId) ?? BuiltInSources.FirstOrDefault();
-    }
-
-    partial void OnSelectedBuiltInChanged(BuiltInSourceChoice? value)
-    {
-        SiteAddress = value is null ? string.Empty : EditableAddress(value.Source.Current) ?? string.Empty;
-        ApiAddress = value?.Source.Current.ApiOrigin ?? string.Empty;
-        SourceEnabled = value?.Source.Enabled == true;
-        BuiltInPreset = value?.Source.Current.IsPreset == true;
-        BuiltInAutoLoad = value?.Source.Current.AutoLoadEpisodes == true;
-        BuiltInMessage = null;
-        OnPropertyChanged(nameof(BuiltInAddressHint));
-    }
-
-    partial void OnSelectedSourceChanged(CustomPlaybackSource? value)
-    {
-        CustomPreset = value?.IsPreset == true;
-        CustomAutoLoad = value?.AutoLoadEpisodes == true && CanAutoLoadCustom;
-    }
-
-    public bool CanAutoLoadBuiltIn => BuiltInPreset && SelectedBuiltIn is { Source.Current.IsBrowserOnly: false };
-    public bool CanAutoLoadCustom => CustomPreset && SelectedSource is { BrowserOnly: false };
-    public bool HasSelectedCustom => SelectedSource is not null;
-
-    public string BuiltInAddressHint => loc.Text(SelectedBuiltIn?.Source.Original.Provider == PlaybackProvider.None
-        ? "Playback.BrowserOverrideHint" : "Playback.OriginOverrideHint");
-
-    private static string? EditableAddress(PlaybackSource source) => source.Provider == PlaybackProvider.None
-        ? source.BrowserAddressTemplate : source.WebsiteOrigin?.AbsoluteUri;
-
-    [RelayCommand]
-    private Task SaveBuiltInAsync() => SelectedBuiltIn is { } choice
-        ? StoreBuiltInAsync(choice.Source, new BuiltInPlaybackOptions(
-            Override(SiteAddress, EditableAddress(choice.Source.Original)),
-            Override(ApiAddress, choice.OriginalApi), Disabled: !SourceEnabled,
-            IsPreset: BuiltInPreset, AutoLoadEpisodes: BuiltInAutoLoad && CanAutoLoadBuiltIn))
-        : Task.CompletedTask;
-
-    [RelayCommand]
-    private Task ResetBuiltInAsync() => SelectedBuiltIn is { } choice
-        ? StoreBuiltInAsync(choice.Source, new BuiltInPlaybackOptions())
-        : Task.CompletedTask;
-
-    private async Task StoreBuiltInAsync(BuiltInPlaybackSource source, BuiltInPlaybackOptions options)
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-        IsBusy = true;
-        try
-        {
-            if (await catalog.SaveBuiltInSourceAsync(source.Id, options))
-            {
-                await LoadBuiltInsAsync(source.Id);
-                BuiltInMessage = loc.Text("Playback.SourcesSaved");
-            }
-            else
-            {
-                BuiltInMessage = loc.Text("Playback.InvalidSourceAddress");
-            }
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    private static string? Override(string value, string? original)
-        => string.IsNullOrWhiteSpace(value) || value.Trim() == original ? null : value.Trim();
-
-    [RelayCommand]
-    private Task AddSourceAsync() => EditAsync(null, browserOnly: false);
-
-    [RelayCommand]
-    private Task AddWebsiteAsync() => EditAsync(null, browserOnly: true);
-
-    [RelayCommand]
-    private Task EditSourceAsync() => SelectedSource is { } source ? EditAsync(source, source.BrowserOnly) : Task.CompletedTask;
-
-    [RelayCommand]
-    private async Task SaveCustomPresetAsync()
-    {
-        if (SelectedSource is not { } source)
-        {
-            return;
-        }
-        var replacement = source with { IsPreset = CustomPreset, AutoLoadEpisodes = CustomAutoLoad && CanAutoLoadCustom };
-        await catalog.SaveCustomSourcesAsync(CustomSources.Select(item => ReferenceEquals(item, source) ? replacement : item).ToArray());
-        await LoadAsync();
-        SelectedSource = CustomSources.FirstOrDefault(item => item == replacement);
-        Message = loc.Text("Playback.SourcesSaved");
-    }
-
-    [RelayCommand]
-    private async Task RemoveSourceAsync()
-    {
-        if (SelectedSource is not { } selected)
-        {
-            return;
-        }
-
-        await catalog.SaveCustomSourcesAsync(CustomSources.Where(s => !ReferenceEquals(s, selected)).ToArray());
-        await LoadAsync();
-        Message = loc.Text("Playback.SourcesSaved");
     }
 
     [RelayCommand]
@@ -235,8 +337,7 @@ public sealed partial class PlaybackSettingsViewModel(
             Message = loc.Text("Playback.EnterKey");
             return;
         }
-
-        await catalog.SaveYouTubeKeyAsync(key);
+        await catalog.SaveYouTubeKeyAsync(key.Trim());
         HasYouTubeKey = true;
         Message = loc.Text("Playback.KeySaved");
     }
@@ -249,48 +350,44 @@ public sealed partial class PlaybackSettingsViewModel(
         Message = loc.Text("Playback.KeyCleared");
     }
 
-    private async Task EditAsync(CustomPlaybackSource? original, bool browserOnly)
+    private async Task UpdateAsync(Func<Task> update)
     {
-        if (original is null && CustomSources.Count >= 8)
-        {
-            Message = loc.Text("Playback.SourceLimit");
-            return;
-        }
-
-        var name = dialogs.Prompt(loc.Text("Playback.SourceName"), loc.Text("Playback.SourceName"), original?.Name);
-        if (name is null)
+        if (IsBusy)
         {
             return;
         }
-
-        var addressHint = loc.Text(browserOnly ? "Playback.WebsiteHint" : "Playback.TemplateHint");
-        var url = dialogs.Prompt(loc.Text("Playback.SourceAddress"), addressHint, original?.UrlTemplate);
-        if (url is null)
+        IsBusy = true;
+        try
         {
-            return;
+            await update();
         }
-
-        var replacement = new CustomPlaybackSource(name.Trim(), url.Trim(), browserOnly,
-            original?.IsPreset == true, original?.AutoLoadEpisodes == true);
-        if (!PlaybackCatalog.IsValidSource(replacement))
+        catch (Exception ex) when (ex is DbUpdateException or SqliteException)
         {
-            Message = addressHint;
-            return;
+            logger.LogWarning(ex, "Failed to update playback source settings.");
+            if (IsEditing)
+            {
+                EditMessage = loc.Text("Playback.Card.SaveFailed");
+            }
+            else
+            {
+                Message = loc.Text("Playback.Card.SaveFailed");
+            }
         }
-
-        var sources = CustomSources.ToList();
-        if (original is null)
+        finally
         {
-            sources.Add(replacement);
+            IsBusy = false;
         }
-        else
-        {
-            sources[sources.FindIndex(s => ReferenceEquals(s, original))] = replacement;
-        }
+    }
 
-        await catalog.SaveCustomSourcesAsync(sources);
+    private async Task ReloadWithMessageAsync()
+    {
         await LoadAsync();
-        SelectedSource = CustomSources.FirstOrDefault(s => s == replacement);
         Message = loc.Text("Playback.SourcesSaved");
     }
+
+    private static string? EditableAddress(PlaybackSource? source) => source?.Provider == PlaybackProvider.None
+        ? source.BrowserAddressTemplate : source?.WebsiteOrigin?.AbsoluteUri;
+
+    private static string? Override(string value, string? original)
+        => string.IsNullOrWhiteSpace(value) || value.Trim() == original ? null : value.Trim();
 }
