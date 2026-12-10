@@ -16,7 +16,6 @@ public partial class NativePlayerWindow
     private DispatcherTimer? _danmakuClock;
     private CancellationTokenSource? _commentImport;
     private DanmakuTrack? _commentTrack;
-    private (long Position, long Started)? _pendingCommentSeek;
     private readonly Dictionary<NativePlaybackEntry, DanmakuTrack> _episodeComments = [];
 
     private void ToggleDanmaku(object sender, RoutedEventArgs e) => TogglePanel(DanmakuPanel);
@@ -99,7 +98,6 @@ public partial class NativePlayerWindow
     private void ClearEpisodeDanmaku()
     {
         _commentImport?.Cancel();
-        _pendingCommentSeek = null;
         _commentTrack = Episodes.SelectedItem is NativePlaybackEntry entry
             ? _episodeComments.GetValueOrDefault(entry) : null;
         CommentCid.Clear();
@@ -134,19 +132,9 @@ public partial class NativePlayerWindow
             Comments?.ShowFrame(null, DanmakuDensity.Medium, 0);
             return;
         }
-        var time = session.Time;
-        if (_pendingCommentSeek is { } target)
-        {
-            if (Math.Abs(time - target.Position) <= 600 || Stopwatch.GetElapsedTime(target.Started).TotalSeconds > 2)
-            {
-                _pendingCommentSeek = null;
-            }
-            else
-            {
-                time = target.Position;
-            }
-        }
-        else if (session.IsPlaying && Speed.SelectedItem is double rate)
+        var pending = PendingSeekPosition;
+        var time = pending ?? session.Time;
+        if (pending is null && session.IsPlaying && Speed.SelectedItem is double rate)
         {
             time += (long)(Math.Min(250, Stopwatch.GetElapsedTime(session.LastProgress).TotalMilliseconds) * rate);
         }

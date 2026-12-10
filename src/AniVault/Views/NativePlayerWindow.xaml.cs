@@ -57,6 +57,7 @@ public partial class NativePlayerWindow : Window
     private bool _mediaBufferObserved;
     private bool _updatingSubtitles;
     private (long Time, long Length, DateTimeOffset Deadline)? _resume;
+    private (long Position, Task Command)? _pendingSeek;
     private bool _updatingSelection;
     private bool _closed;
     private bool _allowClose;
@@ -711,8 +712,7 @@ public partial class NativePlayerWindow : Window
                 _resume = null;
                 if (NativePlaybackQueues.CanResume(resume.Time, resume.Length, length))
                 {
-                    _pendingCommentSeek = (resume.Time, Stopwatch.GetTimestamp());
-                    _ = RunNativeAsync(session, _ => session.Seek(resume.Time));
+                    _ = SeekSessionAsync(session, resume.Time);
                 }
             }
         }
@@ -721,7 +721,7 @@ public partial class NativePlayerWindow : Window
         if (!Seek.IsMouseCaptureWithin)
         {
             Seek.Maximum = Math.Max(1, length);
-            Seek.Value = Math.Min(time, length);
+            Seek.Value = Math.Min(PendingSeekPosition ?? time, length);
         }
 
         Clock.Text = $"{FormatTime(time)} / {FormatTime(length)}";
@@ -904,20 +904,27 @@ public partial class NativePlayerWindow : Window
 
         if (relative)
         {
-            var time = session.Time;
             // A second key press can arrive before VLC has applied the first seek.
-            if (_pendingCommentSeek is { } pending
-                && Stopwatch.GetElapsedTime(pending.Started).TotalSeconds < 2
-                && Math.Abs(time - pending.Position) > 600)
-            {
-                time = pending.Position;
-            }
-            position += time;
+            position += PendingSeekPosition ?? session.Time;
         }
         position = Math.Clamp(position, 0, session.Length);
         _resume = null;
-        _pendingCommentSeek = (position, Stopwatch.GetTimestamp());
-        _ = RunNativeAsync(session, _ => session.Seek(position));
+        _ = SeekSessionAsync(session, position);
+    }
+
+    private long? PendingSeekPosition => _pendingSeek is { Command.IsCompleted: false } seek ? seek.Position : null;
+
+    private async Task SeekSessionAsync(NativePlaybackSession session, long position)
+    {
+        var command = RunNativeAsync(session, _ => session.Seek(position));
+        _pendingSeek = (position, command);
+        DrawComments();
+        await command;
+        if (ReferenceEquals(_pendingSeek?.Command, command))
+        {
+            _pendingSeek = null;
+            DrawComments();
+        }
     }
 
     private void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1163,7 +1170,7 @@ public partial class NativePlayerWindow : Window
         _session = null;
         _activeAddress = null;
         _openingSince = null;
-        _pendingCommentSeek = null;
+        _pendingSeek = null;
         if (session is not null)
         {
             _retirement = ReleaseAsync(session);
