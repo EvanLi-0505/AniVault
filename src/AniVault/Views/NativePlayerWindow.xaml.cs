@@ -212,7 +212,7 @@ public partial class NativePlayerWindow : Window
         var available = NativePlaybackQueues.WithLoadedSources(_queue, entry, _loadedSources);
         _updatingSelection = true;
         var items = available.Lines.Select(line => line == _lineItem?.Line ? _lineItem! : new PlaybackLineItem(line))
-            .Concat(available.Presets.Select(preset => new PlaybackLineItem(preset, Text("Player.OpenEpisodeWebsite"), Text("Player.LookupSource"))))
+            .Concat(available.Presets.Select(preset => new PlaybackLineItem(preset, Text("Playback.OpenBrowser"), Text("Player.LookupSource"))))
             .ToArray();
         var grouped = new ListCollectionView(items);
         grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PlaybackLineItem.SourceName)));
@@ -322,7 +322,7 @@ public partial class NativePlayerWindow : Window
         try
         {
             var results = await _catalog.SearchAsync([source], _queue.Title, request.Token,
-                _queue.LookupAliases, _queue.LibraryId, reuseRecent: true, requiredEpisode: entry.Episode.Number);
+                _queue.LookupAliases, _queue.LibraryId, reuseRecent: true, allowBrowserRetry: false, requiredEpisode: entry.Episode.Number);
             request.Token.ThrowIfCancellationRequested();
             _loadedSources[source] = results.FirstOrDefault() ?? new PlaybackResult(source, [], [], Failed: true);
             if (ReferenceEquals(Episodes.SelectedItem, entry))
@@ -348,7 +348,8 @@ public partial class NativePlayerWindow : Window
         finally { FinishSelectionRequest(request); }
     }
 
-    private async Task PlayLineAsync(NativePlaybackLine? line, bool allowPrecache = true, Uri? resolvedAddress = null)
+    private async Task PlayLineAsync(NativePlaybackLine? line, bool allowPrecache = true, Uri? resolvedAddress = null,
+        bool allowBrowserRetry = false)
     {
         if (_closed)
         {
@@ -403,7 +404,7 @@ public partial class NativePlayerWindow : Window
             phaseStart = Stopwatch.GetTimestamp();
             var address = resolvedAddress ?? (IsOffline
                 ? await Task.Run(() => GetOfflineAddress(line.Stream.Url), deadline.Token).WaitAsync(deadline.Token)
-                : await _catalog.ResolveStreamAsync(line.Stream, deadline.Token).WaitAsync(deadline.Token));
+                : await _catalog.ResolveStreamAsync(line.Stream, deadline.Token, allowBrowserRetry).WaitAsync(deadline.Token));
             token.ThrowIfCancellationRequested();
 
             if (address is null)
@@ -801,7 +802,7 @@ public partial class NativePlayerWindow : Window
         {
             ShowPlaybackFeedback(playing: true);
             _resume = null;
-            await PlayLineAsync(_line);
+            await PlayLineAsync(_line, allowBrowserRetry: true);
         }
         else if (_session is { IsPlaying: true } playing)
         {

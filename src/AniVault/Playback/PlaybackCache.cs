@@ -79,11 +79,36 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
         var streams = queue.Entries.Where(entry => entry.Lines.Count > 0).Take(3)
             .SelectMany(entry => entry.Lines.Take(3)).Select(line => line.Stream).Distinct().ToArray();
-        var sampled = streams.Where(stream => stream.Provider != PlaybackProvider.Xifan)
-            .Concat(streams.Where(stream => stream.Provider == PlaybackProvider.Xifan).Take(1));
-        var results = await Task.WhenAll(sampled.Select(stream => ProbeLineAsync(client, stream, deadline.Token))).ConfigureAwait(false);
+        var sampled = streams.GroupBy(stream => (stream.Provider,
+            Host: stream.Url.IsAbsoluteUri ? stream.Url.IdnHost : string.Empty)).Take(2);
+        var results = await Task.WhenAll(sampled.Select(group => ProbeSourceAsync(client,
+            group.Take(group.Key.Provider == PlaybackProvider.Xifan ? 1 : 2), deadline.Token))).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return results.SelectMany(heights => heights).Distinct().OrderDescending().ToArray();
+    }
+
+    private async Task<IReadOnlyList<int>> ProbeSourceAsync(HttpClient client, IEnumerable<PlaybackStream> streams, CancellationToken ct)
+    {
+        try
+        {
+            foreach (var stream in streams)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                var heights = await ProbeLineAsync(client, stream, ct).ConfigureAwait(false);
+                if (heights.Count > 0)
+                {
+                    return heights;
+                }
+            }
+        }
+        catch (ProviderAccessException)
+        {
+            // Stop sampling this source after a challenge or rate limit.
+        }
+        return [];
     }
 
     private async Task<IReadOnlyList<int>> ProbeLineAsync(HttpClient client, PlaybackStream stream, CancellationToken ct)
@@ -106,8 +131,8 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                 ? [declared]
                 : variants.Where(variant => variant.Height.HasValue).Select(variant => variant.Height!.Value).ToArray();
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
-                                   or JsonException or RegexMatchTimeoutException or OperationCanceledException)
+        catch (Exception ex) when (ex is not ProviderAccessException && ex is (HttpRequestException or IOException
+                                   or InvalidDataException or JsonException or RegexMatchTimeoutException or OperationCanceledException))
         {
             return [];
         }

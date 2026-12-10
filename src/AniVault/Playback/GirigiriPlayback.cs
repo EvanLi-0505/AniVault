@@ -14,7 +14,8 @@ internal static partial class GirigiriPlayback
     private const string SearchPath = "api.php/Vod/get_list?offset=0&limit=24&vod_name=";
 
     public static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
-        IReadOnlyList<string> knownAliases, CancellationToken ct, int? requiredEpisode)
+        IReadOnlyList<string> knownAliases, Func<PlaybackPlaylist, CancellationToken, Task<IReadOnlyList<PlaybackEpisode>>> loadDetails,
+        CancellationToken ct, int? requiredEpisode)
     {
         var phrase = title.Split(['，', ',', '、', '。', '！', '？'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault(part => part.Length >= 4);
@@ -53,7 +54,7 @@ internal static partial class GirigiriPlayback
             }
         }
         return await LoadExactMatchAsync(source, title, aliases, matches,
-            (id, token) => GetEpisodesAsync(client, source, id, token), ct, requiredEpisode);
+            loadDetails, ct, requiredEpisode);
     }
 
     private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, PlaybackSource source, string title, CancellationToken ct)

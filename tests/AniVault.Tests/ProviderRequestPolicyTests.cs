@@ -87,7 +87,7 @@ public class ProviderRequestPolicyTests
         var pending = policy.SendAsync(request, false, (_, _) => throw new InvalidOperationException("Search was sent too early."),
             NullLogger.Instance, waitingSearch.Token);
         clock.Now = clock.Now.AddSeconds(1);
-        using (ProviderRequestPolicy.AtStage(ProviderStage.Episodes))
+        using (ProviderRequestPolicy.Begin(source, ProviderStage.Episodes))
         using (var details = await policy.SendAsync(request, false, Ok, NullLogger.Instance, CancellationToken.None)
                    .WaitAsync(TimeSpan.FromSeconds(2)))
         {
@@ -124,6 +124,90 @@ public class ProviderRequestPolicyTests
         using var manual = ProviderRequestPolicy.Begin("source", ProviderStage.Episodes, allowBrowserRetry: true);
         using var reply = await policy.SendAsync(request, false, Ok, NullLogger.Instance, CancellationToken.None);
         Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task Playback_Html_Verification_Pauses_The_Source_After_The_Wait(HttpStatusCode status)
+    {
+        var clock = new ManualClock();
+        var policy = new ProviderRequestPolicy(clock);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://source.example/details");
+        const string scope = "playback:Sakura:source.example";
+        using (ProviderRequestPolicy.Begin(scope, ProviderStage.Episodes))
+        {
+            var pause = await Assert.ThrowsAsync<ProviderAccessException>(() =>
+                policy.SendAsync(request, false, (_, _) =>
+                {
+                    var response = new HttpResponseMessage(status)
+                    {
+                        Content = new StringContent("""
+                            <title>Just a moment...</title><script src="/cdn-cgi/challenge-platform/test"></script>
+                            """, System.Text.Encoding.UTF8, "text/html"),
+                    };
+                    response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+                    return Task.FromResult(response);
+                }, NullLogger.Instance, CancellationToken.None));
+            Assert.Equal(HttpStatusCode.Forbidden, pause.StatusCode);
+            Assert.Equal(clock.Now.AddSeconds(30), pause.RetryAt);
+        }
+
+        clock.Now = clock.Now.AddMinutes(2);
+        using (ProviderRequestPolicy.Begin(scope, ProviderStage.StreamAddress))
+        {
+            await Assert.ThrowsAsync<ProviderAccessException>(() =>
+                policy.SendAsync(request, false, (_, _) => throw new InvalidOperationException("Automatic retry escaped"),
+                    NullLogger.Instance, CancellationToken.None));
+        }
+        using var manual = ProviderRequestPolicy.Begin(scope, ProviderStage.StreamAddress, allowBrowserRetry: true);
+        using var reply = await policy.SendAsync(request, false, Ok, NullLogger.Instance, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+    }
+
+    [Fact]
+    public async Task Playback_Ordinary_Html_With_Verification_Text_Is_Still_Readable()
+    {
+        var policy = new ProviderRequestPolicy();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://source.example/details");
+        using var lookup = ProviderRequestPolicy.Begin("playback:Sakura:source.example", ProviderStage.Episodes);
+        const string html = "<title>验证</title><p>A show about a captcha and browser verification.</p>";
+        using var response = await policy.SendAsync(request, false, (_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(html, System.Text.Encoding.UTF8, "text/html"),
+            }), NullLogger.Instance, CancellationToken.None);
+        Assert.Equal(html, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Playback_Still_Honors_RetryAfter_When_Html_Cannot_Be_Read()
+    {
+        var clock = new ManualClock();
+        var policy = new ProviderRequestPolicy(clock);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://source.example/details");
+        using var lookup = ProviderRequestPolicy.Begin("playback:Sakura:source.example", ProviderStage.Episodes);
+        var pause = await Assert.ThrowsAsync<ProviderAccessException>(() =>
+            policy.SendAsync(request, false, (_, _) =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new UnreadableHtml() };
+                response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(25));
+                return Task.FromResult(response);
+            }, NullLogger.Instance, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.TooManyRequests, pause.StatusCode);
+        Assert.Equal(clock.Now.AddSeconds(25), pause.RetryAt);
+    }
+
+    private sealed class UnreadableHtml : HttpContent
+    {
+        public UnreadableHtml() => Headers.ContentType = new MediaTypeHeaderValue("text/html");
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+            => Task.FromException(new HttpRequestException("Fixture response body is unavailable."));
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     [Fact]

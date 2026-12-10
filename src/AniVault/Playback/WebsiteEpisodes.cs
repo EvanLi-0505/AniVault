@@ -32,7 +32,8 @@ internal static partial class WebsiteEpisodes
     internal static bool HasDirectLines(PlaybackProvider provider) => Sites.TryGetValue(provider, out var site) && site.NativePath is not null;
 
     internal static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
-        IReadOnlyList<string> aliases, CancellationToken ct, int? requiredEpisode)
+        IReadOnlyList<string> aliases, Func<PlaybackPlaylist, CancellationToken, Task<IReadOnlyList<PlaybackEpisode>>> loadDetails,
+        CancellationToken ct, int? requiredEpisode)
     {
         var site = Sites[source.Provider];
         var prefix = title.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
@@ -61,7 +62,7 @@ internal static partial class WebsiteEpisodes
         }
 
         return await PlaybackCatalog.LoadExactMatchAsync(source, title, aliases, matches.DistinctBy(match => match.Id).ToArray(),
-            (id, token) => GetEpisodesAsync(client, source, id, token), ct, requiredEpisode);
+            loadDetails, ct, requiredEpisode);
     }
 
     private static async Task<IReadOnlyList<PlaybackPlaylist>> SearchMutefunAsync(HttpClient client, PlaybackSource source,

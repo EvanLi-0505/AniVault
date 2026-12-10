@@ -17,7 +17,8 @@ internal sealed class XifanPlayback(IHttpClientFactory clients)
     private const string PublishableKey = "sb_publishable_OBIVAWACIX6lPXrO98_z24_HcsmalkA";
 
     public static async Task<PlaybackResult> SearchAsync(HttpClient client, PlaybackSource source, string title,
-        IReadOnlyList<string> knownAliases, CancellationToken ct, int? requiredEpisode)
+        IReadOnlyList<string> knownAliases, Func<PlaybackPlaylist, CancellationToken, Task<IReadOnlyList<PlaybackEpisode>>> loadDetails,
+        CancellationToken ct, int? requiredEpisode)
     {
         var matches = new List<PlaybackPlaylist>();
         foreach (var term in PlaybackTitleSearch.Terms(title, knownAliases, PlaybackTitleSearch.ChineseKeyword(title)))
@@ -29,7 +30,7 @@ internal sealed class XifanPlayback(IHttpClientFactory clients)
             }
         }
         return await LoadExactMatchAsync(source, title, knownAliases, matches.DistinctBy(match => match.Id).ToArray(),
-            (id, token) => GetEpisodesAsync(client, source, id, token), ct, requiredEpisode);
+            loadDetails, ct, requiredEpisode);
     }
 
     private static async Task<PlaybackPlaylist[]> SearchTitlesAsync(HttpClient client, PlaybackSource source, string title, CancellationToken ct)

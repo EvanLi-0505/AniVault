@@ -16,6 +16,7 @@ internal class ProviderAccessException(HttpStatusCode status, DateTimeOffset ret
 
 internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
 {
+    private const int MaxPlaybackHtmlBytes = 2 * 1024 * 1024;
     private sealed class SourceState
     {
         public readonly SemaphoreSlim Gate = new(1, 1);
@@ -41,9 +42,6 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         return operation;
     }
 
-    internal static IDisposable? AtStage(ProviderStage stage)
-        => Current.Value is { } operation ? Begin(operation.Source, stage, operation.AllowBrowserRetry) : null;
-
     internal async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, bool media,
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send, ILogger logger, CancellationToken ct)
     {
@@ -51,6 +49,7 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         var host = request.RequestUri!.IdnHost;
         var stage = media ? ProviderStage.Media : operation?.Stage ?? ProviderStage.Metadata;
         var source = media ? host : operation?.Source ?? host;
+        var playback = !media && source.StartsWith("playback:", StringComparison.Ordinal);
         var girigiri = source.StartsWith("playback:Girigiri:", StringComparison.Ordinal);
         var limitedSource = girigiri || source.StartsWith("playback:Xifan:", StringComparison.Ordinal);
         var state = _sources.GetOrAdd((source, media), static _ => new());
@@ -101,28 +100,41 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
             }
             sent = true;
             var response = await send(request, ct).ConfigureAwait(false);
-            bool softLimit;
+            var blocked = response.StatusCode == HttpStatusCode.Forbidden
+                || response.Headers.TryGetValues("cf-mitigated", out var headers)
+                   && headers.Any(value => value.Equals("challenge", StringComparison.OrdinalIgnoreCase));
+            var softLimit = false;
             try
             {
-                softLimit = girigiri && response.IsSuccessStatusCode
-                    && string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase)
-                    && IsSearchIntervalNotice(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+                if (!blocked && playback
+                    && (response.IsSuccessStatusCode || response.StatusCode is HttpStatusCode.TooManyRequests
+                        or HttpStatusCode.ServiceUnavailable)
+                    && response.Content.Headers.ContentLength is null or <= MaxPlaybackHtmlBytes
+                    && string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+                {
+                    await response.Content.LoadIntoBufferAsync(MaxPlaybackHtmlBytes, ct).ConfigureAwait(false);
+                    var html = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    softLimit = girigiri && response.IsSuccessStatusCode && IsSearchIntervalNotice(html);
+                    blocked = !softLimit && IsVerificationPage(html);
+                }
+            }
+            catch (HttpRequestException) when (response.StatusCode == HttpStatusCode.TooManyRequests && !ct.IsCancellationRequested)
+            {
+                // The status and Retry-After still apply when the response body cannot be read.
             }
             catch
             {
                 response.Dispose();
                 throw;
             }
-            var blocked = response.StatusCode == HttpStatusCode.Forbidden
-                || response.Headers.TryGetValues("cf-mitigated", out var headers)
-                   && headers.Any(value => value.Equals("challenge", StringComparison.OrdinalIgnoreCase));
             if (response.StatusCode == HttpStatusCode.TooManyRequests || blocked || softLimit)
             {
                 now = _time.GetUtcNow();
-                var status = blocked && !softLimit && response.StatusCode != HttpStatusCode.TooManyRequests
+                var status = blocked && (playback || response.StatusCode != HttpStatusCode.TooManyRequests)
                     ? HttpStatusCode.Forbidden : HttpStatusCode.TooManyRequests;
                 var retry = response.Headers.RetryAfter;
-                var seconds = retry?.Delta?.TotalSeconds ?? (softLimit ? 10 : status == HttpStatusCode.Forbidden ? 5 : 60);
+                var seconds = retry?.Delta?.TotalSeconds ?? (softLimit ? 10 :
+                    response.StatusCode == HttpStatusCode.TooManyRequests ? 60 : 5);
                 var until = retry?.Date ?? now.AddSeconds(Math.Clamp(seconds, 1, (DateTimeOffset.MaxValue - now).TotalSeconds - 1));
                 if (until <= now)
                 {
@@ -184,6 +196,21 @@ internal sealed class ProviderRequestPolicy(TimeProvider? timeProvider = null)
         return (message.Contains("不要頻繁操作", StringComparison.Ordinal) || message.Contains("不要频繁操作", StringComparison.Ordinal))
             && (message.Contains("搜索時間間隔", StringComparison.Ordinal) || message.Contains("搜索时间间隔", StringComparison.Ordinal)
                 || message.Contains("搜尋時間間隔", StringComparison.Ordinal));
+    }
+
+    private static bool IsVerificationPage(string html)
+    {
+        if (html.Contains("/cdn-cgi/challenge-platform/", StringComparison.OrdinalIgnoreCase)
+            && (html.Contains("<title>Just a moment", StringComparison.OrdinalIgnoreCase)
+                || html.Contains("cf-chl-", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var message = WebUtility.HtmlDecode(html);
+        return (message.Contains("安全验证", StringComparison.Ordinal) && message.Contains("请完成验证", StringComparison.Ordinal))
+            || (message.Contains("安全驗證", StringComparison.Ordinal) && message.Contains("請完成驗證", StringComparison.Ordinal))
+            || (message.Contains("因访问过多", StringComparison.Ordinal) && message.Contains("【继续访问】", StringComparison.Ordinal));
     }
 }
 

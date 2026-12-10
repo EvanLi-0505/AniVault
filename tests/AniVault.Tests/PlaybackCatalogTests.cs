@@ -485,6 +485,50 @@ public sealed class PlaybackCatalogTests
         Assert.Equal(["27228"], requested);
     }
 
+    [Fact]
+    public async Task Episode_Detail_Budget_Includes_A_Stale_Remembered_Playlist()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var attempts = new List<string>();
+        var stale = false;
+        var http = new FakeHttpClientFactory()
+            .OnRequest("get_list", _ => stale ? """
+                {"info":{"rows":[{"vod_id":42,"vod_name":"Example 2"},
+                                 {"vod_id":43,"vod_name":"Alternate Season 2"}]}}
+                """ : """
+                {"info":{"rows":[{"vod_id":41,"vod_name":"Example Season 2"},
+                                 {"vod_id":42,"vod_name":"Example 2"},
+                                 {"vod_id":43,"vod_name":"Alternate Season 2"}]}}
+                """)
+            .OnResponse("/GV41/", request =>
+            {
+                attempts.Add(request.RequestUri!.AbsolutePath);
+                return stale ? new HttpResponseMessage(HttpStatusCode.NotFound) : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""<a href="/playGV41-1-1/">01</a>"""),
+                };
+            })
+            .OnRequest("/GV42/", request =>
+            {
+                attempts.Add(request.RequestUri!.AbsolutePath);
+                return "";
+            })
+            .OnRequest("/GV43/", _ => throw new InvalidOperationException("A third playlist was requested."));
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var source = (await catalog.GetSourcesAsync()).Single(item => item.Provider == PlaybackProvider.Girigiri);
+        const string title = "Example Season 2";
+        string[] aliases = ["Alternate Season 2"];
+        Assert.Single(Assert.Single(await catalog.SearchAsync([source], title, CancellationToken.None, aliases, libraryId: 73)).Episodes);
+
+        attempts.Clear();
+        stale = true;
+        var result = Assert.Single(await catalog.SearchAsync([source], title, CancellationToken.None, aliases, libraryId: 73));
+        Assert.Empty(result.Episodes);
+        Assert.False(result.Failed);
+        Assert.Equal(["/GV41/", "/GV42/"], attempts);
+    }
+
     private sealed class LookupClock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = new(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
@@ -1096,6 +1140,116 @@ public sealed class PlaybackCatalogTests
             new Dictionary<PlaybackSource, PlaybackResult> { [source] = alternate });
         Assert.Equal(["chosen.fixture.example", "alternate.fixture.example"], requested);
         Assert.Equal(["Chosen", "Alternate"], updated.Lines.Select(line => line.SourceName));
+    }
+
+    [Fact]
+    public async Task Lookup_Limits_Total_Concurrency_Without_Using_A_Slot_For_A_Busy_Source()
+    {
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var anotherSourceStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var active = new Dictionary<string, int>();
+        var maxTotal = 0;
+        var maxPerSource = 0;
+        var http = new CallbackHttp(async (request, token) =>
+        {
+            var host = request.RequestUri!.Host;
+            lock (active)
+            {
+                active[host] = active.GetValueOrDefault(host) + 1;
+                maxTotal = Math.Max(maxTotal, active.Values.Sum());
+                maxPerSource = Math.Max(maxPerSource, active[host]);
+            }
+            (host == "one.example" ? firstStarted : anotherSourceStarted).TrySetResult();
+            await release.Task.WaitAsync(token);
+            lock (active)
+            {
+                active[host]--;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"episodes":[]}""") };
+        });
+        var settings = new ImmediatePlaybackSettings();
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        PlaybackSource Source(string host) => new(host, null, $"https://{host}/search?q={{title}}");
+        var first = catalog.SearchAsync([Source("one.example")], "First", CancellationToken.None);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var sameSource = catalog.SearchAsync([Source("one.example")], "Second", CancellationToken.None);
+        var otherSources = catalog.SearchAsync([Source("two.example"), Source("three.example")], "Third", CancellationToken.None);
+        try
+        {
+            await anotherSourceStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await Task.WhenAll(first, sameSource, otherSources);
+        }
+        Assert.Equal(2, maxTotal);
+        Assert.Equal(1, maxPerSource);
+    }
+
+    [Fact]
+    public async Task Resolve_Shares_The_Episode_Page_Between_Playback_And_Quality_Probing()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = 0;
+        var http = new CallbackHttp(async (request, token) =>
+        {
+            Interlocked.Increment(ref requests);
+            started.TrySetResult();
+            await release.Task.WaitAsync(token);
+            var line = request.RequestUri!.AbsolutePath.Contains("-2-", StringComparison.Ordinal) ? "alternate" : "main";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""
+                    <script>var player_aaaa={"encrypt":0,"url":"https://cdn.example/{{line}}.m3u8"}</script>
+                    """),
+            };
+        });
+        var settings = new ImmediatePlaybackSettings();
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var episode = new PlaybackStream(new Uri("https://bg.girigirilove.com/playGV42-1-1/"),
+            "Original label", PlaybackProvider.Girigiri);
+
+        var player = catalog.ResolveStreamAsync(episode, CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var probe = catalog.ResolveStreamAsync(episode with { Height = 1080, Name = "Display label" },
+            CancellationToken.None, qualityProbe: true);
+        var download = catalog.ResolveStreamAsync(episode with { Height = 720 }, CancellationToken.None);
+        release.TrySetResult();
+        Assert.Equal(new Uri("https://cdn.example/main.m3u8"), await player);
+        Assert.Equal(await player, await probe);
+        Assert.Equal(await player, await download);
+        Assert.Equal(1, requests);
+
+        var otherLine = episode with { Url = new Uri("https://bg.girigirilove.com/playGV42-2-1/") };
+        Assert.Equal(new Uri("https://cdn.example/alternate.m3u8"),
+            await catalog.ResolveStreamAsync(otherLine, CancellationToken.None));
+        Assert.Equal(2, requests);
+    }
+
+    private sealed class CallbackHttp(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new Handler(respond));
+
+        private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+                => respond(request, cancellationToken);
+        }
+    }
+
+    private sealed class ImmediatePlaybackSettings : ISettingsService
+    {
+        public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
+            => Task.FromResult<string?>(null);
+        public Task<string> GetAsync(string key, string defaultValue, CancellationToken cancellationToken = default)
+            => Task.FromResult(defaultValue);
+        public Task<bool> GetBoolAsync(string key, bool defaultValue, CancellationToken cancellationToken = default)
+            => Task.FromResult(defaultValue);
+        public Task SetAsync(string key, string? value, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeLauncher : IPlaybackLauncher

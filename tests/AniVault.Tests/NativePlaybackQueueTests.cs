@@ -1,3 +1,5 @@
+using System.Net;
+using AniVault.Metadata;
 using AniVault.Playback;
 
 namespace AniVault.Tests;
@@ -38,6 +40,28 @@ public sealed class NativePlaybackQueueTests
         ]);
 
         Assert.All(queue.Entries, entry => Assert.Equal(entry.Episode.Url, Assert.Single(entry.Lines).Stream.Url));
+    }
+
+    [Fact]
+    public void A_Source_Requiring_Verification_Offers_Its_Search_Page()
+    {
+        var first = new PlaybackSource("First", null, null);
+        var blocked = new PlaybackSource("Blocked", null, null, "https://blocked.example/search?q={title}",
+            Provider: PlaybackProvider.Sakura);
+        var episode = Episode("one.mp4", 1);
+        var queue = NativePlaybackQueues.Create("Example", first, [episode], [], presets: [blocked]);
+        var entry = Assert.Single(queue.Entries);
+        var updated = NativePlaybackQueues.WithLoadedSources(queue, entry, new Dictionary<PlaybackSource, PlaybackResult>
+        {
+            [blocked] = new(blocked, [], [], Failed: true)
+            {
+                AccessFailure = new ProviderAccessException(HttpStatusCode.Forbidden, DateTimeOffset.UtcNow),
+            },
+        });
+
+        var browser = Assert.Single(updated.Presets);
+        Assert.Equal(PlaybackPresetState.Browser, browser.State);
+        Assert.Equal(new Uri("https://blocked.example/search?q=Example"), browser.Website);
     }
 
     [Theory]

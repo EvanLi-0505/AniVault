@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace AniVault.Playback;
 
 public sealed record NativePlaybackLine(string SourceName, PlaybackStream Stream)
@@ -139,15 +141,16 @@ public static class NativePlaybackQueues
 
     private static PlaybackPresetInfo DescribePreset(PlaybackSource source, PlaybackResult? result, int? number, string title)
     {
-        if (source.IsBrowserOnly && source.BuildBrowserLink(title) is { } website)
-        {
-            return new(source.Name, PlaybackPresetState.Browser, website);
-        }
-
         if (number is not null
             && result?.Episodes.Where(episode => episode.Number == number).Take(2).ToArray() is [{ CanPlayInApp: false } episode])
         {
             return new(source.Name, PlaybackPresetState.Browser, episode.Url);
+        }
+
+        if ((source.IsBrowserOnly || result?.AccessFailure?.StatusCode == HttpStatusCode.Forbidden)
+            && source.BuildBrowserLink(title) is { } website)
+        {
+            return new(source.Name, PlaybackPresetState.Browser, website);
         }
 
         return new(source.Name, result switch
