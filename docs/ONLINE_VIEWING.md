@@ -18,6 +18,9 @@ Use the ↗ beside an episode to open an already known page at the selected sour
 finding episodes in the current window. It reads saved pages locally and makes no provider API call.
 If AniVault has never confirmed the address, find the episodes once or use **Open source website**.
 AGE, Bahamut, Jocy, OmoFun, and Jiandan Anime provide website shortcuts. OmoFun and Jiandan Anime open a browser search using the title.
+Eleven additional sources are available as browser shortcuts. They open their home pages and stay
+outside automatic matching and episode lookup. AniVault uses public website addresses from the
+[AnimeFlow source directory](https://github.com/openAnimeFlow/animeFlow-assets/tree/5377827d94c07df82adeacea8ff5e03e03f29a3e/plugins).
 If titles are ambiguous, choose the matching title and
 load its episodes. Use **Search options and manual link** to edit the query.
 Use **Switch source** in the player to see the current episode's lines grouped by provider.
@@ -88,9 +91,13 @@ Keep HLS episode folders intact so the local playlist can find its segments.
 
 ## Manage playback sources
 
-Open **Settings → Playback sources**, below metadata providers, to see the original site
-address, update the address, or disable a built-in source. For episode adapters, enter the
-new HTTPS origin of a compatible site. The adapter keeps its existing episode routes.
+Open **Settings → Data sources** and select a playback card to edit its address or enable it.
+Drag a card or use its arrows to change the order within each preset priority. Built-in cards can
+be hidden and restored. Deleting a custom card removes its configuration and keeps downloaded files.
+Copy shares a browser or feed configuration without stored credentials. **Create a copy** opens a
+draft for editing. Copies of built-in sources use their browser address.
+
+For episode adapters, enter the new HTTPS origin of a compatible site. The adapter keeps its existing episode routes.
 Xifan and girigiri also show a separate API origin. **Restore defaults** restores both
 addresses and enables the source.
 
@@ -103,14 +110,14 @@ successful automatic results for five minutes. For ambiguous matches, select the
 address resets its match, and a missing playlist triggers another title lookup. You can edit or disable
 failed sources in Settings. Use **Find episodes** to explicitly search again.
 
-In **Playback sources → Animeko source catalogs**, read the web or BT/RSS catalog on demand, review an
+In **Data sources → Animeko source catalogs**, read the web or BT/RSS catalog on demand, review an
 entry and add it as a browser search source. The importer reads HTTPS search templates and leaves
 provider-specific playback scripts and credentials unused. BT/RSS entries are external feed links.
 AniVault uses its own MuteFun and Dida adapters for episode pages.
 [Web catalog](https://sub.creamycake.org/v1/css1.json) · [BT/RSS catalog](https://sub.creamycake.org/v1/bt1.json)
 
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
-  key. Save it in **Settings → Playback sources → Custom sources and YouTube API key**.
+  key. Save it in **Settings → Data sources → YouTube API key**.
   The key is encrypted for the current Windows user. Channel search and Bilibili Anime open in
   your browser and work without a key. Video availability depends on the provider and your region.
 - Choose **Add website** to save an HTTPS website. Include `{title}` in its path or query if the

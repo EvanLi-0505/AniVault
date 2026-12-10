@@ -141,6 +141,10 @@ public sealed partial class PlaybackCatalog(
         new("Moonci", null, null, "https://www.moonci.com/", "Playback.Moonci"),
         new("akianime", null, null, "https://www.akianime.cc/", "Playback.AkiAnime"),
         new("anime7", null, null, "https://anime7.top/", "Playback.AnimeSeven"),
+        new("Orange Anime", null, null, "https://www.mgnacg.com/", "Playback.OrangeAnime"),
+        new("Lumanman Anime", null, null, "https://www.lmm21.com/", "Playback.LmmAnime"),
+        new("Huazi Anime", null, null, "https://www.huazidm.com/", "Playback.HuaziAnime"),
+        new("Anime Republic (dmghg1)", null, null, "https://dmghg1.com/", "Playback.AnimeRepublicDirectory"),
     ];
 
     public Task<bool> IsEnabledAsync()

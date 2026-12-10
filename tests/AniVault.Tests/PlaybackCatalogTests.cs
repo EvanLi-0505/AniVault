@@ -14,6 +14,10 @@ public sealed class PlaybackCatalogTests
     [InlineData("Playback.Jocy", "https://jcyapp.cn/")]
     [InlineData("Playback.OmoFun", "https://www.omofuna.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
     [InlineData("Playback.Jiandan", "https://www.jiandandm.com/search/%E8%BD%BB%E6%9D%BE%E7%86%8A-------------.html")]
+    [InlineData("Playback.OrangeAnime", "https://www.mgnacg.com/")]
+    [InlineData("Playback.LmmAnime", "https://www.lmm21.com/")]
+    [InlineData("Playback.HuaziAnime", "https://www.huazidm.com/")]
+    [InlineData("Playback.AnimeRepublicDirectory", "https://dmghg1.com/")]
     [InlineData("Playback.Mengdao", "https://www.gpjda.com/")]
     [InlineData("Playback.Kiku", "https://www.dmmiku.com/")]
     [InlineData("Playback.AnimeBus", "https://dmbus.cc/")]
@@ -26,8 +30,7 @@ public sealed class PlaybackCatalogTests
         using var db = new TestDatabase();
         var settings = new SettingsService(db);
         var requests = 0;
-        var http = new FakeHttpClientFactory().OnRequest(".cn", _ => { requests++; return ""; })
-            .OnRequest(".com", _ => { requests++; return ""; });
+        var http = new FakeHttpClientFactory().OnRequest("https://", _ => { requests++; return ""; });
         var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
         var browser = new FakeLauncher();
         var panel = new PlaybackViewModel(catalog, browser, new FakeNativeLauncher(), new LocalizationService(settings),
