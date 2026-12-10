@@ -176,6 +176,7 @@ internal static class ServiceCollectionExtensions
             UseCookies = false,
         }).RemoveAllLoggers();
         services.AddSingleton<IDanmakuSource, DanmakuSource>();
+        services.AddSingleton<IDanmakuSettingsService, DanmakuSettingsService>();
         services.AddSingleton<IOnlinePrecache, OnlinePrecache>();
         services.AddSingleton<IPlaybackLauncher, PlaybackLauncher>();
         services.AddSingleton<INativePlaybackLauncher, NativePlaybackLauncher>();
@@ -200,6 +201,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<SettingsLogsViewModel>();
         services.AddTransient<SettingsCacheViewModel>();
+        services.AddTransient<SettingsDanmakuViewModel>();
         services.AddTransient<BackupExportViewModel>();
         services.AddTransient<MetadataSettingsViewModel>();
         services.AddTransient<CustomProviderViewModel>();

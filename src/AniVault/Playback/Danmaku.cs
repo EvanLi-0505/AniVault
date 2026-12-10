@@ -11,23 +11,20 @@ internal sealed record DanmakuComment(long Time, string Text, int Mode, int Colo
 internal sealed class DanmakuTrack
 {
     internal const int MaxDocumentSize = 4 * 1024 * 1024;
-    internal const int Duration = 7000;
     private readonly DanmakuComment[] _comments;
-    private readonly int[] _positionsInSecond;
     public int Count => _comments.Length;
 
-    private DanmakuTrack(DanmakuComment[] comments)
-    {
-        _comments = comments;
-        _positionsInSecond = new int[comments.Length];
-        for (var i = 1; i < comments.Length; i++)
-        {
-            if (comments[i].Time / 1000 == comments[i - 1].Time / 1000)
-            {
-                _positionsInSecond[i] = _positionsInSecond[i - 1] + 1;
-            }
-        }
-    }
+    private DanmakuTrack(DanmakuComment[] comments) => _comments = comments;
+
+    internal const int PreviewDuration = 12000;
+
+    internal static DanmakuTrack Preview(string scrolling, string top, string bottom)
+        => new([
+            new(0, scrolling, 1, 0xFFFFFF), new(0, top, 5, 0xFFFFFF), new(0, bottom, 4, 0xFFFFFF),
+            new(2600, scrolling, 1, 0xFFFFFF), new(4000, top, 5, 0xFFFFFF), new(4000, bottom, 4, 0xFFFFFF),
+            new(5200, scrolling, 1, 0xFFFFFF), new(7800, scrolling, 1, 0xFFFFFF),
+            new(8000, top, 5, 0xFFFFFF), new(8000, bottom, 4, 0xFFFFFF), new(10400, scrolling, 1, 0xFFFFFF),
+        ]);
 
     public static DanmakuTrack Read(Stream stream, CancellationToken ct)
     {
@@ -70,15 +67,17 @@ internal sealed class DanmakuTrack
         return new(comments.OrderBy(comment => comment.Time).ToArray());
     }
 
-    public IEnumerable<(int Index, DanmakuComment Comment)> At(long time, DanmakuDensity density)
+    public IEnumerable<(int Index, DanmakuComment Comment)> At(long time, DanmakuDensity density, DanmakuDisplayOptions options)
     {
         var cap = density switch { DanmakuDensity.Low => 2, DanmakuDensity.Medium => 5, DanmakuDensity.High => 10, _ => int.MaxValue };
+        var oldest = Math.Max(0, time - Math.Max(options.ScrollDuration, DanmakuDisplayOptions.FixedDuration));
+        var firstSecond = oldest / 1000 * 1000;
         var lo = 0;
         var hi = _comments.Length;
         while (lo < hi)
         {
             var mid = lo + (hi - lo) / 2;
-            if (_comments[mid].Time <= time - Duration)
+            if (_comments[mid].Time < firstSecond)
             {
                 lo = mid + 1;
             }
@@ -88,11 +87,24 @@ internal sealed class DanmakuTrack
             }
         }
 
+        var second = -1L;
+        var seen = 0;
         for (var i = lo; i < _comments.Length && _comments[i].Time <= time; i++)
         {
-            if (_positionsInSecond[i] < cap)
+            var comment = _comments[i];
+            if (!options.Shows(comment.Mode))
             {
-                yield return (i, _comments[i]);
+                continue;
+            }
+            if (second != comment.Time / 1000)
+            {
+                second = comment.Time / 1000;
+                seen = 0;
+            }
+            var duration = comment.Mode == 1 ? options.ScrollDuration : DanmakuDisplayOptions.FixedDuration;
+            if (seen++ < cap && time - comment.Time < duration)
+            {
+                yield return (i, comment);
             }
         }
     }

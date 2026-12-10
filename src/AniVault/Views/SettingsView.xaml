@@ -80,6 +80,7 @@
                                 <ComboBoxItem Content="{loc:Loc Settings.Page.Theme}" />
                                 <ComboBoxItem Content="{loc:Loc Settings.Page.Sources}" />
                                 <ComboBoxItem Content="{loc:Loc Settings.Page.Downloads}" />
+                                <ComboBoxItem Content="{loc:Loc Settings.Page.Danmaku}" />
                                 <ComboBoxItem Content="{loc:Loc Settings.Page.Logs}" />
                                 <ComboBoxItem Content="{loc:Loc Settings.Page.About}" />
                             </ComboBox>
@@ -349,6 +350,17 @@
                     <TextBlock Text="{Binding DownloadSettingsMessage}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0"
                                AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem>
+            <TabItem.Header>
+                <DockPanel Margin="12,10">
+                    <TextBlock DockPanel.Dock="Left" Text="≋" Width="26" Foreground="{DynamicResource Brush.Primary}" />
+                    <TextBlock Text="{loc:Loc Settings.Page.Danmaku}" TextWrapping="Wrap" />
+                </DockPanel>
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,22">
+                <views:SettingsDanmakuView DataContext="{Binding Danmaku}" MaxWidth="1000" />
             </ScrollViewer>
         </TabItem>
         <TabItem>

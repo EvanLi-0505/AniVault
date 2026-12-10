@@ -13,6 +13,7 @@ using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AniVault.Metadata;
+using AniVault.Controls;
 using AniVault.Playback;
 using AniVault.Services;
 using AniVault.ViewModels;
@@ -72,7 +73,8 @@ public partial class NativePlayerWindow : Window
     private static readonly Geometry ClosedLock = Geometry.Parse("M 2,7 H 12 V 14 H 2 Z M 4,7 V 4 A 3,3 0 0 1 10,4 V 7");
 
     public NativePlayerWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, IPlaybackCatalog catalog,
-        IPlaybackLauncher browser, ILogger? logger = null, IDanmakuSource? danmaku = null, IOnlinePrecache? precache = null)
+        IPlaybackLauncher browser, ILogger? logger = null, IDanmakuSource? danmaku = null, IOnlinePrecache? precache = null,
+        IDanmakuSettingsService? danmakuSettings = null)
     {
         _catalog = catalog;
         _browser = browser;
@@ -82,8 +84,16 @@ public partial class NativePlayerWindow : Window
         _loc = LocalizationService.Instance;
         _logger = logger;
         _danmaku = danmaku;
+        _danmakuSettings = danmakuSettings;
         _precache = precache;
         InitializeComponent();
+        if (_danmakuSettings is not null)
+        {
+            Comments.SetBinding(DanmakuOverlay.OptionsProperty, new Binding(nameof(IDanmakuSettingsService.Current))
+            {
+                Source = _danmakuSettings,
+            });
+        }
         SeekPreview.PlacementTarget = Seek;
         OnlineDanmaku.Visibility = IsOffline || danmaku is null ? Visibility.Collapsed : Visibility.Visible;
         NetworkButton.Visibility = IsOffline ? Visibility.Collapsed : Visibility.Visible;
@@ -142,6 +152,7 @@ public partial class NativePlayerWindow : Window
         _clock.Start();
         Episodes.IsEnabled = false;
         await RestorePrecacheModeAsync();
+        await RestoreDanmakuSettingsAsync();
         if (!_closed)
         {
             Episodes.IsEnabled = true;

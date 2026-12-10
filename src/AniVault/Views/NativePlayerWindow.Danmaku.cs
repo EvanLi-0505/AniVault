@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Xml;
 using AniVault.Playback;
+using AniVault.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
 namespace AniVault.Views;
@@ -13,12 +15,23 @@ namespace AniVault.Views;
 public partial class NativePlayerWindow
 {
     private readonly IDanmakuSource? _danmaku;
+    private readonly IDanmakuSettingsService? _danmakuSettings;
     private DispatcherTimer? _danmakuClock;
     private CancellationTokenSource? _commentImport;
     private DanmakuTrack? _commentTrack;
     private readonly Dictionary<NativePlaybackEntry, DanmakuTrack> _episodeComments = [];
 
     private void ToggleDanmaku(object sender, RoutedEventArgs e) => TogglePanel(DanmakuPanel);
+
+    private async Task RestoreDanmakuSettingsAsync()
+    {
+        if (_danmakuSettings is null)
+        {
+            return;
+        }
+        try { await _danmakuSettings.LoadAsync(); }
+        catch (Exception ex) { _logger?.LogWarning(ex, "Could not restore danmaku display settings."); }
+    }
 
     private async void ImportDanmaku(object sender, RoutedEventArgs e)
     {

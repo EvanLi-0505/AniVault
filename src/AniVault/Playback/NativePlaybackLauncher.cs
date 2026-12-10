@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AniVault.Views;
+using AniVault.Services;
 using Microsoft.Extensions.Logging;
 
 namespace AniVault.Playback;
@@ -11,7 +12,7 @@ public interface INativePlaybackLauncher
 }
 
 public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLauncher browser, ILogger<NativePlaybackLauncher> logger,
-    IDanmakuSource? danmaku = null, IOnlinePrecache? precache = null)
+    IDanmakuSource? danmaku = null, IOnlinePrecache? precache = null, IDanmakuSettingsService? danmakuSettings = null)
     : INativePlaybackLauncher
 {
     private NativePlayerWindow? _window;
@@ -73,7 +74,7 @@ public sealed class NativePlaybackLauncher(IPlaybackCatalog catalog, IPlaybackLa
     private void ShowWindow(NativePlaybackQueue queue, NativePlaybackEntry entry, NativePlayerWindow? previous = null,
         NativePlaybackLine? line = null, Uri? uncachedAddress = null)
     {
-        var window = new NativePlayerWindow(queue, entry, catalog, browser, logger, danmaku, precache)
+        var window = new NativePlayerWindow(queue, entry, catalog, browser, logger, danmaku, precache, danmakuSettings)
         {
             RecoverPlaybackAsync = (current, nextEntry, nextLine, address, token) =>
                 RecoverAsync(current, queue, nextEntry, nextLine, address, token),

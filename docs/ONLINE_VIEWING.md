@@ -50,6 +50,9 @@ Open **Danmaku** in the player. Import an episode's Bilibili-format XML file for
 episode CID to fetch its public Bilibili XML. Choose Low, Medium, High or All. The first three levels show
 up to 2, 5 or 10 comments per second. All removes that sampling limit and draws up to 160 visible comments
 per frame. The player recalculates comments from the actual playback time when you pause or seek.
+Open **Settings → Danmaku** to toggle scrolling, top and bottom comments and adjust the font size,
+opacity, scrolling speed and display area. Changes appear in the preview and the current player,
+and are saved in the local library settings.
 The XML reader accepts scrolling, fixed-top and fixed-bottom text, with a 4 MiB input limit and up to
 30,000 comments. Match the episode and cut when supplying a CID or file.
 Animeko uses an authorized aggregation service. DanDanPlay requires app credentials, which AniVault

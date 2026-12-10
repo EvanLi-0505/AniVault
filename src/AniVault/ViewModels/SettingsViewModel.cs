@@ -71,7 +71,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         PlaybackSettingsViewModel playback,
         INativePlaybackLauncher nativePlayback,
         SettingsLogsViewModel logs,
-        SettingsCacheViewModel cache)
+        SettingsCacheViewModel cache,
+        SettingsDanmakuViewModel danmaku)
     {
         _paths = paths;
         _bootstrap = bootstrap;
@@ -88,12 +89,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Playback = playback;
         Logs = logs;
         Cache = cache;
+        Danmaku = danmaku;
         _nativePlayback = nativePlayback;
     }
 
     public PlaybackSettingsViewModel Playback { get; }
     public SettingsLogsViewModel Logs { get; }
     public SettingsCacheViewModel Cache { get; }
+    public SettingsDanmakuViewModel Danmaku { get; }
     public string VersionLabel => _loc.Format("Settings.VersionFormat",
         typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]);
     public string ThirdPartyNotices => ReadLicenseText("Notices");

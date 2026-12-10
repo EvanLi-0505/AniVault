@@ -14,13 +14,40 @@ public sealed class DanmakuOverlay : FrameworkElement
     private long _time;
     private const int MaxVisible = 160;
 
+    public static readonly DependencyProperty OptionsProperty = DependencyProperty.Register(
+        nameof(Options), typeof(DanmakuDisplayOptions), typeof(DanmakuOverlay),
+        new FrameworkPropertyMetadata(new DanmakuDisplayOptions(), FrameworkPropertyMetadataOptions.AffectsRender,
+            (owner, args) =>
+            {
+                if (((DanmakuDisplayOptions)args.OldValue).FontSize != ((DanmakuDisplayOptions)args.NewValue).FontSize)
+                {
+                    ((DanmakuOverlay)owner)._labels.Clear();
+                }
+            }));
+
+    public DanmakuDisplayOptions Options
+    {
+        get => (DanmakuDisplayOptions)GetValue(OptionsProperty);
+        set => SetValue(OptionsProperty, value);
+    }
+
+    public static readonly DependencyProperty PaddingProperty = DependencyProperty.Register(
+        nameof(Padding), typeof(Thickness), typeof(DanmakuOverlay),
+        new FrameworkPropertyMetadata(new Thickness(0, 82, 0, 85), FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Thickness Padding
+    {
+        get => (Thickness)GetValue(PaddingProperty);
+        set => SetValue(PaddingProperty, value);
+    }
+
     internal void ShowFrame(DanmakuTrack? track, DanmakuDensity density, long time)
     {
         if (ReferenceEquals(track, _track) && density == _density && time == _time)
         {
             return;
         }
-        if (!ReferenceEquals(track, _track) || Math.Abs(time - _time) > DanmakuTrack.Duration)
+        if (!ReferenceEquals(track, _track))
         {
             _labels.Clear();
         }
@@ -33,19 +60,23 @@ public sealed class DanmakuOverlay : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        if (_track is null || ActualWidth < 100 || ActualHeight < 100)
+        var options = Options;
+        var top = Padding.Top;
+        var bottom = ActualHeight - Padding.Bottom;
+        var height = bottom - top;
+        var rowHeight = options.FontSize + 6;
+        if (_track is null || options.Opacity == 0 || ActualWidth < 100 || height < rowHeight)
         {
             return;
         }
 
         var first = -1;
         var drawn = 0;
-        const double top = 82;
-        const double bottom = 85;
-        var lanes = Math.Max(1, (int)((ActualHeight - top - bottom) * 0.55 / 26));
+        var lanes = Math.Max(1, (int)(height * options.DisplayArea / 100 / rowHeight));
         var scrim = (Brush)FindResource("Brush.Scrim");
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        foreach (var (index, comment) in _track.At(_time, _density))
+        dc.PushOpacity(options.Opacity / 100d);
+        foreach (var (index, comment) in _track.At(_time, _density, options))
         {
             if (drawn++ == MaxVisible)
             {
@@ -61,7 +92,7 @@ public sealed class DanmakuOverlay : FrameworkElement
                 var foreground = new SolidColorBrush(color);
                 foreground.Freeze();
                 label = new FormattedText(comment.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                    new Typeface("Segoe UI"), 20, foreground, dpi)
+                    new Typeface("Segoe UI"), options.FontSize, foreground, dpi)
                 {
                     MaxTextWidth = Math.Max(100, ActualWidth * 0.8),
                     MaxLineCount = 1,
@@ -70,19 +101,16 @@ public sealed class DanmakuOverlay : FrameworkElement
                 _labels[index] = label;
             }
             var age = _time - comment.Time;
-            if (comment.Mode != 1 && age >= 4000)
-            {
-                continue;
-            }
             var lane = index % lanes;
             var x = comment.Mode == 1
-                ? ActualWidth - (ActualWidth + label.Width) * age / DanmakuTrack.Duration
+                ? ActualWidth - (ActualWidth + label.Width) * age / options.ScrollDuration
                 : (ActualWidth - label.Width) / 2;
-            var y = comment.Mode == 4 ? Math.Max(0, ActualHeight - bottom - lane * 26) : top + lane * 26;
+            var y = comment.Mode == 4 ? bottom - (lane + 1) * rowHeight : top + lane * rowHeight;
             var backdrop = new Rect(x - 2, y, label.Width + 4, label.Height);
             dc.DrawRoundedRectangle(scrim, null, backdrop, 3, 3);
             dc.DrawText(label, new Point(x, y));
         }
+        dc.Pop();
 
         if (_labels.Count > MaxVisible * 2)
         {
