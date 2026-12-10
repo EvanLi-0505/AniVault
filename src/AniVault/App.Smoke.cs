@@ -206,6 +206,21 @@ public partial class App
                 && playback.VisibleCards.FirstOrDefault() is { } source)
             {
                 SmokeSourceIcons(sources, playback);
+                if (sources.FindName("AnimeFlowDirectoryPanel") is Expander directory
+                    && sources.FindName("AnimeFlowImportButton") is Button import)
+                {
+                    directory.IsExpanded = true;
+                    await Task.Delay(40);
+                    if (import.IsVisible && !import.IsEnabled && playback.AnimeFlowRows.Count == 0)
+                    {
+                        _logger!.LogInformation("Smoke: anime source directory waits for a manual selection.");
+                    }
+                    else
+                    {
+                        _logger!.LogError("Smoke: the anime source directory did not open with an empty selection.");
+                    }
+                    directory.IsExpanded = false;
+                }
                 playback.OpenEditorCommand.Execute(source);
                 await Task.Delay(60);
                 if (playback.IsEditing)

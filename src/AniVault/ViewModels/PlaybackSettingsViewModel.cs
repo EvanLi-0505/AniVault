@@ -66,6 +66,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     public bool HasHiddenCards => HiddenCards.Count > 0;
     public bool EditingCustom => _editingCard?.BuiltIn is null;
     public bool EditingBuiltIn => !EditingCustom;
+    public bool CanChangeBrowserMode => _editingCard?.AnimeFlowKey is null;
     public string EditorTitle => _editingCard is { } card ? DisplayName(card.Source) : loc.Text("Playback.AddSource");
     public SourceCardIcon EditIcon => new(EditName, EditIconImage);
     public bool HasDraftIcon => EditIconImage is not null;
@@ -90,6 +91,10 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         HiddenCards = _cards.Where(card => card.BuiltIn?.Hidden == true).Select(ToRow).ToArray();
         OnPropertyChanged(nameof(EditorTitle));
         OnPropertyChanged(nameof(AddressHint));
+        foreach (var row in AnimeFlowRows)
+        {
+            row.RefreshLabels();
+        }
     }
 
     private SourceCardRow ToRow(PlaybackSourceCard card)
@@ -139,6 +144,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         EditMessage = null;
         OnPropertyChanged(nameof(EditingCustom));
         OnPropertyChanged(nameof(EditingBuiltIn));
+        OnPropertyChanged(nameof(CanChangeBrowserMode));
         OnPropertyChanged(nameof(HasApi));
         OnPropertyChanged(nameof(OriginalUrl));
         OnPropertyChanged(nameof(OriginalApi));
@@ -209,7 +215,6 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         }
         else
         {
-            var sources = await catalog.GetCustomSourcesAsync();
             var original = _editingCard?.Custom;
             var replacement = new CustomPlaybackSource(EditName.Trim(), SiteAddress.Trim(), BrowserOnly,
                 SourcePreset, SourceAutoLoad && CanAutoLoad, original?.Id ?? Guid.NewGuid().ToString("N"), !SourceEnabled, _editIconPng);
@@ -218,6 +223,19 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
                 EditMessage = AddressHint;
                 return;
             }
+            if (_editingCard?.AnimeFlowKey is { } key)
+            {
+                if (!await catalog.SaveAnimeFlowSourceAsync(key, replacement))
+                {
+                    EditMessage = loc.Text("Playback.Card.SaveFailed");
+                    return;
+                }
+                CloseEditor();
+                await ReloadWithMessageAsync();
+                return;
+            }
+
+            var sources = await catalog.GetCustomSourcesAsync();
             if (original is null && sources.Count >= PlaybackCatalog.MaxCustomSources)
             {
                 EditMessage = loc.Text("Playback.SourceLimit");
@@ -259,8 +277,15 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
             {
                 return;
             }
-            var sources = await catalog.GetCustomSourcesAsync();
-            await catalog.SaveCustomSourcesAsync(sources.Where(item => item.Id != custom.Id).ToArray());
+            if (row.Card.AnimeFlowKey is { } key)
+            {
+                await catalog.RemoveAnimeFlowSourceAsync(key);
+            }
+            else
+            {
+                var sources = await catalog.GetCustomSourcesAsync();
+                await catalog.SaveCustomSourcesAsync(sources.Where(item => item.Id != custom.Id).ToArray());
+            }
         }
         await ReloadWithMessageAsync();
     });

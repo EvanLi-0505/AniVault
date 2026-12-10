@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace AniVault.Playback;
 
 public sealed record PlaybackSourceCard(string Id, PlaybackSource Source, bool Enabled,
-    BuiltInPlaybackSource? BuiltIn = null, CustomPlaybackSource? Custom = null)
+    BuiltInPlaybackSource? BuiltIn = null, CustomPlaybackSource? Custom = null, string? AnimeFlowKey = null)
 {
     public string? IconPng => BuiltIn?.IconPng ?? Custom?.IconPng;
 }
@@ -19,10 +19,13 @@ public sealed partial class PlaybackCatalog
     {
         var custom = await GetCustomSourcesAsync();
         var builtIn = await GetBuiltInSourcesAsync();
+        var animeFlow = await ReadAnimeFlowSourcesAsync();
         var cards = custom.Select(source => new PlaybackSourceCard("custom:" + source.Id, AsPlaybackSource(source),
                 !source.Disabled, Custom: source))
             .Concat(builtIn.Select(source => new PlaybackSourceCard("built-in:" + source.Id, source.Current,
-                source.Enabled, BuiltIn: source)));
+                source.Enabled, BuiltIn: source)))
+            .Concat(animeFlow.Select(item => new PlaybackSourceCard("animeflow:" + item.Key, AsPlaybackSource(item.Source),
+                !item.Source.Disabled, Custom: item.Source, AnimeFlowKey: item.Key)));
         var order = DeserializeRemembered<string[]>(await settings.GetAsync(SourceOrderKey)) ?? [];
         var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var index = 0; index < order.Length; index++)

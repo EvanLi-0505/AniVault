@@ -118,6 +118,13 @@ provider-specific playback scripts and credentials unused. BT/RSS entries are ex
 AniVault uses its own MuteFun and Dida adapters for episode pages.
 [Web catalog](https://sub.creamycake.org/v1/css1.json) · [BT/RSS catalog](https://sub.creamycake.org/v1/bt1.json)
 
+In **Data sources → AnimeFlow source directory**, enable online search and click **Read directory**.
+Preview names and website addresses, then check the entries you want and click **Import selected**.
+Known source identities and duplicate domains are marked in the preview. Imports are saved as
+separate browser shortcuts, outside automatic matching and the eight manual custom source slots.
+Reading the directory contacts GitHub. Import only saves the selected website addresses locally.
+[AnimeFlow directory](https://github.com/openAnimeFlow/animeFlow-assets/tree/main/plugins).
+
 - **Muse Asia and Ani-One Asia** can search official YouTube playlists with a YouTube Data API v3
   key. Save it in **Settings → Data sources → YouTube API key**.
   The key is encrypted for the current Windows user. Channel search and Bilibili Anime open in
@@ -226,6 +233,11 @@ HLS、空间不足、初始化超时或线路不支持时使用普通在线播�
 「设置 → 播放源管理 → Animeko 信源订阅」可以手动读取两份订阅。选中入口后可预览搜索网址，
 并添加到自定义网页来源。RSS 入口在浏览器打开，订阅脚本和请求凭证不会导入。
 [CSS 订阅](https://sub.creamycake.org/v1/css1.json) · [BT/RSS 订阅](https://sub.creamycake.org/v1/bt1.json)
+
+在「数据源管理 → AnimeFlow 信源目录」可手动读取目录。预览会标记已有信源和重复域名，
+勾选后点击「导入所选」。导入的浏览器入口独立保存，不占用八个手动自建信源名额，默认不参与自动匹配。
+读取目录时只联系 GitHub，导入时只在本地保存网址。
+[AnimeFlow 信源目录](https://github.com/openAnimeFlow/animeFlow-assets/tree/main/plugins)。
 
 - 哔哩哔哩番剧和 YouTube 频道可在浏览器打开。Muse Asia 和 Ani-One Asia 的应用内查询
   需要在设置中填写 YouTube Data API v3 密钥。可观看的内容受平台和地区限制。

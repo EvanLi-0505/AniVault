@@ -15,6 +15,14 @@ public partial class PlaybackSourcesView : UserControl
 
     public PlaybackSourcesView() => InitializeComponent();
 
+    private void ViewUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is PlaybackSettingsViewModel model)
+        {
+            model.ReadAnimeFlowCommand.Cancel();
+        }
+    }
+
     private void DragStart(object sender, MouseButtonEventArgs e)
     {
         _dragHandle = (UIElement)sender;

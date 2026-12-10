@@ -73,6 +73,10 @@ public interface IPlaybackCatalog
     Task<IReadOnlyList<PlaybackSourceCard>> GetSourceCardsAsync();
     Task SaveSourceOrderAsync(IReadOnlyList<string> ids);
     Task SetBuiltInHiddenAsync(string id, bool hidden);
+    Task<AnimeFlowPreview> PreviewAnimeFlowAsync(CancellationToken ct);
+    Task<int> ImportAnimeFlowAsync(IReadOnlyList<AnimeFlowDirectoryEntry> selected);
+    Task<bool> SaveAnimeFlowSourceAsync(string key, CustomPlaybackSource source);
+    Task RemoveAnimeFlowSourceAsync(string key);
     Task<IReadOnlyList<CustomPlaybackSource>> GetCustomSourcesAsync();
     Task SaveCustomSourcesAsync(IReadOnlyList<CustomPlaybackSource> sources);
     Task<IReadOnlyList<CustomPlaybackSource>> LoadSubscriptionAsync(string catalogId, CancellationToken ct);
@@ -91,7 +95,8 @@ public interface IPlaybackCatalog
 
 public sealed partial class PlaybackCatalog(
     IHttpClientFactory clients, ISettingsService settings, ISecureSettingsService secrets,
-    ILogger<PlaybackCatalog>? logger = null, TimeProvider? timeProvider = null) : IPlaybackCatalog
+    ILogger<PlaybackCatalog>? logger = null, TimeProvider? timeProvider = null,
+    IAnimeFlowDirectoryClient? animeFlowDirectory = null) : IPlaybackCatalog
 {
     internal const string ClientName = "playback";
     private static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(9);
