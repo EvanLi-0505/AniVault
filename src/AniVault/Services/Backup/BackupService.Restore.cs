@@ -39,8 +39,12 @@ public sealed partial class BackupService
                 Directory.CreateDirectory(Path.Combine(incoming, folder));
             }
             Directory.CreateDirectory(Path.Combine(staging, Original));
-            await ExtractRestoreAsync(backupArchivePath, incoming, ct).ConfigureAwait(false);
+            var formatVersion = inspection.Manifest!.FormatVersion;
+            await ExtractRestoreAsync(backupArchivePath, incoming, formatVersion, ct).ConfigureAwait(false);
             ValidateRestoredDatabase(Path.Combine(incoming, "Database", "AniVault.db"), ct);
+            var localFolders = await ReadOfflineFoldersAsync(ct).ConfigureAwait(false);
+            var archivedFolders = await PrepareOfflineFoldersAsync(incoming, formatVersion, localFolders, ct).ConfigureAwait(false);
+            await StageProtectedDownloadsAsync(staging, incoming, localFolders.Values, archivedFolders, ct).ConfigureAwait(false);
             await CommitStagedRestoreAsync(staging, Path.Combine(data, PendingRestore), ct).ConfigureAwait(false);
             _logger.LogInformation("Validated backup {File} and staged it for startup.", inspection.FileName);
         }
@@ -80,7 +84,7 @@ public sealed partial class BackupService
         }
     }
 
-    private static async Task ExtractRestoreAsync(string archivePath, string incoming, CancellationToken ct)
+    private static async Task ExtractRestoreAsync(string archivePath, string incoming, int formatVersion, CancellationToken ct)
     {
         using var archive = ZipFile.OpenRead(archivePath);
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -95,10 +99,13 @@ public sealed partial class BackupService
             var relative = entry.FullName.Replace('\\', '/');
             var isDirectory = relative.EndsWith('/');
             var parts = relative.TrimEnd('/').Split('/');
+            var offlineLink = formatVersion == CurrentFormatVersion && parts is ["Database", OfflineDownloadFolders.DirectoryName, _]
+                && !isDirectory && OfflineDownloadFolders.TryGetMediaId(parts[2], out _)
+                && entry.Length is > 0 and <= OfflineDownloadFolders.MaxPointerBytes;
             if (parts.Any(part => part.Length == 0 || part is "." or ".." || part.EndsWith('.') || part.EndsWith(' ')
                                   || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 || !RestoredFolders.Contains(parts[0], StringComparer.Ordinal)
-                || parts[0] == "Database" && relative is not ("Database/" or "Database/AniVault.db")
+                || parts[0] == "Database" && !offlineLink && relative is not ("Database/" or "Database/AniVault.db")
                 || !isDirectory && parts.Length < 2
                 || !paths.Add(string.Join('/', parts)))
             {
@@ -209,6 +216,7 @@ public sealed partial class BackupService
                 Directory.Move(target, Path.Combine(pending, Original, folder));
                 Directory.Move(Path.Combine(pending, Incoming, folder), target);
             }
+            MoveProtectedDownloads(data, pending, rollBack: false);
             WriteRestoreMarker(committed);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -225,6 +233,7 @@ public sealed partial class BackupService
 
     private void RollBackRestore(string data, string pending)
     {
+        MoveProtectedDownloads(data, pending, rollBack: true);
         foreach (var folder in RestoredFolders.Reverse())
         {
             var original = Path.Combine(pending, Original, folder);

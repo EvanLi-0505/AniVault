@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Compression;
+using System.Text.Json;
 using AniVault.Data;
 using AniVault.Models;
 using AniVault.Playback;
@@ -63,8 +64,11 @@ public sealed class PlaybackBackupTests
         Assert.Equal(BackupRestoreOutcome.None, restore.ApplyPendingRestore());
     }
 
-    [Fact]
-    public async Task RestoringInPlaceKeepsLocalEpisodeDirectoryOutsideTheArchive()
+    [Theory]
+    [InlineData("Downloads")]
+    [InlineData("Anime")]
+    [InlineData("Database")]
+    public async Task RestoringIntoAnEmptyLibraryFindsExistingEpisodesAtTheirOriginalPath(string parent)
     {
         using var library = new TestLibrary();
         using var fresh = new TestLibrary();
@@ -77,10 +81,13 @@ public sealed class PlaybackBackupTests
             mediaId = media.Id;
         }
 
-        var season = Directory.CreateDirectory(Path.Combine(library.DataDirectory, "Downloads", "Fixture")).FullName;
+        var season = Directory.CreateDirectory(Path.Combine(library.DataDirectory, parent, "Fixture")).FullName;
         var episode = Directory.CreateDirectory(Path.Combine(season, "episode-001")).FullName;
-        var mediaFile = Path.Combine(episode, "sample.mp4");
+        var mediaFile = Path.Combine(episode, "video.mp4");
         await File.WriteAllTextAsync(mediaFile, "offline media fixture");
+        await File.WriteAllTextAsync(Path.Combine(episode, "episode.json"),
+            """{"Title":"Episode one","Number":1,"FileName":"video.mp4"}""");
+        await File.WriteAllTextAsync(season + ".zip", "season archive fixture");
         var pointers = Directory.CreateDirectory(Path.Combine(library.Paths.CacheDirectory, "OfflinePlayback")).FullName;
         var pointer = Path.Combine(pointers, $"{mediaId}.txt");
         await File.WriteAllTextAsync(pointer, Path.GetRelativePath(library.DataDirectory, season));
@@ -90,18 +97,137 @@ public sealed class PlaybackBackupTests
         using (var zip = ZipFile.OpenRead(archive))
         {
             Assert.DoesNotContain(zip.Entries, entry => entry.FullName.StartsWith("Cache/", StringComparison.Ordinal)
-                || entry.FullName.StartsWith("Downloads/", StringComparison.Ordinal));
+                || entry.FullName.StartsWith("Downloads/", StringComparison.Ordinal)
+                || entry.FullName.Contains("/Fixture/", StringComparison.Ordinal)
+                || entry.FullName.EndsWith("/Fixture.zip", StringComparison.Ordinal)
+                || entry.FullName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase));
+            var association = Assert.Single(zip.Entries, entry => entry.FullName == $"Database/OfflinePlayback/{mediaId}.txt");
+            using var reader = new StreamReader(association.Open());
+            Assert.Equal(season, await reader.ReadToEndAsync());
         }
 
+        var newerFolder = Directory.CreateDirectory(Path.Combine(library.DataDirectory, "Newer download")).FullName;
+        await OfflineDownloadFolders.SaveAsync(library.Paths, mediaId, newerFolder, CancellationToken.None);
         await backup.StageRestoreAsync(archive);
         Assert.Equal(BackupRestoreOutcome.Completed, backup.ApplyPendingRestore());
         Assert.Equal(season, (await CacheFor(library).LoadAsync(mediaId)).Folder);
         Assert.Equal("offline media fixture", await File.ReadAllTextAsync(mediaFile));
+        Assert.Equal("season archive fixture", await File.ReadAllTextAsync(season + ".zip"));
 
         await BackupFor(fresh).RestoreAsync(archive);
-        var restoredWithoutLocalFiles = await CacheFor(fresh).LoadAsync(mediaId);
-        Assert.Null(restoredWithoutLocalFiles.Folder);
-        Assert.Empty(restoredWithoutLocalFiles.Episodes);
+        var restored = await CacheFor(fresh).LoadAsync(mediaId);
+        Assert.Equal(season, restored.Folder);
+        Assert.Equal(mediaFile, Assert.Single(restored.Episodes).Path);
+        Assert.False(Directory.Exists(Path.Combine(fresh.DataDirectory, parent, "Fixture")));
+    }
+
+    [Fact]
+    public async Task LegacyBackupKeepsLocalAssociationsForTheSameWorksOnly()
+    {
+        using var original = new TestLibrary();
+        using var fresh = new TestLibrary();
+        await using (var db = original.CreateDbContext())
+        {
+            db.Media.AddRange(
+                new Media { Id = 1, Title = "Same work", CreatedAt = new DateTime(2026, 12, 1) },
+                new Media { Id = 2, Title = "Earlier work", CreatedAt = new DateTime(2026, 12, 2) });
+            await db.SaveChangesAsync();
+        }
+
+        var backup = BackupFor(original);
+        var archive = await backup.CreateBackupAsync(original.Paths.BackupsDirectory);
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry("backup-manifest.json")!;
+            BackupManifest? manifest;
+            using (var source = entry.Open())
+            {
+                manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(source);
+            }
+            entry.Delete();
+            foreach (var link in zip.Entries.Where(item => item.FullName.StartsWith("Database/OfflinePlayback/", StringComparison.Ordinal)).ToArray())
+            {
+                link.Delete();
+            }
+            manifest!.FormatVersion = 1;
+            await using var legacyManifest = zip.CreateEntry("backup-manifest.json").Open();
+            await JsonSerializer.SerializeAsync(legacyManifest, manifest);
+        }
+
+        await using (var db = original.CreateDbContext())
+        {
+            var replacement = await db.Media.FindAsync(2);
+            replacement!.Title = "Different work";
+            replacement.CreatedAt = new DateTime(2026, 12, 3);
+            await db.SaveChangesAsync();
+        }
+        var links = Directory.CreateDirectory(Path.Combine(original.Paths.CacheDirectory, "OfflinePlayback")).FullName;
+        var matching = Directory.CreateDirectory(Path.Combine(original.DataDirectory, "Matching download")).FullName;
+        var unrelated = Directory.CreateDirectory(Path.Combine(original.DataDirectory, "Unrelated download")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(links, "1.txt"), matching);
+        await File.WriteAllTextAsync(Path.Combine(links, "2.txt"), unrelated);
+
+        await backup.RestoreAsync(archive);
+        Assert.Equal(matching, (await CacheFor(original).LoadAsync(1)).Folder);
+        Assert.Null((await CacheFor(original).LoadAsync(2)).Folder);
+        Assert.True(Directory.Exists(unrelated));
+
+        await BackupFor(fresh).RestoreAsync(archive);
+        Assert.Null((await CacheFor(fresh).LoadAsync(1)).Folder);
+    }
+
+    [Fact]
+    public async Task InterruptedRestoreReturnsProtectedDownloadsWithTheOriginalLibrary()
+    {
+        using var library = new TestLibrary();
+        await using (var db = library.CreateDbContext())
+        {
+            db.Media.Add(new Media { Id = 1, Title = "Playback fixture" });
+            await db.SaveChangesAsync();
+        }
+        var season = Directory.CreateDirectory(Path.Combine(library.DataDirectory, "Anime", "Local download")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(season, "video.mp4"), "untouched");
+        await OfflineDownloadFolders.SaveAsync(library.Paths, 1, season, CancellationToken.None);
+
+        var service = BackupFor(library);
+        var archive = await service.CreateBackupAsync(library.Paths.BackupsDirectory);
+        await service.StageRestoreAsync(archive);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var pending = Path.Combine(library.DataDirectory, ".anivault-restore");
+        await File.WriteAllTextAsync(Path.Combine(pending, "applying"), "1");
+        foreach (var folder in new[] { "Database", "Anime" })
+        {
+            Directory.Move(Path.Combine(library.DataDirectory, folder), Path.Combine(pending, "original", folder));
+            Directory.Move(Path.Combine(pending, "incoming", folder), Path.Combine(library.DataDirectory, folder));
+        }
+        // Startup was interrupted after the protected download had been returned to the new artwork tree.
+        Directory.Move(Path.Combine(pending, "original", "Anime", "Local download"), season);
+
+        Assert.Equal(BackupRestoreOutcome.RolledBack, service.ApplyPendingRestore());
+        Assert.Equal(season, (await CacheFor(library).LoadAsync(1)).Folder);
+        Assert.Equal("untouched", await File.ReadAllTextAsync(Path.Combine(season, "video.mp4")));
+    }
+
+    [Fact]
+    public async Task BackupWithANonlocalOfflineAssociationDoesNotStage()
+    {
+        using var library = new TestLibrary();
+        await using (var db = library.CreateDbContext())
+        {
+            db.Media.Add(new Media { Id = 1, Title = "Playback fixture" });
+            await db.SaveChangesAsync();
+        }
+        var service = BackupFor(library);
+        var archive = await service.CreateBackupAsync(library.Paths.BackupsDirectory);
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Update))
+        {
+            await using var writer = new StreamWriter(zip.CreateEntry("Database/OfflinePlayback/1.txt").Open());
+            await writer.WriteAsync("""..\download-directory""");
+        }
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.StageRestoreAsync(archive));
+        Assert.Equal(BackupRestoreOutcome.None, service.ApplyPendingRestore());
+        await using var dbAfter = library.CreateDbContext();
+        Assert.Equal("Playback fixture", (await dbAfter.Media.SingleAsync()).Title);
     }
 
     private static BackupService BackupFor(TestLibrary library)

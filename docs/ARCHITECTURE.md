@@ -150,10 +150,16 @@ that contains one.
 | Artwork | `<data>/{Anime,Movies,TV}/<mediaId>/poster.*` and `backdrop.*` | DB stores the **relative** path; managed only by `ArtworkService` |
 | Poster thumbnails | `<data>/Cache/thumbnails/poster-<mediaId>.jpg` | derived, safe to delete, not backed up |
 | Logs | `<data>/Logs/app.log` | rotates at ~2 MB |
+| Offline download folders | `<data>/Database/OfflinePlayback/<mediaId>.txt` | legacy pointers in `Cache/OfflinePlayback` are read until the library has a restored index |
 | Backups | `<data>/Backups/*.zip` (default target) | user may pick any folder |
 
 ## Backup format
 
 `AniVault_Backup_<timestamp>.zip` containing `backup-manifest.json` + the `Database/`,
 `Anime/`, `Movies/`, `TV/` folders. Restore replaces those folders and requires a restart.
-Logs and cache are not backed up.
+Format 2 includes per-title offline folder associations under `Database/OfflinePlayback/`. A
+restored association refers to the original local folder, so a restore into a new data directory
+can use episodes that are still there. The ZIP excludes associated downloads and season archives.
+An in-place restore keeps those files even when users saved them under a managed artwork or database
+folder. Format 1 remains readable. For an in-place format 1 restore, AniVault retains local associations
+for matching works. Logs and cache are not backed up.

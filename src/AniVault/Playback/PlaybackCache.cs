@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -42,14 +41,8 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     {
         try
         {
-            var pointer = GetPointer(mediaId);
-            if (!File.Exists(pointer) || new FileInfo(pointer).Length > 16_384)
-            {
-                return new OfflineSeason(null, []);
-            }
-
-            var folder = Path.GetFullPath(await File.ReadAllTextAsync(pointer), paths.DataDirectory!);
-            if (new Uri(folder).IsUnc || !Directory.Exists(folder))
+            var folder = await OfflineDownloadFolders.ReadAsync(paths, mediaId).ConfigureAwait(false);
+            if (folder is null || !Directory.Exists(folder))
             {
                 return new OfflineSeason(null, []);
             }
@@ -217,7 +210,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
 
             if (!registered && saved + existing > 0)
             {
-                await RegisterFolderAsync(mediaId, folder, CancellationToken.None).ConfigureAwait(false);
+                await OfflineDownloadFolders.SaveAsync(paths, mediaId, folder, CancellationToken.None).ConfigureAwait(false);
                 registered = true;
             }
         }
@@ -491,25 +484,6 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
             return null;
-        }
-    }
-
-    private string GetPointer(int mediaId) =>
-        Path.Combine(paths.CacheDirectory, "OfflinePlayback", mediaId.ToString(CultureInfo.InvariantCulture) + ".txt");
-
-    private async Task RegisterFolderAsync(int mediaId, string folder, CancellationToken ct)
-    {
-        var pointer = GetPointer(mediaId);
-        Directory.CreateDirectory(Path.GetDirectoryName(pointer)!);
-        var temporary = $"{pointer}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            await File.WriteAllTextAsync(temporary, Path.GetRelativePath(paths.DataDirectory!, folder), ct).ConfigureAwait(false);
-            File.Move(temporary, pointer, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temporary);
         }
     }
 

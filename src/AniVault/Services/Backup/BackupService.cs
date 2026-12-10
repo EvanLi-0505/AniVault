@@ -42,6 +42,9 @@ public interface IBackupService
 public sealed partial class BackupService : IBackupService
 {
     private const string ManifestEntryName = "backup-manifest.json";
+    private const int LegacyFormatVersion = 1;
+    private const int CurrentFormatVersion = 2;
+    private const string OfflineFolderEntryPrefix = "Database/" + OfflineDownloadFolders.DirectoryName + "/";
 
     /// <summary>Artwork folders inside the data directory that a backup captures verbatim.
     /// The database is captured separately via a consistent snapshot (see below).</summary>
@@ -89,19 +92,15 @@ public sealed partial class BackupService : IBackupService
         // A consistent point-in-time copy of the live database (no file locking issues).
         var snapshotPath = await SnapshotDatabaseAsync(cancellationToken);
 
-        // Count ahead of time so progress is a real fraction of the work, not a guess. Artwork
-        // files dominate the total for any library with more than a handful of items.
-        var artworkFiles = ArtworkFolders
-            .Select(folder => Path.Combine(_paths.DataDirectory!, folder))
-            .Where(Directory.Exists)
-            .SelectMany(dir => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-            .ToList();
-        var totalSteps = 2 + artworkFiles.Count; // manifest entry + db snapshot entry + each artwork file
-        var completedSteps = 0;
-        void ReportStep() => progress?.Report(Math.Min(1.0, (double)++completedSteps / totalSteps));
-
         try
         {
+            var associations = await ReadOfflineFoldersAsync(cancellationToken);
+            var mediaIds = associations.Count == 0 ? null : await ReadWorkIdentitiesAsync(snapshotPath, cancellationToken);
+            var artworkFiles = FindArtworkFiles(_paths.DataDirectory!, associations.Values, cancellationToken).ToArray();
+            var totalSteps = 3 + artworkFiles.Length;
+            var completedSteps = 0;
+            void ReportStep() => progress?.Report((double)++completedSteps / totalSteps);
+
             if (File.Exists(tempPath))
             {
                 File.Delete(tempPath);
@@ -120,10 +119,18 @@ public sealed partial class BackupService : IBackupService
 
                 archive.CreateEntryFromFile(snapshotPath, "Database/AniVault.db", CompressionLevel.Optimal);
                 ReportStep();
-
-                foreach (var folder in ArtworkFolders)
+                if (mediaIds is not null)
                 {
-                    AddFolderToArchive(archive, Path.Combine(_paths.DataDirectory!, folder), folder, cancellationToken, ReportStep);
+                    await AddOfflineFoldersAsync(archive, associations.Where(pair => mediaIds.ContainsKey(pair.Key)), cancellationToken);
+                }
+                ReportStep();
+
+                foreach (var file in artworkFiles)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var entryName = Path.GetRelativePath(_paths.DataDirectory!, file).Replace('\\', '/');
+                    archive.CreateEntryFromFile(file, entryName, CompressionLevel.Optimal);
+                    ReportStep();
                 }
             }
 
@@ -172,8 +179,16 @@ public sealed partial class BackupService : IBackupService
         // so this is safe despite the EF1002 analyzer warning.
         var escaped = snapshotPath.Replace("'", "''");
         var sql = "VACUUM INTO '" + escaped + "';";
-        await db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
-        return snapshotPath;
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
+            return snapshotPath;
+        }
+        catch
+        {
+            TryDeleteFile(snapshotPath);
+            throw;
+        }
     }
 
     private static void TryDeleteFile(string path)
@@ -209,7 +224,7 @@ public sealed partial class BackupService : IBackupService
                 manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(entryStream, cancellationToken: cancellationToken);
             }
 
-            if (manifest is not { Signature: "AniVault.Backup", FormatVersion: 1 })
+            if (manifest is not { Signature: "AniVault.Backup", FormatVersion: LegacyFormatVersion or CurrentFormatVersion })
             {
                 return new BackupInspection(false, "This does not look like an AniVault backup.", null, Path.GetFileName(backupArchivePath));
             }
@@ -242,6 +257,7 @@ public sealed partial class BackupService : IBackupService
         await using var db = await _contextFactory.CreateDbContextAsync(cancellationToken);
         return new BackupManifest
         {
+            FormatVersion = CurrentFormatVersion,
             AppVersion = typeof(BackupService).Assembly.GetName().Version?.ToString() ?? "0.0.0",
             CreatedAt = DateTimeOffset.Now,
             MediaCount = await db.Media.CountAsync(cancellationToken),
@@ -249,21 +265,42 @@ public sealed partial class BackupService : IBackupService
         };
     }
 
-    private static void AddFolderToArchive(
-        ZipArchive archive, string sourceFolder, string entryPrefix, CancellationToken cancellationToken, Action? onFileAdded = null)
+    private static IEnumerable<string> FindArtworkFiles(string dataDirectory, IEnumerable<string> downloadFolders, CancellationToken ct)
     {
-        if (!Directory.Exists(sourceFolder))
+        var excluded = new HashSet<string>(downloadFolders, StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in ArtworkFolders)
         {
-            return;
+            var root = Path.Combine(dataDirectory, folder);
+            if (Directory.Exists(root))
+            {
+                foreach (var file in FindFiles(root))
+                {
+                    yield return file;
+                }
+            }
         }
 
-        foreach (var file in Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories))
+        IEnumerable<string> FindFiles(string directory)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var relative = Path.GetRelativePath(sourceFolder, file).Replace('\\', '/');
-            archive.CreateEntryFromFile(file, $"{entryPrefix}/{relative}", CompressionLevel.Optimal);
-            onFileAdded?.Invoke();
+            ct.ThrowIfCancellationRequested();
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !excluded.Contains(file[..^4]))
+                {
+                    yield return file;
+                }
+            }
+            foreach (var subdirectory in Directory.EnumerateDirectories(directory))
+            {
+                if (!excluded.Contains(subdirectory))
+                {
+                    foreach (var file in FindFiles(subdirectory))
+                    {
+                        yield return file;
+                    }
+                }
+            }
         }
     }
 }
