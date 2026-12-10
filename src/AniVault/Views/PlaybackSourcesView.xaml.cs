@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AniVault.ViewModels;
 
 namespace AniVault.Views;
@@ -59,6 +60,41 @@ public partial class PlaybackSourcesView : UserControl
             e.Handled = true;
             await model.MoveAsync(id, row.Card.Id, after: e.GetPosition(target).Y >= target.ActualHeight / 2);
         }
+    }
+
+    private async void MoveCardUp(object sender, RoutedEventArgs e) => await MoveCardAsync((Button)sender, -1);
+
+    private async void MoveCardDown(object sender, RoutedEventArgs e) => await MoveCardAsync((Button)sender, 1);
+
+    private async Task MoveCardAsync(Button button, int direction)
+    {
+        if (DataContext is not PlaybackSettingsViewModel model || button.DataContext is not SourceCardRow row)
+        {
+            return;
+        }
+
+        var hadFocus = button.IsKeyboardFocused;
+        await model.MoveAdjacentAsync(row.Card.Id, direction);
+        if (!hadFocus)
+        {
+            return;
+        }
+
+        // Saving the order rebuilds the item containers. Restore focus on the moved card.
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsVisible || Window.GetWindow(this) is not { IsActive: true })
+            {
+                return;
+            }
+
+            var moved = model.VisibleCards.FirstOrDefault(item => item.Card.Id == row.Card.Id);
+            if (moved is not null && SourceCards.ItemContainerGenerator.ContainerFromItem(moved) is ContentPresenter presenter
+                && SourceCards.ItemTemplate.FindName(button.Name, presenter) is Button replacement)
+            {
+                replacement.Focus();
+            }
+        }, DispatcherPriority.Loaded);
     }
 
     private void CopyClicked(object sender, RoutedEventArgs e)

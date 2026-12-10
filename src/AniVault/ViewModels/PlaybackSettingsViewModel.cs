@@ -300,13 +300,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         }
     });
 
-    [RelayCommand]
-    private Task MoveCardUpAsync(SourceCardRow row) => MoveAdjacentAsync(row.Card.Id, -1);
-
-    [RelayCommand]
-    private Task MoveCardDownAsync(SourceCardRow row) => MoveAdjacentAsync(row.Card.Id, 1);
-
-    private Task MoveAdjacentAsync(string id, int direction)
+    internal Task MoveAdjacentAsync(string id, int direction)
     {
         var index = VisibleCards.ToList().FindIndex(row => row.Card.Id == id);
         var target = index + direction;

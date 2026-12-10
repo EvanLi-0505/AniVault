@@ -64,14 +64,10 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
-                        <Button Content="↑" Style="{StaticResource CardAction}" ToolTip="{loc:Loc Playback.Card.MoveUp}"
-                                AutomationProperties.Name="{loc:Loc Playback.Card.MoveUp}"
-                                Command="{Binding DataContext.MoveCardUpCommand, RelativeSource={RelativeSource AncestorType=views:PlaybackSourcesView}}"
-                                CommandParameter="{Binding}" />
-                        <Button Content="↓" Style="{StaticResource CardAction}" ToolTip="{loc:Loc Playback.Card.MoveDown}"
-                                AutomationProperties.Name="{loc:Loc Playback.Card.MoveDown}"
-                                Command="{Binding DataContext.MoveCardDownCommand, RelativeSource={RelativeSource AncestorType=views:PlaybackSourcesView}}"
-                                CommandParameter="{Binding}" />
+                        <Button x:Name="MoveUpButton" Content="↑" Style="{StaticResource CardAction}" ToolTip="{loc:Loc Playback.Card.MoveUp}"
+                                AutomationProperties.Name="{loc:Loc Playback.Card.MoveUp}" Click="MoveCardUp" />
+                        <Button x:Name="MoveDownButton" Content="↓" Style="{StaticResource CardAction}" ToolTip="{loc:Loc Playback.Card.MoveDown}"
+                                AutomationProperties.Name="{loc:Loc Playback.Card.MoveDown}" Click="MoveCardDown" />
                         <Button Content="☰" Cursor="SizeNS" Focusable="False" Style="{StaticResource CardAction}"
                                 ToolTip="{loc:Loc Playback.Card.Drag}" AutomationProperties.Name="{loc:Loc Playback.Card.Drag}"
                                 PreviewMouseLeftButtonDown="DragStart" PreviewMouseMove="DragMove" />
@@ -208,7 +204,7 @@
                     </DockPanel>
                 </StackPanel>
             </Expander>
-            <ItemsControl ItemsSource="{Binding VisibleCards}" ItemTemplate="{StaticResource SourceRow}" />
+            <ItemsControl x:Name="SourceCards" ItemsSource="{Binding VisibleCards}" ItemTemplate="{StaticResource SourceRow}" />
             <Expander Header="{loc:Loc Playback.Card.HiddenList}" Foreground="{DynamicResource Brush.TextPrimary}"
                       Visibility="{Binding HasHiddenCards, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
                 <ItemsControl ItemsSource="{Binding HiddenCards}" Margin="0,8,0,0">
