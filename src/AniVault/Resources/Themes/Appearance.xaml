@@ -6,6 +6,8 @@
     <SolidColorBrush x:Key="Brush.Preview.Light" Color="{StaticResource Color.Preview.Light}" />
     <SolidColorBrush x:Key="Brush.Preview.DarkInk" Color="#5F6886" />
     <SolidColorBrush x:Key="Brush.Preview.LightInk" Color="#A9B0C4" />
+    <SolidColorBrush x:Key="Brush.DanmakuOutline" Color="#E6000000" />
+    <Pen x:Key="Pen.DanmakuOutline" Brush="{StaticResource Brush.DanmakuOutline}" Thickness="2" LineJoin="Round" />
     <LinearGradientBrush x:Key="Brush.Preview.System" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Offset="0" Color="{StaticResource Color.Preview.Dark}" />
         <GradientStop Offset="0.48" Color="{StaticResource Color.Preview.Dark}" />

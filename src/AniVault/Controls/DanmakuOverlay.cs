@@ -8,7 +8,9 @@ namespace AniVault.Controls;
 
 public sealed class DanmakuOverlay : FrameworkElement
 {
-    private readonly Dictionary<int, FormattedText> _labels = [];
+    private sealed record Label(Drawing Drawing, double Width);
+
+    private readonly Dictionary<int, Label> _labels = [];
     private DanmakuTrack? _track;
     private DanmakuDensity _density;
     private long _time;
@@ -73,7 +75,7 @@ public sealed class DanmakuOverlay : FrameworkElement
         var first = -1;
         var drawn = 0;
         var lanes = Math.Max(1, (int)(height * options.DisplayArea / 100 / rowHeight));
-        var scrim = (Brush)FindResource("Brush.Scrim");
+        var outline = (Pen)FindResource("Pen.DanmakuOutline");
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         dc.PushOpacity(options.Opacity / 100d);
         foreach (var (index, comment) in _track.At(_time, _density, options))
@@ -91,13 +93,22 @@ public sealed class DanmakuOverlay : FrameworkElement
                 var color = Color.FromRgb((byte)(comment.Color >> 16), (byte)(comment.Color >> 8), (byte)comment.Color);
                 var foreground = new SolidColorBrush(color);
                 foreground.Freeze();
-                label = new FormattedText(comment.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                var text = new FormattedText(comment.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                     new Typeface("Segoe UI"), options.FontSize, foreground, dpi)
                 {
                     MaxTextWidth = Math.Max(100, ActualWidth * 0.8),
                     MaxLineCount = 1,
                     Trimming = TextTrimming.CharacterEllipsis,
                 };
+                var glyphs = text.BuildGeometry(new Point());
+                var drawing = new DrawingGroup();
+                using (var context = drawing.Open())
+                {
+                    context.DrawGeometry(null, outline, glyphs);
+                    context.DrawGeometry(foreground, null, glyphs);
+                }
+                drawing.Freeze();
+                label = new Label(drawing, text.Width);
                 _labels[index] = label;
             }
             var age = _time - comment.Time;
@@ -106,9 +117,9 @@ public sealed class DanmakuOverlay : FrameworkElement
                 ? ActualWidth - (ActualWidth + label.Width) * age / options.ScrollDuration
                 : (ActualWidth - label.Width) / 2;
             var y = comment.Mode == 4 ? bottom - (lane + 1) * rowHeight : top + lane * rowHeight;
-            var backdrop = new Rect(x - 2, y, label.Width + 4, label.Height);
-            dc.DrawRoundedRectangle(scrim, null, backdrop, 3, 3);
-            dc.DrawText(label, new Point(x, y));
+            dc.PushTransform(new TranslateTransform(x, y));
+            dc.DrawDrawing(label.Drawing);
+            dc.Pop();
         }
         dc.Pop();
 
@@ -125,5 +136,12 @@ public sealed class DanmakuOverlay : FrameworkElement
     {
         _labels.Clear();
         base.OnRenderSizeChanged(sizeInfo);
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        _labels.Clear();
+        base.OnDpiChanged(oldDpi, newDpi);
+        InvalidateVisual();
     }
 }
