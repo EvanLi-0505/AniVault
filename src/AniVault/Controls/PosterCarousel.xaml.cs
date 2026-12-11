@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using AniVault.ViewModels;
 
@@ -397,6 +398,19 @@ public partial class PosterCarousel : UserControl
         }
     }
 
+    private void OnReflectionLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Rectangle { TemplatedParent: Button poster, Fill: VisualBrush brush } reflection
+            && poster.Template.FindName("PosterArtwork", poster) is Image artwork
+            && !ReferenceEquals(brush.Visual, artwork))
+        {
+            // The template can share a frozen brush. Each reflection needs its own visual.
+            var artworkBrush = brush.CloneCurrentValue();
+            artworkBrush.Visual = artwork;
+            reflection.Fill = artworkBrush;
+        }
+    }
+
     private void OnDotClick(object sender, RoutedEventArgs e)
     {
         var index = _dots.IndexOf((ToggleButton)sender);
@@ -440,7 +454,7 @@ public partial class PosterCarousel : UserControl
         var layoutWidth = UseCompactLayout ? PosterWidth + Math.Max(_posters.Count - 1, 0) * CompactSpacing + 16 : 862;
         var maxScale = _posters.Count == 1 ? 0.82 : 1;
         _layoutScale = Math.Clamp(PosterStage.ActualWidth / layoutWidth, 0.1, maxScale);
-        PosterStage.Height = 383 * _layoutScale;
+        PosterStage.Height = 401 * _layoutScale;
     }
 
     private void OnRotationToggle(object sender, RoutedEventArgs e) => RestartRotation();

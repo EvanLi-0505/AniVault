@@ -39,27 +39,23 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <Image Source="{Binding Poster}" Stretch="UniformToFill"
+                                <Image x:Name="PosterArtwork" Source="{Binding Poster}" Stretch="UniformToFill"
                                        RenderOptions.BitmapScalingMode="HighQuality" />
                             </Grid>
                             <Border x:Name="Outline" CornerRadius="22" BorderThickness="1"
                                     BorderBrush="{TemplateBinding BorderBrush}" IsHitTestVisible="False" />
                             <Canvas IsHitTestVisible="False">
-                                <Rectangle Canvas.Top="315" Width="210" Height="56" Opacity="0.28">
+                                <Rectangle Canvas.Top="317" Width="210" Height="74"
+                                           Loaded="OnReflectionLoaded"
+                                           OpacityMask="{DynamicResource Brush.CarouselReflectionMask}">
                                     <Rectangle.Fill>
-                                        <ImageBrush ImageSource="{Binding Poster}" Stretch="UniformToFill"
-                                                    Viewbox="0,0.8222,1,0.1778" ViewboxUnits="RelativeToBoundingBox">
-                                            <ImageBrush.RelativeTransform>
+                                        <VisualBrush Stretch="Fill"
+                                                     Viewbox="0,0.765,1,0.235" ViewboxUnits="RelativeToBoundingBox">
+                                            <VisualBrush.RelativeTransform>
                                                 <ScaleTransform ScaleY="-1" CenterY="0.5" />
-                                            </ImageBrush.RelativeTransform>
-                                        </ImageBrush>
+                                            </VisualBrush.RelativeTransform>
+                                        </VisualBrush>
                                     </Rectangle.Fill>
-                                    <Rectangle.OpacityMask>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="Black" Offset="0" />
-                                            <GradientStop Color="Transparent" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Rectangle.OpacityMask>
                                 </Rectangle>
                             </Canvas>
                         </Grid>
@@ -107,7 +103,7 @@
 
     <StackPanel>
         <TextBlock Text="{loc:Loc Home.HighestRated}" Style="{StaticResource Text.Subheading}" Margin="0,0,0,12" />
-        <Canvas x:Name="PosterStage" Height="383" Background="Transparent" ClipToBounds="True"
+        <Canvas x:Name="PosterStage" Height="401" Background="Transparent" ClipToBounds="True"
                 PreviewMouseLeftButtonDown="OnPosterPress" PreviewMouseMove="OnPosterMove"
                 PreviewMouseLeftButtonUp="OnPosterRelease" LostMouseCapture="OnPosterCaptureLost"
                 MouseLeave="OnPosterStageMouseLeave"

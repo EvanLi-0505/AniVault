@@ -8,6 +8,20 @@
     <SolidColorBrush x:Key="Brush.Preview.LightInk" Color="#A9B0C4" />
     <SolidColorBrush x:Key="Brush.DanmakuOutline" Color="#E6000000" />
     <Pen x:Key="Pen.DanmakuOutline" Brush="{StaticResource Brush.DanmakuOutline}" Thickness="2" LineJoin="Round" />
+    <!-- Uneven bands give the mirrored image a water-like fade without drawing highlights over empty cards. -->
+    <LinearGradientBrush x:Key="Brush.CarouselReflectionMask" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#97000000" Offset="0" />
+        <GradientStop Color="#81000000" Offset="0.12" />
+        <GradientStop Color="#3D000000" Offset="0.18" />
+        <GradientStop Color="#69000000" Offset="0.24" />
+        <GradientStop Color="#4D000000" Offset="0.35" />
+        <GradientStop Color="#26000000" Offset="0.40" />
+        <GradientStop Color="#45000000" Offset="0.48" />
+        <GradientStop Color="#2D000000" Offset="0.58" />
+        <GradientStop Color="#10000000" Offset="0.65" />
+        <GradientStop Color="#20000000" Offset="0.72" />
+        <GradientStop Color="#00000000" Offset="1" />
+    </LinearGradientBrush>
     <LinearGradientBrush x:Key="Brush.Preview.System" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Offset="0" Color="{StaticResource Color.Preview.Dark}" />
         <GradientStop Offset="0.48" Color="{StaticResource Color.Preview.Dark}" />
