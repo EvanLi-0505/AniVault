@@ -18,6 +18,20 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
+                            <Canvas IsHitTestVisible="False">
+                                <Rectangle Canvas.Top="314" Width="210" Height="74"
+                                           Loaded="OnReflectionLoaded"
+                                           OpacityMask="{DynamicResource Brush.CarouselReflectionMask}">
+                                    <Rectangle.Fill>
+                                        <VisualBrush Stretch="Fill"
+                                                     Viewbox="0,0.765,1,0.235" ViewboxUnits="RelativeToBoundingBox">
+                                            <VisualBrush.RelativeTransform>
+                                                <ScaleTransform ScaleY="-1" CenterY="0.5" />
+                                            </VisualBrush.RelativeTransform>
+                                        </VisualBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                            </Canvas>
                             <Grid Background="{TemplateBinding Background}">
                                 <Grid.Clip>
                                     <RectangleGeometry Rect="0,0,210,315" RadiusX="22" RadiusY="22" />
@@ -44,20 +58,6 @@
                             </Grid>
                             <Border x:Name="Outline" CornerRadius="22" BorderThickness="1"
                                     BorderBrush="{TemplateBinding BorderBrush}" IsHitTestVisible="False" />
-                            <Canvas IsHitTestVisible="False">
-                                <Rectangle Canvas.Top="317" Width="210" Height="74"
-                                           Loaded="OnReflectionLoaded"
-                                           OpacityMask="{DynamicResource Brush.CarouselReflectionMask}">
-                                    <Rectangle.Fill>
-                                        <VisualBrush Stretch="Fill"
-                                                     Viewbox="0,0.765,1,0.235" ViewboxUnits="RelativeToBoundingBox">
-                                            <VisualBrush.RelativeTransform>
-                                                <ScaleTransform ScaleY="-1" CenterY="0.5" />
-                                            </VisualBrush.RelativeTransform>
-                                        </VisualBrush>
-                                    </Rectangle.Fill>
-                                </Rectangle>
-                            </Canvas>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
