@@ -13,9 +13,31 @@
   <img src="https://img.shields.io/badge/desktop-WPF%20%2F%20.NET%2010-6957c8" alt="WPF and .NET 10">
 </p>
 
-<p align="center"><a href="#中文">中文</a> · <a href="#english">English</a> · <a href="../../releases">GitHub Releases</a></p>
+<p align="center"><a href="#界面导览--screenshots">界面导览 / Screenshots</a> · <a href="#中文">中文</a> · <a href="#english">English</a> · <a href="../../releases">GitHub Releases</a></p>
 
-<p align="center"><img src="docs/images/home.jpg" width="1000" alt="AniVault 3.1.0 主页，显示《紫罗兰永恒花园》等番剧的海报轮播和水面倒影"></p>
+## 界面导览 / Screenshots
+
+[![AniVault 3.1.0 主页与高评分海报轮播](docs/images/gallery/home.png)](docs/images/gallery/home.png)
+
+<table>
+  <tr>
+    <td width="50%" align="center"><a href="docs/images/gallery/search.png"><img src="docs/images/gallery/search.png" alt="组合筛选与海报搜索结果"><br>搜索与筛选 · Search and filters</a></td>
+    <td width="50%" align="center"><a href="docs/images/gallery/detail.png"><img src="docs/images/gallery/detail.png" alt="番剧详情、评分和剧集清单"><br>作品详情 · Title details</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/images/gallery/schedule.png"><img src="docs/images/gallery/schedule.png" alt="本周新番排期"><br>新番时间表 · Anime schedule</a></td>
+    <td align="center"><a href="docs/images/gallery/source-picker.png"><img src="docs/images/gallery/source-picker.png" alt="在线观看的只读播放源选择窗口"><br>播放源选择 · Source picker</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/images/gallery/source-settings.png"><img src="docs/images/gallery/source-settings.png" alt="数据源管理与默认信源"><br>数据源管理 · Source management</a></td>
+    <td align="center"><a href="docs/images/gallery/danmaku-settings.png"><img src="docs/images/gallery/danmaku-settings.png" alt="弹幕实时预览与显示参数"><br>弹幕设置 · Danmaku settings</a></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="docs/images/gallery/appearance.png"><img width="620" src="docs/images/gallery/appearance.png" alt="浅色主题下的主题模式、强调色和字体"><br>主题样式 · Appearance</a></td>
+  </tr>
+</table>
+
+点击任意截图可打开原始 PNG。 Click any screenshot to open the original PNG.
 
 ## 中文
 
@@ -38,14 +60,7 @@
 | 下载单集或整季 | 从「剧集下载」选择画质、集数和位置，查看已传输量、速度和进度。下载完成后可离线播放。整季齐全时可额外生成 ZIP。 |
 | 调整外观与诊断 | 设置提供深色、浅色、跟随 Windows、强调色、界面字体、可选缓存清理和可按级别或关键词筛选的日志。 |
 
-<p align="center">
-  <a href="docs/images/source-settings.jpg"><img src="docs/images/source-settings.jpg" width="490" alt="数据源管理，显示带图标、默认标记及排序和编辑操作的信源卡片"></a>
-  <a href="docs/images/source-picker.jpg"><img src="docs/images/source-picker.jpg" width="490" alt="《紫罗兰永恒花园》详情页中的只读播放源选择窗口"></a>
-</p>
-
 在「设置 → 数据源管理」点击卡片可编辑，支持复制配置、创建副本、隐藏内置信源、拖动和键盘排序。点 **☆** 将已启用的信源设为默认，点 **★** 恢复进入详情时的自动匹配。支持本地图标和按需保存网站图标。AnimeFlow 目录可以预览、去重、按需导入为浏览器入口。
-
-<p align="center"><img src="docs/images/danmaku-settings.jpg" width="850" alt="弹幕设置，显示实时预览、字幕类型开关及显示参数"></p>
 
 「设置 → 弹幕」可预览滚动、顶部和底部弹幕，并保存字号、透明度、速度和显示区域。播放器支持本地 XML 和巴哈姆特 Gamer JSON。开播后可用已知 B 站链接、已保存的 CID，或在稀饭和 girigiri 播放时按作品和季数匹配 B 站正片集号。匹配失败时仍可手动输入 CID 或导入文件。弹弹play匹配需用户自行配置应用凭证。 [观看、下载与弹幕指南](docs/ONLINE_VIEWING.md)
 
@@ -61,6 +76,31 @@
 | 元数据与排期 | Bangumi v0、AniList GraphQL、Jikan v4、Kitsu JSON:API、TMDB v3 和自定义 REST 提供元数据。TMDB 使用自备密钥。排期快照来自 bangumi-data。 |
 
 [架构说明](docs/ARCHITECTURE.md) · [元数据适配器](src/AniVault/Metadata/Providers) · [开发状态](docs/STATUS.md)
+
+### 从代码理解关键流程
+
+~~~mermaid
+flowchart LR
+    View["详情页 / PlaybackPanel"] --> VM["PlaybackViewModel"]
+    VM --> Catalog["PlaybackCatalog"]
+    Catalog --> Cache["本地查集记录与缓存"]
+    Catalog --> Match["标题、季数与集号校验"]
+    Match --> Policy["ProviderRequestPolicy"]
+    Policy --> Source["远端片源"]
+    Catalog --> Queue["NativePlaybackQueue"]
+    Queue --> VLC["NativePlaybackSession / LibVLCSharp"]
+    VLC --> Overlay["按当前时间绘制弹幕"]
+~~~
+
+| 代码入口 | 运行原理 |
+| --- | --- |
+| [App.xaml.cs](src/AniVault/App.xaml.cs) 与 [服务注册](src/AniVault/Composition/ServiceCollectionExtensions.cs) | 启动先准备用户选择的目录、应用挂起恢复并检查 EF Core 迁移，然后加载本地语言与主题。导航层选择 ViewModel，WPF DataTemplate 选择对应视图。 |
+| [查询服务](src/AniVault/Services/MediaQueryService.cs) 与 [LibraryViewModel](src/AniVault/ViewModels/LibraryViewModel.cs) | 搜索、媒体库和收藏共用 EF Core 查询。ViewModel 对筛选结果执行本地分页，只为当前页创建海报卡片。重新计算页面容量时尽量保留原来可见的位置。 |
+| [查集目录](src/AniVault/Playback/PlaybackCatalog.cs) 与 [匹配算法](src/AniVault/Playback/PlaybackTitleSearch.cs) | 标题、别名和季数用于排列候选。已确认的作品链接和剧集可以本地复用。查集得到的是集数与线路描述，选择要播放的线路后才解析流地址。 |
+| [播放器窗口](src/AniVault/Views/NativePlayerWindow.xaml.cs) 与 [原生会话](src/AniVault/Playback/NativePlaybackSession.cs) | WPF 处理拖动、按键及待执行跳转。原生会话把 VLC 命令送到工作队列，并将播放器当前时间反馈给 UI。待确认的跳转目标暂时保留在滑块上。 |
+| [弹幕时间窗口](src/AniVault/Playback/Danmaku.cs) 与 [绘制层](src/AniVault/Controls/DanmakuOverlay.cs) | XML 解析有大小限制。弹幕按时间索引查询可见窗口，绘制层按类型和显示区域安排轨道。暂停和跳转时按当前媒体时间重算，切集替换整条弹幕轨。 |
+| [播放预缓存](src/AniVault/Playback/OnlinePrecache.cs) 与 [离线下载](src/AniVault/Playback/PlaybackCache.cs) | 预缓存对支持 Range 的直链按需写入临时文件，VLC 读取同一份文件，退出线路后释放。离线下载把已完成的单集写入用户目录，也可保留 HLS 播放列表和分片供离线播放。 |
+| [备份恢复](src/AniVault/Services/Backup/BackupService.Restore.cs) 与 [离线目录关联](src/AniVault/Services/Backup/BackupService.OfflineFolders.cs) | 导入时检查清单、归档路径和 SQLite 完整性，暂存后在启动阶段应用。新版备份保存作品到下载目录的关联，帮助恢复找到留在原路径的视频。 |
 
 ### 请求策略与限流处理
 
@@ -124,6 +164,13 @@ Choose a library folder for your SQLite database, posters, logs, and backups. Ne
 
 [Architecture guide](docs/ARCHITECTURE.md) · [Metadata adapters](src/AniVault/Metadata/Providers) · [Development status](docs/STATUS.md)
 
+### Code walkthrough
+
+- **Startup and queries.** `App` opens the chosen data directory, applies any staged restore, runs database migrations, and loads theme and language settings. Library, Search, and collections share the EF Core query pipeline. The view model pages the filtered results in memory and creates cards for the visible page. [Startup](src/AniVault/App.xaml.cs) · [Queries](src/AniVault/Services/MediaQueryService.cs) · [Pagination](src/AniVault/ViewModels/LibraryViewModel.cs)
+- **From a title to a stream.** `PlaybackViewModel` chooses the source and `PlaybackCatalog` checks local records, ranks title and season candidates, and returns episode and line descriptors. A stream address is resolved when the line is selected. [Playback view model](src/AniVault/ViewModels/PlaybackViewModel.cs) · [Title matching](src/AniVault/Playback/PlaybackTitleSearch.cs) · [Playback catalog](src/AniVault/Playback/PlaybackCatalog.cs)
+- **Playback and danmaku.** The window queues the latest seek, and the native session sends controls to VLC and reports media time. The overlay selects comments around that timestamp and lays them out by type and display area. A change of episode replaces the track. [Native playback session](src/AniVault/Playback/NativePlaybackSession.cs) · [Danmaku overlay](src/AniVault/Controls/DanmakuOverlay.cs)
+- **Temporary playback cache and downloads.** Range-based precaching and VLC read the same temporary file for eligible streams. Permanent episode downloads preserve completed files, including supported HLS playlists with their segments. Backup restore validates the database and can restore per-title folder references. [Precache](src/AniVault/Playback/OnlinePrecache.cs) · [Downloads](src/AniVault/Playback/PlaybackCache.cs) · [Restore](src/AniVault/Services/Backup/BackupService.Restore.cs)
+
 ### Provider requests and rate limits
 
 AniVault limits request volume to reduce the chance of throttling or IP restrictions. Providers control access and recovery. Local logs distinguish provider responses from requests skipped during cooldown.
@@ -145,6 +192,6 @@ Use Windows x64 and the .NET 10 SDK. Inno Setup is needed for the installer. The
 
 ### 许可证 / License
 
-AniVault 使用 [MIT 许可证](LICENSE)。排期数据、信源图标和播放器组件见 [第三方声明](licenses/THIRD-PARTY-NOTICES.txt)。截图中的番剧海报归各自权利人所有，评分为界面演示数据。
+AniVault 使用 [MIT 许可证](LICENSE)。排期数据、信源图标和播放器组件见 [第三方声明](licenses/THIRD-PARTY-NOTICES.txt)。界面截图使用实际片库，番剧海报归各自权利人所有。
 
-AniVault is licensed under the [MIT License](LICENSE). See the [third-party notices](licenses/THIRD-PARTY-NOTICES.txt) for schedule data, source icons, and player components. Anime posters in the screenshots belong to their respective rights holders. The ratings are example data.
+AniVault is licensed under the [MIT License](LICENSE). See the [third-party notices](licenses/THIRD-PARTY-NOTICES.txt) for schedule data, source icons, and player components. The screenshots use a real library. Anime posters belong to their respective rights holders.
