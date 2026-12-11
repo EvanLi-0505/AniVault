@@ -15,7 +15,7 @@
 
 <p align="center"><a href="#中文">中文</a> · <a href="#english">English</a> · <a href="../../releases">GitHub Releases</a></p>
 
-<p align="center"><img src="docs/images/home.jpg" width="1000" alt="AniVault 3.1.0 主页，显示片库统计、高评分海报轮播和水面倒影"></p>
+<p align="center"><img src="docs/images/home.jpg" width="1000" alt="AniVault 3.1.0 主页，显示《紫罗兰永恒花园》等番剧的海报轮播和水面倒影"></p>
 
 ## 中文
 
@@ -40,7 +40,7 @@
 
 <p align="center">
   <a href="docs/images/source-settings.jpg"><img src="docs/images/source-settings.jpg" width="490" alt="数据源管理，显示带图标、默认标记及排序和编辑操作的信源卡片"></a>
-  <a href="docs/images/source-picker.jpg"><img src="docs/images/source-picker.jpg" width="490" alt="作品详情页中的只读播放源选择窗口"></a>
+  <a href="docs/images/source-picker.jpg"><img src="docs/images/source-picker.jpg" width="490" alt="《紫罗兰永恒花园》详情页中的只读播放源选择窗口"></a>
 </p>
 
 在「设置 → 数据源管理」点击卡片可编辑，支持复制配置、创建副本、隐藏内置信源、拖动和键盘排序。点 **☆** 将已启用的信源设为默认，点 **★** 恢复进入详情时的自动匹配。支持本地图标和按需保存网站图标。AnimeFlow 目录可以预览、去重、按需导入为浏览器入口。
@@ -145,6 +145,6 @@ Use Windows x64 and the .NET 10 SDK. Inno Setup is needed for the installer. The
 
 ### 许可证 / License
 
-AniVault 使用 [MIT 许可证](LICENSE)。排期数据、信源图标和播放器组件见 [第三方声明](licenses/THIRD-PARTY-NOTICES.txt)。主页使用原创生成的演示海报。
+AniVault 使用 [MIT 许可证](LICENSE)。排期数据、信源图标和播放器组件见 [第三方声明](licenses/THIRD-PARTY-NOTICES.txt)。截图中的番剧海报归各自权利人所有，评分为界面演示数据。
 
-AniVault is licensed under the [MIT License](LICENSE). See the [third-party notices](licenses/THIRD-PARTY-NOTICES.txt) for schedule data, source icons, and player components. The Home screenshot uses generated demo artwork.
+AniVault is licensed under the [MIT License](LICENSE). See the [third-party notices](licenses/THIRD-PARTY-NOTICES.txt) for schedule data, source icons, and player components. Anime posters in the screenshots belong to their respective rights holders. The ratings are example data.
