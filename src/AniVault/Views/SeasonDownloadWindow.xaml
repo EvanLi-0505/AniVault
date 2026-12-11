@@ -48,7 +48,14 @@
                             <TextBlock Text="{Binding DownloadQualityHint}" Style="{StaticResource Text.Secondary}"
                                        TextWrapping="Wrap" Margin="0,6,0,0"
                                        Visibility="{Binding HasDownloadQualities, Converter={StaticResource BoolToVisibility}}" />
-                            <CheckBox Margin="0,12,0,0" Content="{loc:Loc Playback.CacheArchive}" IsChecked="{Binding CreateDownloadArchive}" />
+                            <TextBlock Margin="0,12,0,4" Text="{loc:Loc Playback.DownloadEpisodeChoice}" Style="{StaticResource Text.Secondary}"
+                                       Visibility="{Binding HasDownloadQualities, Converter={StaticResource BoolToVisibility}}" />
+                            <ComboBox ItemsSource="{Binding DownloadEpisodeOptions}"
+                                      SelectedItem="{Binding SelectedDownloadEpisode}"
+                                      AutomationProperties.Name="{loc:Loc Playback.DownloadEpisodeChoice}"
+                                      Visibility="{Binding HasDownloadQualities, Converter={StaticResource BoolToVisibility}}" />
+                            <CheckBox Margin="0,12,0,0" Content="{loc:Loc Playback.CacheArchive}" IsChecked="{Binding CreateDownloadArchive}"
+                                      IsEnabled="{Binding CanArchiveDownload}" />
                             <Button Margin="0,12,0,0" HorizontalAlignment="Left" Content="{loc:Loc Playback.StartDownload}"
                                     Style="{StaticResource Button.Primary}" Command="{Binding ConfirmDownloadCommand}" />
                         </StackPanel>
@@ -64,8 +71,12 @@
                         <DockPanel Margin="0,12,0,0" Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}">
                             <Button DockPanel.Dock="Right" Content="{loc:Loc Common.Cancel}" Style="{StaticResource Button.Ghost}"
                                     Command="{Binding CancelSeasonDownloadCommand}" Margin="8,0,0,0" />
-                            <ProgressBar Height="6" VerticalAlignment="Center" Maximum="100" Value="{Binding DownloadProgress, Mode=OneWay}"
-                                         Style="{StaticResource BusyBar}" AutomationProperties.Name="{loc:Loc Playback.CacheSeason}" />
+                            <StackPanel>
+                                <ProgressBar Height="6" Maximum="100" Value="{Binding DownloadProgress, Mode=OneWay}"
+                                             IsIndeterminate="{Binding IsDownloadIndeterminate}"
+                                             Style="{StaticResource BusyBar}" AutomationProperties.Name="{loc:Loc Playback.CacheSeason}" />
+                                <TextBlock Text="{Binding DownloadNetwork}" Margin="0,5,0,0" Style="{StaticResource Text.Secondary}" />
+                            </StackPanel>
                         </DockPanel>
                     </StackPanel>
                 </Border>

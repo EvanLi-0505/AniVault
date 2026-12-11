@@ -96,6 +96,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public PlaybackSettingsViewModel Playback { get; }
     public SettingsLogsViewModel Logs { get; }
     public SettingsCacheViewModel Cache { get; }
+    public string? BuiltInDownloadFolder => _paths.DataDirectory is { } root ? Path.Combine(root, "Downloads") : null;
     public SettingsDanmakuViewModel Danmaku { get; }
     public string VersionLabel => _loc.Format("Settings.VersionFormat",
         typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]);

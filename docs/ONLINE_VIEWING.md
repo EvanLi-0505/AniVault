@@ -55,11 +55,14 @@ opacity, scrolling speed and display area. Changes appear in the preview and the
 and are saved in the local library settings.
 The XML reader accepts scrolling, fixed-top and fixed-bottom text, with a 4 MiB input limit and up to
 30,000 comments. Match the episode and cut when supplying a CID or file.
-Animeko uses an authorized aggregation service. DanDanPlay requires app credentials, which AniVault
-does not ship. Bahamut is available through a local XML track if you have a compatible export.
+Opening an online episode can automatically load a track from a known Bilibili link or a remembered CID.
+In **Settings → Danmaku**, you can enter app credentials issued by DanDanPlay to match an episode by its
+title and episode number. Related comments are included when enabled and supplied by DanDanPlay for the
+matched episode. AniVault uses the [DanDanPlay Open Danmaku Network](https://www.dandanplay.com/) with
+locally supplied credentials. Use a Gamer JSON export or compatible XML to load Bahamut danmaku offline.
 [Animeko](https://github.com/open-ani/animeko) · [DanDanPlay developer documentation](https://doc.dandanplay.com/open/)
 
-The signal icon at the top right shows an opt-in rate in b/s, kb/s or Mb/s and samples the
+The signal icon at the top right shows playback-cache progress and an opt-in rate in b/s, kb/s or Mb/s and samples the
 active line each second. When VLC does not expose segment transfer counts for HLS, the panel
 labels the reading as the media read rate, which can include buffered data. Idle and unavailable
 lines have separate status messages. Monitoring sends no additional network requests.
@@ -78,7 +81,8 @@ errors fall back to regular streaming. A source may still buffer or contain a di
 ## Download for offline playback
 
 Expand **Online episodes** and open **Episode downloads**. Use **Check resolutions** to load the
-quality options, then choose a local destination and start the download. Choose **Automatic /
+quality options, then select one episode or all episodes. The window shows transferred bytes, speed,
+and download progress. The default destination is the library's Downloads folder. Choose **Automatic /
 source quality** or a resolution advertised by the sampled lines.
 Episodes that lack the selected resolution are skipped. Different resolutions use separate
 folders. The download window lists episodes from the most recently used download folder.
@@ -213,11 +217,11 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
 勾选「另存一份全集 ZIP」后，所有已知剧集下载齐全才会打包。ZIP 保存在所选目录，
 各集仍可单独播放。ZIP 约需再占用一份剧集大小的磁盘空间。
 
-在播放器「弹幕」中导入本集 XML，或输入哔哩哔哩本集 CID 加载公开弹幕。
+开始在线播放时，可以通过已知的哔哩哔哩剧集链接或记住的 CID 自动加载弹幕。也可以在播放器「弹幕」中导入本集 XML 或巴哈姆特 JSON，或手动输入哔哩哔哩 CID。
 少、中、多每秒最多显示 2、5、10 条。全部取消抽样，每帧最多绘制 160 条。拖动进度条后，
 弹幕按视频时间重算。支持滚动、顶部和底部普通文字弹幕，单份 XML 上限 4 MiB 和 30,000 条。
-巴哈姆特可以使用兼容的本地 XML；Animeko 使用的弹弹play聚合服务需要申请应用凭证。
-[Animeko](https://github.com/open-ani/animeko) · [弹弹play开发者文档](https://doc.dandanplay.com/open/)
+在「设置 → 弹幕」填写弹弹play签发的应用凭证后，可以按标题和集号自动匹配。
+关联弹幕以弹弹play对本集返回的数据为准。 [弹弹play开发者文档](https://doc.dandanplay.com/open/)
 
 播放器右上角的信号图标可打开实时速率和「预缓存流畅度优化模式」。实时检测按秒采样，
 以 b/s、kb/s 或 Mb/s 显示。HLS 未报告分段的网络接收量时，面板会标明「媒体读取」，

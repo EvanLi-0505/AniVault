@@ -174,7 +174,8 @@ internal static class ServiceCollectionExtensions
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             AllowAutoRedirect = false,
             UseCookies = false,
-        }).RemoveAllLoggers();
+        }).AddHttpMessageHandler(sp => new ProviderRequestHandler(sp.GetRequiredService<ProviderRequestPolicy>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ProviderRequestHandler>>(), media: false)).RemoveAllLoggers();
         services.AddSingleton<IDanmakuSource, DanmakuSource>();
         services.AddSingleton<IDanmakuSettingsService, DanmakuSettingsService>();
         services.AddSingleton<IOnlinePrecache, OnlinePrecache>();

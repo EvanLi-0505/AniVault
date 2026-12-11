@@ -69,6 +69,21 @@ public sealed class DanmakuTests
     }
 
     [Fact]
+    public void GamerJsonImportPreservesPlacementAndDecisecondTiming()
+    {
+        using var input = new MemoryStream("""
+            [{"time":34,"position":1,"color":"#fedcba","text":"頂部"},
+             {"time":40,"position":2,"color":"#ffffff","text":"底部"}]
+            """u8.ToArray());
+        var track = DanmakuTrack.ReadGamer(input, CancellationToken.None);
+        Assert.Equal(2, track.Count);
+        Assert.Empty(track.At(3399, DanmakuDensity.All, new()));
+        var top = Assert.Single(track.At(3400, DanmakuDensity.All, new())).Comment;
+        Assert.Equal(("頂部", 5, 0xfedcba), (top.Text, top.Mode, top.Color));
+        Assert.Equal(4, Assert.Single(track.At(4000, DanmakuDensity.All, new(ShowTop: false))).Comment.Mode);
+    }
+
+    [Fact]
     public void RejectsExternalEntities()
     {
         using var stream = new MemoryStream("""<!DOCTYPE i [<!ENTITY x SYSTEM "file:///unread.xml">]><i>&x;</i>"""u8.ToArray());

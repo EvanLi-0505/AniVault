@@ -6,6 +6,9 @@
 - Source cards support local icons, reordering, editing, and selective import from the AnimeFlow directory. Imported entries open in a browser.
 - Backups preserve per-title offline download folder links. Downloaded videos stay in their existing folders.
 - Danmaku settings include type switches, size, opacity, scrolling speed, display area, and a live preview.
+- Online playback can load matching Bilibili or configured DanDanPlay danmaku automatically. Gamer JSON files can be imported locally.
+- The Home carousel shows faded poster reflections. The player has a rounded timeline and shows precache progress.
+- Episode downloads support single episodes, transferred bytes, and speed. Portable builds keep disposable caches beside the application when writable.
 - Timeline clicks preserve the target position, and rapid clicks merge seeks that have yet to start. Online episode lookup verifies candidates, limits concurrent requests, and stops when a source requires verification.
 - In-app lookup and playback trials for new sources remain deferred.
 

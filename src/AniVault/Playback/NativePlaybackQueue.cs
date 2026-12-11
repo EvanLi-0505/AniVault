@@ -27,6 +27,7 @@ public sealed record NativePlaybackQueue(string Title, IReadOnlyList<NativePlayb
 {
     internal IReadOnlyList<string> LookupAliases { get; init; } = [];
     internal int? LibraryId { get; init; }
+    internal int? DownloadEntryIndex { get; init; }
 }
 
 public static class NativePlaybackQueues

@@ -12,6 +12,11 @@ public sealed record DownloadQuality(int? Height, string Label)
     public override string ToString() => Label;
 }
 
+public sealed record DownloadEpisodeOption(int? Index, string Label)
+{
+    public override string ToString() => Label;
+}
+
 public sealed partial class PlaybackViewModel
 {
     private int _mediaId;
@@ -24,9 +29,15 @@ public sealed partial class PlaybackViewModel
     private IReadOnlyList<OfflineEpisode> _offlineEpisodes = [];
     [ObservableProperty] private bool _isDownloading;
     [ObservableProperty] private double _downloadProgress;
+    [ObservableProperty] private bool _isDownloadIndeterminate;
+    [ObservableProperty] private string? _downloadNetwork;
     [ObservableProperty] private string? _downloadMessage;
     [ObservableProperty] private bool _isInspectingQualities;
     [ObservableProperty] private bool _createDownloadArchive;
+    [ObservableProperty] private IReadOnlyList<DownloadEpisodeOption> _downloadEpisodeOptions = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanArchiveDownload))]
+    private DownloadEpisodeOption? _selectedDownloadEpisode;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDownloadQualities))]
     [NotifyPropertyChangedFor(nameof(DownloadQualityHint))]
@@ -41,6 +52,7 @@ public sealed partial class PlaybackViewModel
     public string LibraryTitle => _libraryTitle;
     public bool HasOfflineEpisodes => OfflineEpisodes.Count > 0;
     public bool HasDownloadQualities => DownloadQualities.Count > 0;
+    public bool CanArchiveDownload => SelectedDownloadEpisode?.Index is null;
     public string DownloadQualityHint => loc.Text(DownloadQualities.Count > 1 ? "Playback.QualityHint" : "Playback.QualityUnknown");
 
     private void ClearDownloadSelection()
@@ -48,6 +60,8 @@ public sealed partial class PlaybackViewModel
         _downloadQueue = null;
         DownloadQualities = [];
         SelectedDownloadQuality = null;
+        DownloadEpisodeOptions = [];
+        SelectedDownloadEpisode = null;
     }
 
     [RelayCommand]
@@ -59,7 +73,8 @@ public sealed partial class PlaybackViewModel
             if (!Directory.Exists(DownloadDestination))
             {
                 var last = defaults.ReuseFolder ? await settings.GetAsync(DownloadDefaults.LastFolderKey) : null;
-                DownloadDestination = Directory.Exists(last) ? last : Directory.Exists(defaults.Folder) ? defaults.Folder : null;
+                DownloadDestination = Directory.Exists(last) ? last : Directory.Exists(defaults.Folder) ? defaults.Folder
+                    : paths is { IsConfigured: true, DataDirectory: { } root } ? Path.Combine(root, "Downloads") : null;
             }
             if (!_downloadDefaultsLoaded)
             {
@@ -149,6 +164,11 @@ public sealed partial class PlaybackViewModel
             var heights = await cache.ProbeQualitiesAsync(queue, ct);
             ct.ThrowIfCancellationRequested();
             _downloadQueue = queue;
+            DownloadEpisodeOptions = [new(null, loc.Text("Playback.DownloadAllEpisodes")),
+                .. queue.Entries.Select((entry, index) => (entry, index))
+                    .Where(item => item.entry.Lines.Count > 0)
+                    .Select(item => new DownloadEpisodeOption(item.index, item.entry.DisplayTitle))];
+            SelectedDownloadEpisode = DownloadEpisodeOptions[0];
             DownloadQualities = [new(null, loc.Text("Playback.QualityAuto")),
                 .. heights.Select(height => new DownloadQuality(height, $"{height}p"))];
             SelectedDownloadQuality = DownloadQualities[0];
@@ -175,11 +195,14 @@ public sealed partial class PlaybackViewModel
             return;
         }
 
-        ClearDownloadSelection();
+        var single = SelectedDownloadEpisode?.Index;
+        queue = queue with { DownloadEntryIndex = single };
         DownloadProgress = 0;
+        DownloadNetwork = null;
+        IsDownloadIndeterminate = true;
         DownloadMessage = loc.Text("Playback.CacheStarting");
         IsDownloading = true;
-        var missing = queue.Entries.All(entry => entry.Episode.Number is > 0)
+        var missing = single is not null ? 0 : queue.Entries.All(entry => entry.Episode.Number is > 0)
             ? _localChoices.Select(choice => choice.Number).Except(queue.Entries.Select(entry => entry.Episode.Number)).Count()
             : Math.Max(0, _localChoices.Count - queue.Entries.Count);
         try
@@ -188,12 +211,16 @@ public sealed partial class PlaybackViewModel
             {
                 if (IsDownloading)
                 {
-                    DownloadProgress = state.Total > 0 ? state.Finished * 100.0 / state.Total : 0;
+                    DownloadProgress = state.Total > 0 ? (state.Finished + (state.EpisodeFraction ?? 0)) * 100.0 / state.Total : 0;
+                    IsDownloadIndeterminate = !state.IsArchiving && state.Finished < state.Total && state.EpisodeFraction is null;
+                    DownloadNetwork = state.BytesReceived > 0
+                        ? loc.Format("Playback.DownloadNetwork", state.BytesReceived / 1048576d, state.BytesPerSecond / 1024d)
+                        : null;
                     DownloadMessage = state.IsArchiving ? loc.Text("Playback.CacheArchiving")
                         : loc.Format("Playback.CacheProgress", state.Finished, state.Total, state.Episode);
                 }
             });
-            var makeArchive = CreateDownloadArchive;
+            var makeArchive = single is null && CreateDownloadArchive;
             var outcome = await cache.DownloadAsync(_mediaId, folder, queue, progress, ct, quality.Height,
                 makeArchive && missing == 0);
             DownloadMessage = loc.Format("Playback.CacheSummary", outcome.Saved, outcome.AlreadySaved, outcome.Unavailable + missing);

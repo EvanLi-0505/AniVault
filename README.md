@@ -58,6 +58,8 @@
 
 ### 在线 API 与数据源
 
+在线弹幕可选接入[弹弹play开放弹幕网络](https://www.dandanplay.com/)，使用用户在本机配置的应用凭证。
+
 | 提供方 | AniVault 如何使用 |
 | --- | --- |
 | Bangumi v0、AniList GraphQL | 检索番剧资料，按各提供方可用字段导入标题、简介和海报。 [Bangumi API](https://bangumi.github.io/api/) · [AniList 适配器](src/AniVault/Metadata/Providers/AniListProvider.cs) |
@@ -108,6 +110,8 @@ Get a Windows 10 / 11 x64 build from [GitHub Releases](../../releases). Both pac
 Choose a data folder on first launch. To move your library, copy the folder to the new location or use ZIP backup and restore in Settings. Startup and local browsing work offline. Settings control online metadata, artwork downloads, and online viewing. Opening a title can load episodes through its preset. Xifan and girigiri only read previously saved lists in that step.
 
 ### Architecture and data sources
+
+Online danmaku can use the [DanDanPlay Open Danmaku Network](https://www.dandanplay.com/) with app credentials configured on this device.
 
 AniVault uses native WPF on .NET 10, CommunityToolkit.Mvvm for page state and commands, and EF Core with SQLite for persistence and migrations. Provider adapters normalize search results. Episode lookups return source lines and resolve the media address when a line is selected. LibVLCSharp handles native playback. ZIP restore validates the SQLite backup before applying it. [Architecture](docs/ARCHITECTURE.md)
 

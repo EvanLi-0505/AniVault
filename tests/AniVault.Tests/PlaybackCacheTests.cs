@@ -12,6 +12,39 @@ namespace AniVault.Tests;
 public sealed class PlaybackCacheTests
 {
     [Fact]
+    public async Task SingleEpisodeDownloadsOnlyTheRequestedSlotAndReportsTransferProgress()
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        var fetched = new List<string>();
+        var http = new FakeHttpClientFactory()
+            .OnResponse("first.mp4", _ =>
+            {
+                fetched.Add("first");
+                return new(HttpStatusCode.OK) { Content = new StringContent("first video", null, "video/mp4") };
+            })
+            .OnResponse("next.mp4", _ =>
+            {
+                fetched.Add("next");
+                return new(HttpStatusCode.OK) { Content = new StringContent("next video", null, "video/mp4") };
+            });
+        var catalog = new PlaybackCatalog(http, settings, new SecureSettingsService(settings));
+        var cache = new PlaybackCache(library.Paths, catalog, http);
+        var episodes = new NativePlaybackQueue("Sample", [Entry(1, "first.mp4"), Entry(2, "next.mp4")]);
+        var observations = new List<PlaybackCacheProgress>();
+        var result = await cache.DownloadAsync(22, library.DataDirectory, episodes with { DownloadEntryIndex = 1 },
+            new InlineProgress(observations.Add), CancellationToken.None, createArchive: true);
+
+        Assert.Equal(["next"], fetched);
+        Assert.Equal(new PlaybackCacheResult(1, 0, 0), result);
+        Assert.Contains(observations, state => state.Total == 1 && state.EpisodeFraction == 1 && state.BytesReceived == 10);
+        Assert.Equal(2, Assert.Single((await cache.LoadAsync(22)).Episodes).Number);
+        await cache.DownloadAsync(22, library.DataDirectory, episodes with { DownloadEntryIndex = 0 },
+            new InlineProgress(), CancellationToken.None);
+        Assert.Equal([1, 2], (await cache.LoadAsync(22)).Episodes.Select(episode => episode.Number!.Value));
+    }
+
+    [Fact]
     public async Task Download_Pauses_At_Rate_Limit_And_Preserves_Completed_Episodes()
     {
         using var library = new TestLibrary();

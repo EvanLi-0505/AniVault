@@ -1,5 +1,8 @@
 AniVault third-party notices
 
+弹弹play开放弹幕网络 / DanDanPlay Open Danmaku Network
+Optional online danmaku provider, https://www.dandanplay.com/
+
 LibVLCSharp and LibVLCSharp.WPF 3.10.2
 Copyright VideoLAN and the LibVLCSharp contributors.
 License: GNU Lesser General Public License, version 2.1 or later.

@@ -193,7 +193,7 @@ public partial class PosterCarousel : UserControl
         }
 
         var centerX = (PosterStage.ActualWidth - PosterWidth) / 2;
-        var centerY = (PosterStage.Height - PosterHeight) / 2;
+        var centerY = (327 * _layoutScale - PosterHeight) / 2;
         var position = Position;
         var viewRadius = Math.Min(StackViewRadius, _posters.Count / 2.0);
         for (var index = 0; index < _posters.Count; index++)
@@ -440,7 +440,7 @@ public partial class PosterCarousel : UserControl
         var layoutWidth = UseCompactLayout ? PosterWidth + Math.Max(_posters.Count - 1, 0) * CompactSpacing + 16 : 862;
         var maxScale = _posters.Count == 1 ? 0.82 : 1;
         _layoutScale = Math.Clamp(PosterStage.ActualWidth / layoutWidth, 0.1, maxScale);
-        PosterStage.Height = 327 * _layoutScale;
+        PosterStage.Height = 383 * _layoutScale;
     }
 
     private void OnRotationToggle(object sender, RoutedEventArgs e) => RestartRotation();

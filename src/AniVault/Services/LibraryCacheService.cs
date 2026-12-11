@@ -23,7 +23,7 @@ public interface ILibraryCacheService
 public sealed class LibraryCacheService(IAppPathService paths) : ILibraryCacheService
 {
     public Task<IReadOnlyList<CacheUsage>> MeasureAsync() => Task.Run<IReadOnlyList<CacheUsage>>(() =>
-        Enum.GetValues<LibraryCacheKind>().Select(kind => new CacheUsage(kind, Files(kind).Sum(file => file.Length))).ToArray());
+        Enum.GetValues<LibraryCacheKind>().Select(kind => new CacheUsage(kind, Files(kind).Sum(item => item.File.Length))).ToArray());
 
     public Task<CacheClearResult> ClearAsync(IReadOnlyCollection<LibraryCacheKind> kinds) => Task.Run(() =>
     {
@@ -31,12 +31,12 @@ public sealed class LibraryCacheService(IAppPathService paths) : ILibraryCacheSe
         var skipped = 0;
         foreach (var kind in kinds.Distinct())
         {
-            foreach (var file in Files(kind))
+            foreach (var (root, file) in Files(kind))
             {
                 try
                 {
                     // Never traverse cache directory links or follow a linked file.
-                    if (!IsPlainDirectory(paths.CacheDirectory) || !IsPlainDirectory(file.DirectoryName!)
+                    if (!IsPlainDirectory(root) || !IsPlainDirectory(file.DirectoryName!)
                         || (File.GetAttributes(file.FullName) & FileAttributes.ReparsePoint) != 0)
                     {
                         skipped++;
@@ -57,18 +57,31 @@ public sealed class LibraryCacheService(IAppPathService paths) : ILibraryCacheSe
         return new CacheClearResult(removed, skipped);
     });
 
-    private IEnumerable<FileInfo> Files(LibraryCacheKind kind)
+    private IEnumerable<(string Root, FileInfo File)> Files(LibraryCacheKind kind)
     {
-        if (!paths.IsConfigured || !IsPlainDirectory(paths.CacheDirectory))
+        if (!paths.IsConfigured)
         {
             yield break;
         }
+        foreach (var root in new[] { paths.DisposableCacheDirectory, paths.CacheDirectory }.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (IsPlainDirectory(root))
+            {
+                foreach (var file in FilesInRoot(kind, root))
+                {
+                    yield return (root, file);
+                }
+            }
+        }
+    }
 
+    private static IEnumerable<FileInfo> FilesInRoot(LibraryCacheKind kind, string root)
+    {
         var (directory, pattern) = kind switch
         {
-            LibraryCacheKind.Thumbnails => (Path.Combine(paths.CacheDirectory, LibraryCachePaths.Thumbnails), "poster-*.jpg"),
-            LibraryCacheKind.Schedule => (paths.CacheDirectory, LibraryCachePaths.Schedule),
-            LibraryCacheKind.StalePlayback => (Path.Combine(paths.CacheDirectory, LibraryCachePaths.OnlinePlayback), "*.media"),
+            LibraryCacheKind.Thumbnails => (Path.Combine(root, LibraryCachePaths.Thumbnails), "poster-*.jpg"),
+            LibraryCacheKind.Schedule => (root, LibraryCachePaths.Schedule),
+            LibraryCacheKind.StalePlayback => (Path.Combine(root, LibraryCachePaths.OnlinePlayback), "*.media"),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
         if (!IsPlainDirectory(directory))

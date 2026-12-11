@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.IO;
-using System.Net.Http;
+using System.Text.Json;
 using System.Xml;
 
 namespace AniVault.Playback;
@@ -67,6 +67,35 @@ internal sealed class DanmakuTrack
         return new(comments.OrderBy(comment => comment.Time).ToArray());
     }
 
+    internal static DanmakuTrack ReadGamer(Stream stream, CancellationToken ct)
+    {
+        using var json = JsonDocument.Parse(stream);
+        if (json.RootElement.ValueKind != JsonValueKind.Array || json.RootElement.GetArrayLength() > 30_000)
+        {
+            throw new InvalidDataException("Invalid Gamer danmaku export.");
+        }
+        var comments = new List<DanmakuComment>();
+        foreach (var item in json.RootElement.EnumerateArray())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("time", out var time)
+                || time.ValueKind != JsonValueKind.Number || !time.TryGetInt64(out var clock) || clock is < 0 or > 864_000
+                || !item.TryGetProperty("position", out var position) || position.ValueKind != JsonValueKind.Number
+                || !position.TryGetInt32(out var placement) || placement is < 0 or > 2
+                || !item.TryGetProperty("text", out var message) || message.ValueKind != JsonValueKind.String
+                || message.GetString()?.Trim() is not { Length: >= 1 and <= 180 } text || text.Any(char.IsControl)
+                || !item.TryGetProperty("color", out var color) || color.ValueKind != JsonValueKind.String
+                || color.GetString() is not { Length: 7 } hex || hex[0] != '#'
+                || !int.TryParse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb))
+            {
+                continue;
+            }
+            var mode = placement switch { 0 => 1, 1 => 5, _ => 4 };
+            comments.Add(new(clock * 100, text, mode, rgb));
+        }
+        return new(comments.OrderBy(comment => comment.Time).ToArray());
+    }
+
     public IEnumerable<(int Index, DanmakuComment Comment)> At(long time, DanmakuDensity density, DanmakuDisplayOptions options)
     {
         var cap = density switch { DanmakuDensity.Low => 2, DanmakuDensity.Medium => 5, DanmakuDensity.High => 10, _ => int.MaxValue };
@@ -113,21 +142,8 @@ internal sealed class DanmakuTrack
 public interface IDanmakuSource
 {
     Task<Stream> FetchBilibiliAsync(long cid, CancellationToken ct);
-}
-
-internal sealed class DanmakuSource(IHttpClientFactory clients, IPlaybackCatalog catalog) : IDanmakuSource
-{
-    internal const string ClientName = "danmaku";
-
-    public async Task<Stream> FetchBilibiliAsync(long cid, CancellationToken ct)
-    {
-        if (cid <= 0 || !await catalog.IsEnabledAsync().ConfigureAwait(false))
-        {
-            throw new InvalidOperationException("Online viewing is disabled or the episode ID is invalid.");
-        }
-        using var client = clients.CreateClient(ClientName);
-        var response = await client.GetByteArrayAsync(
-            FormattableString.Invariant($"https://comment.bilibili.com/{cid}.xml"), ct).ConfigureAwait(false);
-        return new MemoryStream(response, writable: false);
-    }
+    Task<Stream?> FetchForEpisodeAsync(NativePlaybackQueue queue, NativePlaybackEntry entry, bool includeRelated,
+        CancellationToken ct) => Task.FromResult<Stream?>(null);
+    Task RememberBilibiliAsync(NativePlaybackQueue queue, NativePlaybackEntry entry, long cid, CancellationToken ct)
+        => Task.CompletedTask;
 }

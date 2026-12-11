@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -15,7 +16,8 @@ public sealed record OfflineEpisode(string Title, int? Number, string Path, int?
 }
 
 public sealed record OfflineSeason(string? Folder, IReadOnlyList<OfflineEpisode> Episodes);
-public sealed record PlaybackCacheProgress(int Finished, int Total, string Episode, bool IsArchiving = false);
+public sealed record PlaybackCacheProgress(int Finished, int Total, string Episode, bool IsArchiving = false,
+    double? EpisodeFraction = null, long BytesReceived = 0, double BytesPerSecond = 0);
 public sealed record PlaybackCacheResult(int Saved, int AlreadySaved, int Unavailable,
     string? ArchivePath = null, bool ArchiveFailed = false)
 {
@@ -150,13 +152,25 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     private async Task<PlaybackCacheResult> DownloadCoreAsync(int mediaId, string destination, NativePlaybackQueue queue,
         IProgress<PlaybackCacheProgress> progress, int? height, bool createArchive, CancellationToken ct)
     {
+        if (queue.DownloadEntryIndex is { } invalid && (invalid < 0 || invalid >= queue.Entries.Count))
+        {
+            throw new ArgumentOutOfRangeException(nameof(queue));
+        }
+        var total = queue.DownloadEntryIndex is null ? queue.Entries.Count : 1;
         if (!await catalog.IsEnabledAsync().ConfigureAwait(false))
         {
-            return new(0, 0, queue.Entries.Count);
+            return new(0, 0, total);
         }
 
-        var suffix = height is > 0 ? FormattableString.Invariant($"-{height}p") : string.Empty;
-        var folder = Path.Combine(Path.GetFullPath(destination), GetFolderName(queue.Title, mediaId) + suffix);
+        var parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        var suffix = queue.DownloadEntryIndex is null && height is > 0 ? FormattableString.Invariant($"-{height}p") : string.Empty;
+        var folder = Path.Combine(parent, GetFolderName(queue.Title, mediaId) + suffix);
+        if (queue.DownloadEntryIndex is not null
+            && await OfflineDownloadFolders.ReadAsync(paths, mediaId, ct).ConfigureAwait(false) is { } linked
+            && Directory.Exists(linked) && string.Equals(Path.GetDirectoryName(linked), parent, StringComparison.OrdinalIgnoreCase))
+        {
+            folder = linked;
+        }
         if (new Uri(folder).IsUnc)
         {
             throw new IOException("Offline playback requires a local folder.");
@@ -170,11 +184,15 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         var registered = false;
         var slots = new List<string>(queue.Entries.Count);
         var numbers = queue.Entries.GroupBy(entry => entry.Episode.Number).ToDictionary(group => group.Key ?? 0, group => group.Count());
-        for (var i = 0; i < queue.Entries.Count; i++)
+        var indices = queue.DownloadEntryIndex is { } selected
+            ? Enumerable.Range(selected, 1) : Enumerable.Range(0, queue.Entries.Count);
+        var finished = 0;
+        foreach (var i in indices)
         {
             ct.ThrowIfCancellationRequested();
             var entry = queue.Entries[i];
-            progress.Report(new(i, queue.Entries.Count, entry.DisplayTitle));
+            var current = new PlaybackCacheProgress(finished, total, entry.DisplayTitle);
+            progress.Report(current);
             var slot = entry.Episode.Number is > 0 and var number && numbers[number] == 1
                 ? FormattableString.Invariant($"episode-n{number:000000}")
                 : FormattableString.Invariant($"episode-i{i + 1:000000}");
@@ -186,14 +204,14 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             }
             else if (!await catalog.IsEnabledAsync().ConfigureAwait(false))
             {
-                unavailable += queue.Entries.Count - i;
+                unavailable += total - finished;
                 break;
             }
             else
             {
                 try
                 {
-                    if (!Directory.Exists(target) && await DownloadEpisodeAsync(client, entry, target, height, ct).ConfigureAwait(false))
+                    if (!Directory.Exists(target) && await DownloadEpisodeAsync(client, entry, target, height, progress, current, ct).ConfigureAwait(false))
                     {
                         saved++;
                     }
@@ -213,10 +231,11 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                 await OfflineDownloadFolders.SaveAsync(paths, mediaId, folder, CancellationToken.None).ConfigureAwait(false);
                 registered = true;
             }
+            finished++;
         }
-        progress.Report(new(queue.Entries.Count, queue.Entries.Count, string.Empty));
+        progress.Report(new(total, total, string.Empty));
         var result = new PlaybackCacheResult(saved, existing, unavailable);
-        if (!createArchive || unavailable > 0 || slots.Count == 0)
+        if (!createArchive || queue.DownloadEntryIndex is not null || unavailable > 0 || slots.Count == 0)
         {
             return result;
         }
@@ -288,8 +307,29 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         }
     }
 
+    private sealed class EpisodeTransfer(IProgress<PlaybackCacheProgress> progress, PlaybackCacheProgress current)
+    {
+        private long _bytes;
+        private long _sampleBytes;
+        private long _sampleTime = Stopwatch.GetTimestamp();
+
+        public void Report(int read, double? fraction, bool complete)
+        {
+            _bytes += read;
+            var elapsed = Stopwatch.GetElapsedTime(_sampleTime);
+            if (elapsed.TotalMilliseconds < 300 && !(complete && fraction == 1))
+            {
+                return;
+            }
+            var speed = (_bytes - _sampleBytes) / Math.Max(elapsed.TotalSeconds, 0.1);
+            progress.Report(current with { BytesReceived = _bytes, BytesPerSecond = speed, EpisodeFraction = fraction });
+            _sampleTime = Stopwatch.GetTimestamp();
+            _sampleBytes = _bytes;
+        }
+    }
+
     private async Task<bool> DownloadEpisodeAsync(HttpClient client, NativePlaybackEntry entry, string target, int? height,
-        CancellationToken ct)
+        IProgress<PlaybackCacheProgress> progress, PlaybackCacheProgress current, CancellationToken ct)
     {
         foreach (var line in entry.Lines)
         {
@@ -316,13 +356,14 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
                 Directory.CreateDirectory(temporary);
                 var name = "video" + extension;
                 var actualHeight = line.Stream.Height;
+                var transfer = new EpisodeTransfer(progress, current);
                 if (extension == ".m3u8")
                 {
-                    actualHeight = await SaveHlsAsync(client, address, line.Stream, temporary, name, height, token).ConfigureAwait(false);
+                    actualHeight = await SaveHlsAsync(client, address, line.Stream, temporary, name, height, transfer, token).ConfigureAwait(false);
                 }
                 else
                 {
-                    await SaveAssetAsync(client, address, line.Stream, Path.Combine(temporary, name), token).ConfigureAwait(false);
+                    await SaveAssetAsync(client, address, line.Stream, Path.Combine(temporary, name), transfer, 0, 1, token).ConfigureAwait(false);
                 }
 
                 var index = new EpisodeIndex(entry.DisplayTitle, entry.Episode.Number, name, actualHeight);
@@ -352,7 +393,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     }
 
     private static async Task<int?> SaveHlsAsync(HttpClient client, Uri address, PlaybackStream line, string folder, string name,
-        int? height, CancellationToken ct)
+        int? height, EpisodeTransfer transfer, CancellationToken ct)
     {
         var actualHeight = line.Height;
         for (var depth = 0; depth < 3; depth++)
@@ -374,9 +415,11 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
             }
 
             var plan = OfflineHls.PlanMedia(lines, origin);
-            foreach (var file in plan.Files)
+            for (var index = 0; index < plan.Files.Count; index++)
             {
-                await SaveAssetAsync(client, file.Address, line, Path.Combine(folder, file.Name), ct).ConfigureAwait(false);
+                var file = plan.Files[index];
+                await SaveAssetAsync(client, file.Address, line, Path.Combine(folder, file.Name), transfer,
+                    index, plan.Files.Count, ct).ConfigureAwait(false);
             }
 
             var playlist = Path.Combine(folder, name);
@@ -405,7 +448,7 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
     }
 
     private static async Task SaveAssetAsync(HttpClient client, Uri address, PlaybackStream line, string file,
-        CancellationToken ct)
+        EpisodeTransfer transfer, int index, int total, CancellationToken ct)
     {
         using var response = await OpenAsync(client, address, line, ct).ConfigureAwait(false);
         if (response.Content.Headers.ContentType?.MediaType is "text/html" or "application/json" || response.StatusCode != HttpStatusCode.OK)
@@ -414,11 +457,21 @@ public sealed class PlaybackCache(IAppPathService paths, IPlaybackCatalog catalo
         }
 
         await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true);
-        await response.Content.CopyToAsync(output, ct).ConfigureAwait(false);
-        if (output.Length == 0 || response.Content.Headers.ContentLength is { } expected && output.Length != expected)
+        await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        var buffer = new byte[64 * 1024];
+        var expected = response.Content.Headers.ContentLength;
+        int received;
+        while ((received = await input.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, received), ct).ConfigureAwait(false);
+            double? portion = expected is > 0 ? Math.Min(1, (double)output.Length / expected.Value) : total > 1 ? 0 : null;
+            transfer.Report(received, (index + portion) / total, complete: false);
+        }
+        if (output.Length == 0 || expected is { } size && output.Length != size)
         {
             throw new InvalidDataException("Incomplete media file.");
         }
+        transfer.Report(0, (index + 1d) / total, complete: true);
     }
 
     internal static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Uri address, PlaybackStream line, CancellationToken ct,

@@ -8,6 +8,47 @@
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Brush.Background}"
         PreviewKeyDown="OnPlayerKey" PreviewMouseMove="OnPlayerPointerMove">
     <Window.Resources>
+        <Style x:Key="TimelineRail" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Grid Background="Transparent">
+                            <Border Height="6" CornerRadius="3" Background="{TemplateBinding Background}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PlayerTimeline" TargetType="Slider">
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Track x:Name="PART_Track" Height="22" VerticalAlignment="Center">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource TimelineRail}" Command="{x:Static Slider.DecreaseLarge}"
+                                              Background="{DynamicResource Brush.Primary}" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource TimelineRail}" Command="{x:Static Slider.IncreaseLarge}"
+                                              Background="{DynamicResource Brush.Border}" />
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="18" Height="18" Cursor="Hand">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Ellipse Fill="{DynamicResource Brush.Primary}" Stroke="{DynamicResource Brush.TextPrimary}"
+                                                     StrokeThickness="1.5" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="PlayerListItem" TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -241,6 +282,11 @@
                     <CheckBox x:Name="PrecacheMode" Margin="0,12,0,4" Content="{loc:Loc Player.Precache}" Click="PrecacheModeChanged" />
                     <TextBlock x:Name="PrecacheHint" Text="{loc:Loc Player.PrecacheHint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
                     <TextBlock x:Name="PrecacheState" Margin="0,5,0,0" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                    <StackPanel x:Name="PrecacheStatus" Visibility="Collapsed" Margin="0,7,0,0">
+                        <ProgressBar x:Name="PrecacheProgress" Height="5" Maximum="100" Style="{StaticResource BusyBar}"
+                                     AutomationProperties.Name="{loc:Loc Player.PrecacheProgress}" />
+                        <TextBlock x:Name="PrecacheBytes" Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </Grid>
@@ -251,7 +297,7 @@
                     <TextBlock x:Name="Clock" DockPanel.Dock="Right" Margin="10,0,0,0" MinWidth="106"
                                VerticalAlignment="Center" Style="{StaticResource Text.Secondary}" />
                     <Grid>
-                    <Slider x:Name="Seek" VerticalAlignment="Center" Minimum="0" Maximum="1"
+                    <Slider x:Name="Seek" VerticalAlignment="Center" Minimum="0" Maximum="1" Style="{StaticResource PlayerTimeline}"
                             IsEnabled="False" AutomationProperties.Name="{loc:Loc Player.Seek}"
                             PreviewMouseLeftButtonDown="SeekPointerDown" Thumb.DragCompleted="SeekDragCompleted" KeyUp="SeekKeyUp"
                             MouseMove="UpdateSeekPreview" MouseLeave="HideSeekPreview" />

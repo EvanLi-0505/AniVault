@@ -24,7 +24,7 @@ public sealed record PlaybackEpisodeChoice(int? Number, string Title, PlaybackEp
 public sealed partial class PlaybackViewModel(
     IPlaybackCatalog catalog, IPlaybackLauncher launcher, INativePlaybackLauncher native, ILocalizationService loc,
     IPlaybackCache cache, ISeasonDownloadLauncher downloadLauncher, ILogger<PlaybackViewModel>? logger = null,
-    ISettingsService? settings = null) : ViewModelBase
+    ISettingsService? settings = null, IAppPathService? paths = null) : ViewModelBase
 {
     [ObservableProperty] private bool _enabled;
     [ObservableProperty] private string _searchTitle = string.Empty;

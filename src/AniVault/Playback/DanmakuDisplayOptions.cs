@@ -2,7 +2,8 @@ namespace AniVault.Playback;
 
 public sealed record DanmakuDisplayOptions(
     bool ShowScrolling = true, bool ShowTop = true, bool ShowBottom = true,
-    int FontSize = 20, int Opacity = 100, int ScrollSpeed = 100, int DisplayArea = 55)
+    int FontSize = 20, int Opacity = 100, int ScrollSpeed = 100, int DisplayArea = 55,
+    bool AutoLoad = true, bool IncludeRelated = true)
 {
     public const int MinimumFontSize = 12;
     public const int MaximumFontSize = 40;

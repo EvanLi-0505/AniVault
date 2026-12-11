@@ -38,6 +38,26 @@ public partial class SettingsDanmakuView : UserControl
     {
         _previewTimer.Stop();
         _previewClock.Reset();
+        DanDanSecret.Clear();
+    }
+
+    private async void OnSaveDanDan(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is SettingsDanmakuViewModel vm)
+        {
+            var secret = DanDanSecret.Password;
+            DanDanSecret.Clear();
+            await vm.SaveDanDanAsync(secret);
+        }
+    }
+
+    private async void OnClearDanDan(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is SettingsDanmakuViewModel vm)
+        {
+            DanDanSecret.Clear();
+            await vm.SaveDanDanAsync("", remove: true);
+        }
     }
 
     private void OnVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdatePreview();

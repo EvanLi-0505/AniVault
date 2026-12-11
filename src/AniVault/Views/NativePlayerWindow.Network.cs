@@ -110,6 +110,17 @@ public partial class NativePlayerWindow
 
     private async void SampleNetwork(NativePlaybackSession? session)
     {
+        if (session?.Cache is { TotalBytes: > 0 } buffer)
+        {
+            var bytes = Math.Min(buffer.BytesReceived, buffer.TotalBytes);
+            PrecacheStatus.Visibility = Visibility.Visible;
+            PrecacheProgress.Value = 100d * bytes / buffer.TotalBytes;
+            PrecacheBytes.Text = Format("Player.PrecacheBytes", bytes / 1048576d, buffer.TotalBytes / 1048576d);
+        }
+        else
+        {
+            PrecacheStatus.Visibility = Visibility.Collapsed;
+        }
         if (IsOffline || MonitorNetwork.IsChecked != true || session is null || _readingNetwork
             || Stopwatch.GetElapsedTime(_lastNetworkRead) < TimeSpan.FromSeconds(1))
         {

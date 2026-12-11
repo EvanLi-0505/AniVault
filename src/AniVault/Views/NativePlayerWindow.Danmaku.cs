@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -18,6 +19,7 @@ public partial class NativePlayerWindow
     private readonly IDanmakuSettingsService? _danmakuSettings;
     private DispatcherTimer? _danmakuClock;
     private CancellationTokenSource? _commentImport;
+    private bool _attemptedAutoComments;
     private DanmakuTrack? _commentTrack;
     private readonly Dictionary<NativePlaybackEntry, DanmakuTrack> _episodeComments = [];
 
@@ -38,7 +40,8 @@ public partial class NativePlayerWindow
         var picker = new OpenFileDialog { Filter = Text("Player.DanmakuXmlFilter"), CheckFileExists = true };
         if (picker.ShowDialog(_overlayWindow ?? this) == true)
         {
-            await LoadDanmakuAsync(ct => Task.Run<Stream>(() =>
+            var gamer = Path.GetExtension(picker.FileName).Equals(".json", StringComparison.OrdinalIgnoreCase);
+            await LoadDanmakuAsync(ct => Task.Run<Stream?>(() =>
             {
                 var file = new FileInfo(picker.FileName);
                 if (file.Length > DanmakuTrack.MaxDocumentSize)
@@ -46,7 +49,7 @@ public partial class NativePlayerWindow
                     throw new InvalidDataException("Danmaku XML exceeds the size limit.");
                 }
                 return file.OpenRead();
-            }, ct));
+            }, ct), gamer: gamer);
         }
     }
 
@@ -57,10 +60,23 @@ public partial class NativePlayerWindow
             DanmakuStatus.Text = Text("Player.DanmakuInvalidCid");
             return;
         }
-        await LoadDanmakuAsync(ct => _danmaku.FetchBilibiliAsync(cid, ct));
+        await LoadDanmakuAsync(async ct => await _danmaku.FetchBilibiliAsync(cid, ct), cid);
     }
 
-    private async Task LoadDanmakuAsync(Func<CancellationToken, Task<Stream>> open)
+    private void TryLoadEpisodeDanmaku()
+    {
+        if (IsOffline || _closed || _session is null || _openingSince is not null
+            || _danmaku is null || _danmakuSettings?.Current is not { AutoLoad: true } options
+            || ShowComments.IsChecked != true || _attemptedAutoComments || _commentImport is not null || _commentTrack is not null
+            || Episodes.SelectedItem is not NativePlaybackEntry entry)
+        {
+            return;
+        }
+        _attemptedAutoComments = true;
+        _ = LoadDanmakuAsync(ct => _danmaku.FetchForEpisodeAsync(_queue, entry, options.IncludeRelated, ct));
+    }
+
+    private async Task LoadDanmakuAsync(Func<CancellationToken, Task<Stream?>> open, long? manualCid = null, bool gamer = false)
     {
         if (_closed || Episodes.SelectedItem is not NativePlaybackEntry entry)
         {
@@ -76,10 +92,16 @@ public partial class NativePlayerWindow
             var track = await Task.Run(async () =>
             {
                 await using var input = await open(cancellation.Token).ConfigureAwait(false);
-                return DanmakuTrack.Read(input, cancellation.Token);
+                return input is null ? null : gamer ? DanmakuTrack.ReadGamer(input, cancellation.Token)
+                    : DanmakuTrack.Read(input, cancellation.Token);
             }, cancellation.Token);
             if (!cancellation.IsCancellationRequested && !_closed && ReferenceEquals(entry, Episodes.SelectedItem))
             {
+                if (track is null || track.Count == 0)
+                {
+                    DanmakuStatus.Text = Text("Player.DanmakuNoMatch");
+                    return;
+                }
                 if (_episodeComments.Count >= 4 && !_episodeComments.ContainsKey(entry))
                 {
                     _episodeComments.Remove(_episodeComments.Keys.First());
@@ -87,11 +109,20 @@ public partial class NativePlayerWindow
                 _episodeComments[entry] = _commentTrack = track;
                 DanmakuStatus.Text = Format("Player.DanmakuLoaded", track.Count);
                 RefreshCommentTimer();
+                if (manualCid is { } cid && _danmaku is not null)
+                {
+                    try { await _danmaku.RememberBilibiliAsync(_queue, entry, cid, cancellation.Token); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger?.LogWarning("Could not remember the Bilibili episode mapping ({Failure}).", ex.GetType().Name);
+                    }
+                }
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
-            or HttpRequestException or XmlException or InvalidOperationException or OperationCanceledException)
+            or HttpRequestException or XmlException or JsonException or InvalidOperationException or OperationCanceledException
+            or ArgumentException)
         {
             if (!cancellation.IsCancellationRequested && !_closed)
             {
@@ -111,6 +142,9 @@ public partial class NativePlayerWindow
     private void ClearEpisodeDanmaku()
     {
         _commentImport?.Cancel();
+        _commentImport = null;
+        FetchComments.IsEnabled = true;
+        _attemptedAutoComments = false;
         _commentTrack = Episodes.SelectedItem is NativePlaybackEntry entry
             ? _episodeComments.GetValueOrDefault(entry) : null;
         CommentCid.Clear();
@@ -118,7 +152,11 @@ public partial class NativePlayerWindow
         RefreshCommentTimer();
     }
 
-    private void ShowDanmakuChanged(object sender, RoutedEventArgs e) => RefreshCommentTimer();
+    private void ShowDanmakuChanged(object sender, RoutedEventArgs e)
+    {
+        RefreshCommentTimer();
+        TryLoadEpisodeDanmaku();
+    }
     private void DanmakuDensityChanged(object sender, SelectionChangedEventArgs e) => DrawComments();
 
     private void RefreshCommentTimer()

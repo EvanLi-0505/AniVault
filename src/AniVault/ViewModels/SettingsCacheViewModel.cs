@@ -21,7 +21,8 @@ public sealed partial class SettingsCacheRow(LibraryCacheKind kind, string name,
 
 public sealed record CacheRingSlice(LibraryCacheKind Kind, double Share, bool Selected);
 
-public sealed partial class SettingsCacheViewModel(ILibraryCacheService cache, IDialogService dialogs, ILocalizationService loc) : ViewModelBase
+public sealed partial class SettingsCacheViewModel(ILibraryCacheService cache, IDialogService dialogs, ILocalizationService loc,
+    IAppPathService paths) : ViewModelBase
 {
     [ObservableProperty] private IReadOnlyList<SettingsCacheRow> _rows = [];
     [ObservableProperty] private IReadOnlyList<CacheRingSlice> _slices = [];
@@ -38,6 +39,7 @@ public sealed partial class SettingsCacheViewModel(ILibraryCacheService cache, I
     private bool AllSelected => Rows.Where(row => row.HasBytes).All(row => row.IsSelected);
     public string ToggleLabel => loc.Text(AllSelected ? "Settings.Cache.DeselectAll" : "Settings.Cache.SelectAll");
     public string ClearLabel => loc.Format("Settings.Cache.ClearSelected", SelectedSize ?? string.Empty);
+    public string? CacheFolder => paths.IsConfigured ? paths.DisposableCacheDirectory : null;
 
     private bool CanRefresh() => !IsBusy;
     private bool CanClearSelected() => !IsBusy && SelectedBytes > 0;

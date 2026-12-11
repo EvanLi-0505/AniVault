@@ -695,6 +695,7 @@ public partial class NativePlayerWindow : Window
                 _openingSince = null;
                 SetLineStatus(PlaybackLineStatus.Reachable);
                 SetStatus(null);
+                TryLoadEpisodeDanmaku();
             }
             else if (Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(12))
             {

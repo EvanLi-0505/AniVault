@@ -425,7 +425,7 @@ public sealed class ArtworkService : IArtworkService
     }
 
     private string ThumbnailPath(int mediaId)
-        => Path.Combine(_paths.CacheDirectory, LibraryCachePaths.Thumbnails, $"poster-{mediaId}.jpg");
+        => Path.Combine(_paths.DisposableCacheDirectory, LibraryCachePaths.Thumbnails, $"poster-{mediaId}.jpg");
 
     private string? ResolveExisting(string? relativePath)
     {

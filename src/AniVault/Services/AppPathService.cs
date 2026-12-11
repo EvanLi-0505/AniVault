@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace AniVault.Services;
 
@@ -25,6 +27,7 @@ public interface IAppPathService
     string BackupsDirectory { get; }
 
     string CacheDirectory { get; }
+    string DisposableCacheDirectory => CacheDirectory;
 
     /// <summary>Re-reads the bootstrap config (call after first-run setup writes it).</summary>
     void Reload();
@@ -50,6 +53,7 @@ public sealed class AppPathService : IAppPathService
 {
     private readonly IBootstrapConfigService _bootstrap;
     private string? _dataDirectory;
+    private bool _appCacheUnavailable;
 
     public AppPathService(IBootstrapConfigService bootstrap)
     {
@@ -71,6 +75,26 @@ public sealed class AppPathService : IAppPathService
     public string BackupsDirectory => Combine("Backups");
 
     public string CacheDirectory => Combine("Cache");
+    public string DisposableCacheDirectory
+    {
+        get
+        {
+            var executable = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            var configDirectory = Path.GetDirectoryName(_bootstrap.ConfigFilePath);
+            if (_appCacheUnavailable || !string.Equals(configDirectory, executable, StringComparison.OrdinalIgnoreCase)
+                || _dataDirectory is not { } data || string.Equals(Path.TrimEndingDirectorySeparator(data), executable, StringComparison.OrdinalIgnoreCase))
+            {
+                return CacheDirectory;
+            }
+
+            // Separate libraries using the same portable build, including poster IDs.
+            var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(data)).ToUpperInvariant())))[..16];
+            var root = Path.Combine(executable, "Cache");
+            var folder = Path.Combine(root, id);
+            return File.Exists(root) || File.Exists(folder) || IsLink(root) || IsLink(folder) ? CacheDirectory : folder;
+        }
+    }
 
     public void Reload()
     {
@@ -99,6 +123,11 @@ public sealed class AppPathService : IAppPathService
         Directory.CreateDirectory(LogsDirectory);
         Directory.CreateDirectory(BackupsDirectory);
         Directory.CreateDirectory(CacheDirectory);
+        try { Directory.CreateDirectory(DisposableCacheDirectory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _appCacheUnavailable = true;
+        }
         Directory.CreateDirectory(Combine("Anime"));
         Directory.CreateDirectory(Combine("Movies"));
         Directory.CreateDirectory(Combine("TV"));
@@ -121,6 +150,12 @@ public sealed class AppPathService : IAppPathService
         RequireConfigured();
         return Path.GetRelativePath(_dataDirectory!, absolutePath)
             .Replace('\\', '/');
+    }
+
+    private static bool IsLink(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        return directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0;
     }
 
     public string ToAbsolutePath(string relativePath)

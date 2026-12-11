@@ -21,6 +21,7 @@ public interface IPrecachedMedia : IDisposable
 {
     MediaInput Input { get; }
     long BytesReceived { get; }
+    long TotalBytes => 0;
     long RangeRequests => 0;
     void SetPaused(bool paused);
     void Cancel();
@@ -42,7 +43,7 @@ public sealed class OnlinePrecache(IAppPathService paths, IHttpClientFactory cli
             return null;
         }
 
-        var folder = Path.Combine(paths.CacheDirectory, LibraryCachePaths.OnlinePlayback);
+        var folder = Path.Combine(paths.DisposableCacheDirectory, LibraryCachePaths.OnlinePlayback);
         Directory.CreateDirectory(folder);
         var drive = new DriveInfo(Path.GetPathRoot(folder)!);
         var client = clients.CreateClient(PlaybackCache.ClientName);
@@ -105,6 +106,7 @@ internal sealed class PrecachedMediaInput(
     private int _disposed;
     public MediaInput Input => this;
     public long BytesReceived => Interlocked.Read(ref _bytesReceived);
+    public long TotalBytes => length;
     public long RangeRequests => Interlocked.Read(ref _rangeRequests);
     internal ProviderAccessException? AccessFailure => _accessFailure;
 
