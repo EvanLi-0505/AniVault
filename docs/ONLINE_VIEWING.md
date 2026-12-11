@@ -104,8 +104,9 @@ Keep HLS episode folders intact so the local playlist can find its segments.
 ## Manage playback sources
 
 Open **Settings → Data sources** and select a playback card to edit its address or enable it.
-Choose a local image in the card editor and save to set its icon. The icon is saved in your
-library and travels with its backups. Removing an icon restores the source's name initial.
+Built-in sources with bundled icons display them offline. Choose a local image in the card editor
+and save to override the default. Custom icons travel with library backups. Removing a custom icon
+restores the bundled icon if available, or falls back to the source's name initial.
 Drag a card or use its arrows to change the order within each preset priority. Built-in cards can
 be hidden and restored. Deleting a custom card removes its configuration and keeps downloaded files.
 Copy shares a browser or feed configuration without stored credentials. **Create a copy** opens a
@@ -259,6 +260,8 @@ HLS、空间不足、初始化超时或线路不支持时使用普通在线播�
 读取目录时只联系 GitHub，导入时只在本地保存网址。
 [AnimeFlow 信源目录](https://github.com/openAnimeFlow/animeFlow-assets/tree/main/plugins)。
 
+随包附带的内置信源图标可离线显示。自行选择的图标优先显示，并随备份保存。移除自定义图标后，
+卡片显示随包图标，缺少图标的信源显示名称首字。
 部分内置信源的编辑页会显示参考图标地址。启用在线搜索后，点击「获取站点图标」，再保存到卡片。
 卡片和备份使用保存的本地图标。AGE 动漫、月之祠、akianime 和橘子动漫可用「填入参考搜索地址」
 替换编辑中的地址，确认后保存。从作品详情打开来源时，软件会把作品名填入地址，再交给浏览器。

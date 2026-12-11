@@ -70,7 +70,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     public bool CanChangeBrowserMode => _editingCard?.AnimeFlowKey is null;
     public string EditorTitle => _editingCard is { } card ? DisplayName(card.Source) : loc.Text("Playback.AddSource");
     public SourceCardIcon EditIcon => new(EditName, EditIconImage);
-    public bool HasDraftIcon => EditIconImage is not null;
+    public bool HasDraftIcon => _editIconPng is not null;
     public string? OriginalUrl => _editingCard?.BuiltIn?.Original.BrowserAddressTemplate;
     public string? OriginalApi => _editingCard?.BuiltIn?.Original.ApiOrigin;
     private PlaybackSourceReference? EditorReference => PlaybackSourceReference.For(_editingCard?.BuiltIn?.Id);
@@ -112,7 +112,8 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
             : !card.Enabled ? "Playback.Card.Disabled"
             : source.IsPreset ? "Playback.SourcePreset" : "Playback.Card.Enabled";
         var name = DisplayName(source);
-        return new(card, name, loc.Text(capability), loc.Text(state), new(name, SourceIconImage.Decode(card.IconPng)));
+        var image = SourceIconImage.Decode(card.IconPng) ?? SourceIconImage.BundledFor(card.BuiltIn?.Id);
+        return new(card, name, loc.Text(capability), loc.Text(state), new(name, image));
     }
 
     private string DisplayName(PlaybackSource source)
@@ -225,7 +226,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
             return false;
         }
         _editIconPng = png;
-        EditIconImage = image;
+        EditIconImage = image ?? SourceIconImage.BundledFor(_editingCard?.BuiltIn?.Id);
         return true;
     }
 

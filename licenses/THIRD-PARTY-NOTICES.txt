@@ -36,3 +36,27 @@ rules. Online refreshes apply the same selection and display rules.
 The Bilibili title catalog is adapted from upstream revision
 89ebc8fe3b31c80ecddd78497aaf1b4187c68fd2. It keeps selected
 series titles, aliases and Bilibili media IDs.
+
+Playback source card icons
+These images identify their respective websites. They were adapted to small
+PNG thumbnails from the following public site assets. Rights remain with
+their respective owners.
+
+AGE Anime: https://cdn.aqdstatic.com:966/large/008bLEJGgy1hc40ennm4uj306o06omx9.jpg
+akianime: https://www.akianime.cc/template/dsn2/static/img/icon.png
+Bilibili: https://www.bilibili.com/favicon.ico
+Dida: https://www.didahd.xyz/template/mytheme/statics/img/favicon.ico
+Fanqie Anime: https://www.fqdm.cc/favicon.ico
+Fengche Anime: https://m.fcdm.org.cn/favicon.ico
+girigiri: https://ani.girigirilove.com/brand/icon.png
+Haixing Anime: https://www.haixingdmx.com/hdst/hx_pic/favicon.ico
+Jibi Anime: https://www.jibi.cc/favicon.ico
+Jiandan Anime: https://www.jiandandm.com/favicon.ico
+Moonci: https://www.moonci.com/template/conch/asset/img/favicon.png
+OmoFun: https://www.omofuna.com/favicon.ico
+Orange Anime: https://r2img.nanoacg.com/favicon.png
+Qisefan: https://www.7sefun.top//pc/img/favicon.ico
+Sakura Anime: https://www.yinhuadm.xyz/favicon.ico
+Sakura Anime (yhdm.one): https://yhdm.one/favicon.ico
+Senzhiwu Anime: https://senfun.in/static/senfun/upload/dyxscms/20211201-1/41c4d0a159b80ec48e50a26de1374041.gif
+Xifan Anime Next: https://next.xifanacg.com/favicon.ico

@@ -17,6 +17,37 @@ namespace AniVault.Tests;
 public sealed class PlaybackSourceIconTests
 {
     [Fact]
+    public async Task BuiltInIconsDisplayOfflineAndRemainDefaultsInTheEditor()
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        await settings.SetAsync(SettingKeys.OnlineSearchEnabled, "false");
+        var requests = 0;
+        var http = new FakeHttpClientFactory().OnResponse("https://", _ =>
+        {
+            requests++;
+            return new HttpResponseMessage(HttpStatusCode.BadRequest);
+        });
+        var (viewer, catalog, _) = OpenSettings(library, http);
+        await viewer.LoadAsync();
+
+        string[] bundled = ["Playback.Xifan", "Playback.Girigiri", "Playback.Sakura", "Playback.SakuraOne",
+            "Playback.Fengche", "Playback.Jibi", "Playback.Senzhiwu", "Playback.Age"];
+        foreach (var id in bundled)
+        {
+            var card = viewer.VisibleCards.Single(row => row.Card.BuiltIn?.Id == id);
+            Assert.NotNull(card.Icon.Image);
+            Assert.Null(card.Card.IconPng);
+            viewer.OpenEditorCommand.Execute(card);
+            Assert.Same(card.Icon.Image, viewer.EditIcon.Image);
+            Assert.False(viewer.HasDraftIcon);
+            await viewer.SaveEditorCommand.ExecuteAsync(null);
+            Assert.Null((await catalog.GetBuiltInSourcesAsync()).Single(source => source.Id == id).IconPng);
+        }
+        Assert.Equal(0, requests);
+    }
+
+    [Fact]
     public async Task SuggestedIconOnlyFetchesOnCommandAndOnlyPersistsOnSave()
     {
         using var library = new TestLibrary();
@@ -106,7 +137,7 @@ public sealed class PlaybackSourceIconTests
         await viewer.LoadAsync();
         var builtIn = viewer.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.Xifan");
         var custom = viewer.VisibleCards.Single(row => row.Card.Custom is not null);
-        Assert.Null(builtIn.Icon.Image);
+        var defaultIcon = Assert.IsAssignableFrom<BitmapSource>(builtIn.Icon.Image);
         Assert.Equal("番", custom.Icon.Initial);
 
         dialogs.FilePath = imagePath;
@@ -134,6 +165,14 @@ public sealed class PlaybackSourceIconTests
         var restored = OpenSettings(destination).Viewer;
         await restored.LoadAsync();
         AssertIconsRestored(restored);
+        var restoredBuiltIn = restored.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.Xifan");
+        Assert.NotSame(defaultIcon, restoredBuiltIn.Icon.Image);
+        restored.OpenEditorCommand.Execute(restoredBuiltIn);
+        restored.ClearIconCommand.Execute(null);
+        Assert.Same(defaultIcon, restored.EditIcon.Image);
+        Assert.False(restored.HasDraftIcon);
+        await restored.SaveEditorCommand.ExecuteAsync(null);
+        Assert.Same(defaultIcon, restored.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.Xifan").Icon.Image);
     }
 
     [Fact]
@@ -172,7 +211,7 @@ public sealed class PlaybackSourceIconTests
     {
         Assert.NotNull(viewer.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.Xifan").Icon.Image);
         Assert.NotNull(viewer.VisibleCards.Single(row => row.Card.Custom is not null).Icon.Image);
-        var fallback = viewer.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.Girigiri").Icon;
+        var fallback = viewer.VisibleCards.Single(row => row.Card.BuiltIn?.Id == "Playback.AnimeSeven").Icon;
         Assert.False(string.IsNullOrEmpty(fallback.Initial));
         Assert.Null(fallback.Image);
     }

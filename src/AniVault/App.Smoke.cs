@@ -334,11 +334,11 @@ public partial class App
                 image.IsVisible && ReferenceEquals(image.DataContext, row.Icon) && ReferenceEquals(image.Source, row.Icon.Image)) is not null);
             if (displayed == icons.Length)
             {
-                _logger!.LogInformation("Smoke: displayed {Count} saved source icons.", displayed);
+                _logger!.LogInformation("Smoke: displayed {Count} source card icons.", displayed);
             }
             else
             {
-                _logger!.LogError("Smoke: displayed {Count} of {Total} saved source icons.", displayed, icons.Length);
+                _logger!.LogError("Smoke: displayed {Count} of {Total} source card icons.", displayed, icons.Length);
             }
         }
     }

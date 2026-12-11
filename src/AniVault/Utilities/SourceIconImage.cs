@@ -12,6 +12,12 @@ internal static class SourceIconImage
     private const int ImportByteLimit = 8 * 1024 * 1024;
     private const int ImportDimensionLimit = 4096;
     private const int StoredByteLimit = 48 * 1024;
+    private const string BundledPrefix = "AniVault.Resources.SourceIcons.";
+    private const string PngExtension = ".png";
+    private static readonly Lazy<IReadOnlyDictionary<string, ImageSource>> BundledIcons = new(LoadBundledIcons);
+
+    internal static ImageSource? BundledFor(string? builtInId)
+        => builtInId is null ? null : BundledIcons.Value.GetValueOrDefault(builtInId);
 
     internal static Task<string?> ImportAsync(string path) => Task.Run(() => Import(path));
 
@@ -93,16 +99,26 @@ internal static class SourceIconImage
 
         try
         {
-            var bytes = Convert.FromBase64String(storedPng);
-            ReadOnlySpan<byte> pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
-            if (bytes.Length is < 24 or > StoredByteLimit || !bytes.AsSpan().StartsWith(pngSignature)
-                || !bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8)
-                || BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16, 4)) is 0 or > IconSize
-                || BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20, 4)) is 0 or > IconSize)
-            {
-                return null;
-            }
+            return DecodePng(Convert.FromBase64String(storedPng));
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
 
+    private static ImageSource? DecodePng(byte[] bytes)
+    {
+        ReadOnlySpan<byte> pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+        if (bytes.Length is < 24 or > StoredByteLimit || !bytes.AsSpan().StartsWith(pngSignature)
+            || !bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8)
+            || BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16, 4)) is 0 or > IconSize
+            || BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20, 4)) is 0 or > IconSize)
+        {
+            return null;
+        }
+        try
+        {
             using var stream = new MemoryStream(bytes, writable: false);
             var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
             var frame = decoder.Frames[0];
@@ -113,6 +129,32 @@ internal static class SourceIconImage
         {
             return null;
         }
+    }
+
+    private static IReadOnlyDictionary<string, ImageSource> LoadBundledIcons()
+    {
+        var icons = new Dictionary<string, ImageSource>(StringComparer.Ordinal);
+        var assembly = typeof(SourceIconImage).Assembly;
+        foreach (var name in assembly.GetManifestResourceNames())
+        {
+            if (!name.StartsWith(BundledPrefix, StringComparison.Ordinal)
+                || !name.EndsWith(PngExtension, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            using var stream = assembly.GetManifestResourceStream(name);
+            if (stream is null || stream.Length is <= 0 or > StoredByteLimit)
+            {
+                continue;
+            }
+            var bytes = new byte[(int)stream.Length];
+            stream.ReadExactly(bytes);
+            if (DecodePng(bytes) is { } image)
+            {
+                icons.Add(name[BundledPrefix.Length..^PngExtension.Length], image);
+            }
+        }
+        return icons;
     }
 
     private static bool IsImageError(Exception ex)
