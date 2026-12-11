@@ -5,6 +5,7 @@ Open any title and scroll to **Online episodes**, below the local checklist. Pre
 placeholders show a reminder when clicked. **Auto match** checks up to two presets in order,
 or up to two enabled sources if there are no usable presets. It stops at the first list of
 episodes or matching titles.
+The source button opens a read-only picker with icons and the order from Data sources.
 Selecting a specific source limits lookup to that source. Xifan Anime Next and girigiri
 provide in-app lines. Fengche, both Sakura sources, Jibi and Fanqie list episodes and try direct
 HTTPS streams advertised by the site's player. The `yhdm.one` source checks the published candidates
@@ -75,7 +76,8 @@ lines have separate status messages. Monitoring sends no additional network requ
 **Playback precache mode** is an optional setting in that panel and applies when opening the next
 online line. Compatible HTTPS MP4, WebM and MKV sources must support byte ranges. AniVault checks the
 size and free disk space, then requests 2 MiB blocks one at a time and writes them to a temporary file
-under the data folder's `Cache/OnlinePlayback` directory. The decoder reads the same file and reuses
+under `OnlinePlayback` in the app's disposable cache directory, shown in General settings.
+The decoder reads the same file and reuses
 already downloaded blocks. Background fetching pauses after the current block when playback is paused.
 Seeking can fetch a missing block on demand. The process caps an episode at 768 MiB with at least
 128 MiB of free space reserved and uses small reusable streaming buffers. Switching episodes, switching
@@ -107,7 +109,9 @@ Open **Settings → Data sources** and select a playback card to edit its addres
 Built-in sources with bundled icons display them offline. Choose a local image in the card editor
 and save to override the default. Custom icons travel with library backups. Removing a custom icon
 restores the bundled icon if available, or falls back to the source's name initial.
-Drag a card or use its arrows to change the order within each preset priority. Built-in cards can
+Drag a card or use its arrows to change the order shown in the picker. Click ☆ on an enabled card
+to make it the global default for newly opened title pages. Click ★ to restore Auto match.
+Changing sources in a title only affects the current view. Built-in cards can
 be hidden and restored. Deleting a custom card removes its configuration and keeps downloaded files.
 Copy shares a browser or feed configuration without stored credentials. **Create a copy** opens a
 draft for editing. Copies of built-in sources use their browser address.
@@ -116,7 +120,7 @@ For episode adapters, enter the new HTTPS origin of a compatible site. The adapt
 Xifan and girigiri also show a separate API origin. **Restore defaults** restores both
 addresses and enables the source.
 
-Mark a source as a preset to keep it at the top of the source picker and listed in the player.
+Mark a source as a preset to prioritize it for automatic matching and list it in the player.
 Enable automatic episode lookup separately to use that source when you open a title.
 Xifan and girigiri only read a fresh list saved from a previous manual lookup.
 Opening the app restores local settings. Compatible episode lookups try known title aliases and reuse
@@ -203,7 +207,7 @@ Switch to another source or update its saved URL if a site stops responding.
 线路状态根据当前集的实际播放结果更新，未尝试的线路显示「未检测」。
 如果稀饭动漫 Next 的取址接口返回 HTTP 429，播放器会提示等待时间，并提供本集网页入口。
 等待期间会暂停该来源的请求。日志会分别记录服务端响应与冷却期间被本地拦截的请求。
-来源下拉框旁的「强制刷新」会跳过 45 秒的空结果缓存和剧集列表缓存。已确认的内置来源剧集列表可复用 30 分钟，重启后也能读取。已记住的作品会直接请求详情页，来源冷却仍按服务器时间执行。
+来源按钮打开带图标的只读选择窗口，列表顺序与设置一致。「强制刷新」会跳过 45 秒的空结果缓存和剧集列表缓存。已确认的内置来源剧集列表可复用 30 分钟，重启后也能读取。已记住的作品会直接请求详情页，来源冷却仍按服务器时间执行。
 剧集右侧的 ↗ 会直接打开所选来源已保存的本集网页，打开详情后即使还没查找也能用，点击不会发起片源 API 请求。首次确认本集网址仍需查找剧集，也可使用「打开来源网站」。
 稀饭和 girigiri 的同源请求至少间隔 1 秒，girigiri 的两次标题搜索至少间隔 10 秒。即使网站返回 HTTP 200，识别到搜索间隔提示页也会停止该源的自动尝试并进入冷却。打开详情时，这两个来源的预设只读取本地已保存的剧集。
 「查找选项和手动链接」可修改搜索词或粘贴直链。
@@ -235,7 +239,7 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
 以 b/s、kb/s 或 Mb/s 显示。HLS 未报告分段的网络接收量时，面板会标明「媒体读取」，
 其中可能包含缓冲区数据。空闲和线路未提供数据会分别提示。检测复用现有播放数据。
 预缓存默认关闭，下次打开线路时生效。它会按 2 MiB 分块下载支持字节范围的 HTTPS MP4、WebM
-和 MKV 到数据目录的 `Cache/OnlinePlayback`，播放器复用已写入的同一份文件。暂停时让当前分块
+和 MKV 到「通用设置」所示缓存目录的 `OnlinePlayback` 子目录，播放器复用已写入的同一份文件。暂停时让当前分块
 收尾并停止顺序预取，跳转可按需补取缺块。每集上限 768 MiB，并至少保留 128 MiB 空间。
 内存只保留小块读写缓冲。换集、换线和退出会关闭文件句柄，由 Windows 清理临时文件。
 HLS、空间不足、初始化超时或线路不支持时使用普通在线播放。
@@ -243,15 +247,16 @@ HLS、空间不足、初始化超时或线路不支持时使用普通在线播�
 「设置 → 网络 / 在线访问」里的「允许在线观看」默认勾选。关闭后会停止应用内播放，
 并禁用查找和打开链接。已打开的浏览器标签页可在浏览器里关闭。
 
-「设置 → 播放源管理」位于元数据提供方下方。可查看内置来源的原始网址、修改地址或停用来源。
+在「设置 → 数据源管理」可查看内置来源的原始网址、修改地址或停用来源。
+点击已启用卡片的 ☆ 可设为新打开作品的默认信源，再点击 ★ 恢复自动匹配。详情页临时换源只影响当前页面。
 使用逐集接口的内置来源可替换 HTTPS 根地址，原有搜索和播放路径保持适用。稀饭和 girigiri 也可以单独修改 API 地址。
 点「恢复默认」可还原原始地址并重新启用来源。
-勾选「启动后使用此来源预设」后，来源会优先显示在详情页选择框，也会列在播放器的换源列表中。
+勾选「启动后使用此来源预设」后，来源会优先参与自动匹配，也会列在播放器的换源列表中。
 再勾选自动查找，可在打开详情时加载能唯一匹配的剧集。稀饭和 girigiri 在这一步只使用之前保存的列表。手动查找会尝试作品别名，并短期复用成功结果。
 作品有歧义时选中正确的作品并加载，软件会记住已确认的条目。更换来源地址后会重新匹配。
 某个来源超时后可以继续尝试其他来源，也可以在设置中修改地址或停用。
 
-「设置 → 播放源管理 → Animeko 信源订阅」可以手动读取两份订阅。选中入口后可预览搜索网址，
+「设置 → 数据源管理 → Animeko 信源订阅」可以手动读取两份订阅。选中入口后可预览搜索网址，
 并添加到自定义网页来源。RSS 入口在浏览器打开，订阅脚本和请求凭证不会导入。
 [CSS 订阅](https://sub.creamycake.org/v1/css1.json) · [BT/RSS 订阅](https://sub.creamycake.org/v1/bt1.json)
 
