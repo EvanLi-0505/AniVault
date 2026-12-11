@@ -62,6 +62,7 @@
     <EmbeddedResource Include="Resources/Strings/zh.json" />
     <EmbeddedResource Include="Resources/rating-guide.md" />
     <EmbeddedResource Include="Resources/anime-schedule-snapshot.json" />
+    <EmbeddedResource Include="Resources/bilibili-anime-catalog.json.gz" />
     <EmbeddedResource Include="../../LICENSE" LogicalName="AniVault.Licenses.MIT" />
     <EmbeddedResource Include="../../licenses/THIRD-PARTY-NOTICES.txt" LogicalName="AniVault.Licenses.Notices" />
     <EmbeddedResource Include="../../licenses/LGPL-2.1.txt" LogicalName="AniVault.Licenses.LGPL-2.1" />

@@ -32,7 +32,7 @@ internal sealed record DanDanCredentials(string AppId, string AppSecret)
         => store.SetAsync(Key, credentials is null ? null : JsonSerializer.Serialize(credentials));
 }
 
-internal sealed class DanmakuSource(IHttpClientFactory clients, IPlaybackCatalog catalog, ISettingsService settings,
+internal sealed partial class DanmakuSource(IHttpClientFactory clients, IPlaybackCatalog catalog, ISettingsService settings,
     ISecureSettingsService secrets) : IDanmakuSource, IDisposable
 {
     internal const string ClientName = "danmaku";
@@ -57,7 +57,7 @@ internal sealed class DanmakuSource(IHttpClientFactory clients, IPlaybackCatalog
     }
 
     public async Task<Stream?> FetchForEpisodeAsync(NativePlaybackQueue queue, NativePlaybackEntry entry, bool includeRelated,
-        CancellationToken ct)
+        CancellationToken ct, PlaybackProvider activeProvider = PlaybackProvider.None)
     {
         if (queue.IsOffline || !await catalog.IsEnabledAsync().ConfigureAwait(false)
             || !await settings.GetBoolAsync(SettingKeys.OnlineSearchEnabled, SettingKeys.DefaultOnlineSearchEnabled, ct).ConfigureAwait(false))
@@ -71,30 +71,48 @@ internal sealed class DanmakuSource(IHttpClientFactory clients, IPlaybackCatalog
             cid = saved;
         }
         var bili = cid is null ? BilibiliPage(entry.Episode.Url) : null;
-        var credentials = cid is null && bili is null ? await DanDanCredentials.ReadAsync(secrets, ct).ConfigureAwait(false) : null;
-        if (cid is null && bili is null && (credentials is null || entry.Episode.Number is not > 0 || queue.Title.Length is 0 or > 200))
+        var searchable = entry.Episode.Number is > 0 && queue.Title.Length is > 0 and <= 200;
+        if (cid is null && bili is null && !searchable)
         {
             return null;
         }
-        var key = (cid, bili, Title: Normalize(queue.Title), entry.Episode.Number, credentials?.AppId, includeRelated);
         await _lookupGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!_automatic.TryGetValue(key, out byte[]? data))
+            using var client = clients.CreateClient(ClientName);
+            if (bili is { } page)
             {
-                using var client = clients.CreateClient(ClientName);
-                if (bili is { } page)
+                if (!_automatic.TryGetValue(page, out cid))
                 {
                     cid = await ResolveBilibiliPageAsync(client, page, ct).ConfigureAwait(false);
+                    Cache(page, cid, cid.HasValue ? TimeSpan.FromHours(2) : TimeSpan.FromMinutes(10));
                 }
-                data = cid is { } id ? await FetchCidAsync(client, id, ct).ConfigureAwait(false)
-                    : credentials is null ? null
-                    : await FetchDanDanAsync(client, credentials, queue, entry.Episode.Number!.Value, includeRelated, ct).ConfigureAwait(false);
-                _automatic.Set(key, data, new MemoryCacheEntryOptions
+                if (cid is null)
                 {
-                    Size = Math.Max(64 * 1024, data?.Length ?? 0),
-                    AbsoluteExpirationRelativeToNow = data is null ? TimeSpan.FromMinutes(10) : TimeSpan.FromHours(2),
-                });
+                    return null;
+                }
+            }
+            if (cid is { } known)
+            {
+                return AsStream(await FetchCachedCidAsync(client, known, ct).ConfigureAwait(false));
+            }
+
+            if (activeProvider is PlaybackProvider.Xifan or PlaybackProvider.Girigiri)
+            {
+                var xml = await FetchMatchedBilibiliAsync(client, queue, entry.Episode.Number!.Value, ct).ConfigureAwait(false);
+                return xml is null ? null : AsStream(xml);
+            }
+
+            var credentials = await DanDanCredentials.ReadAsync(secrets, ct).ConfigureAwait(false);
+            if (credentials is null)
+            {
+                return null;
+            }
+            var key = (Title: Normalize(queue.Title), entry.Episode.Number, credentials.AppId, includeRelated);
+            if (!_automatic.TryGetValue(key, out byte[]? data))
+            {
+                data = await FetchDanDanAsync(client, credentials, queue, entry.Episode.Number!.Value, includeRelated, ct).ConfigureAwait(false);
+                Cache(key, data, data is null ? TimeSpan.FromMinutes(10) : TimeSpan.FromHours(2), data?.Length ?? 0);
             }
             return data is null ? null : AsStream(data);
         }
@@ -184,8 +202,30 @@ internal sealed class DanmakuSource(IHttpClientFactory clients, IPlaybackCatalog
         return matches.Length == 1 ? matches[0] : null;
     }
 
-    private static Task<byte[]> FetchCidAsync(HttpClient client, long cid, CancellationToken ct)
-        => client.GetByteArrayAsync(FormattableString.Invariant($"https://comment.bilibili.com/{cid}.xml"), ct);
+    private static async Task<byte[]> FetchCidAsync(HttpClient client, long cid, CancellationToken ct)
+    {
+        using var response = await client.GetAsync(
+            FormattableString.Invariant($"https://comment.bilibili.com/{cid}.xml"), ct).ConfigureAwait(false);
+        EnsureBilibiliResponse(response);
+        return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task<byte[]> FetchCachedCidAsync(HttpClient client, long cid, CancellationToken ct)
+    {
+        if (!_automatic.TryGetValue(cid, out byte[]? bytes) || bytes is null)
+        {
+            bytes = await FetchCidAsync(client, cid, ct).ConfigureAwait(false);
+            Cache(cid, bytes, TimeSpan.FromHours(2), bytes.Length);
+        }
+        return bytes;
+    }
+
+    private void Cache<T>(object key, T value, TimeSpan lifetime, int size = 0)
+        => _automatic.Set(key, value, new MemoryCacheEntryOptions
+        {
+            Size = Math.Max(64 * 1024, size),
+            AbsoluteExpirationRelativeToNow = lifetime,
+        });
 
     private static async Task<byte[]?> FetchDanDanAsync(HttpClient client, DanDanCredentials credentials, NativePlaybackQueue queue,
         int episode, bool includeRelated, CancellationToken ct)

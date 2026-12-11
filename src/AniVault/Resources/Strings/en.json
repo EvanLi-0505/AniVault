@@ -12,7 +12,7 @@
   "Settings.Danmaku.AppId": "DanDanPlay App ID",
   "Settings.Danmaku.AppSecret": "DanDanPlay App Secret",
   "Settings.Danmaku.SaveCredentials": "Save credentials",
-  "Settings.Danmaku.DanDanUnset": "Enter credentials issued by DanDanPlay to match episodes automatically.",
+  "Settings.Danmaku.DanDanUnset": "Optional. Xifan and Girigiri can match Bilibili episodes without DanDanPlay credentials.",
   "Settings.Danmaku.DanDanConfigured": "DanDanPlay credentials saved on this device.",
   "Settings.Danmaku.DanDanInvalid": "Enter a valid App ID and App Secret.",
   "Settings.Appearance.Mode": "Theme mode",

@@ -20,6 +20,7 @@ public partial class NativePlayerWindow
     private DispatcherTimer? _danmakuClock;
     private CancellationTokenSource? _commentImport;
     private bool _attemptedAutoComments;
+    private bool _attemptedBilibiliTitleMatch;
     private DanmakuTrack? _commentTrack;
     private readonly Dictionary<NativePlaybackEntry, DanmakuTrack> _episodeComments = [];
 
@@ -65,15 +66,23 @@ public partial class NativePlayerWindow
 
     private void TryLoadEpisodeDanmaku()
     {
+        var provider = _line?.Source?.Provider;
+        if (provider is null or PlaybackProvider.None)
+        {
+            provider = _line?.Stream.Provider ?? PlaybackProvider.None;
+        }
+        var canMatchBilibiliTitle = provider is PlaybackProvider.Xifan or PlaybackProvider.Girigiri;
         if (IsOffline || _closed || _session is null || _openingSince is not null
             || _danmaku is null || _danmakuSettings?.Current is not { AutoLoad: true } options
-            || ShowComments.IsChecked != true || _attemptedAutoComments || _commentImport is not null || _commentTrack is not null
+            || ShowComments.IsChecked != true || _commentImport is not null || _commentTrack is not null
+            || (_attemptedAutoComments && (!canMatchBilibiliTitle || _attemptedBilibiliTitleMatch))
             || Episodes.SelectedItem is not NativePlaybackEntry entry)
         {
             return;
         }
         _attemptedAutoComments = true;
-        _ = LoadDanmakuAsync(ct => _danmaku.FetchForEpisodeAsync(_queue, entry, options.IncludeRelated, ct));
+        _attemptedBilibiliTitleMatch |= canMatchBilibiliTitle;
+        _ = LoadDanmakuAsync(ct => _danmaku.FetchForEpisodeAsync(_queue, entry, options.IncludeRelated, ct, provider.Value));
     }
 
     private async Task LoadDanmakuAsync(Func<CancellationToken, Task<Stream?>> open, long? manualCid = null, bool gamer = false)
@@ -145,6 +154,7 @@ public partial class NativePlayerWindow
         _commentImport = null;
         FetchComments.IsEnabled = true;
         _attemptedAutoComments = false;
+        _attemptedBilibiliTitleMatch = false;
         _commentTrack = Episodes.SelectedItem is NativePlaybackEntry entry
             ? _episodeComments.GetValueOrDefault(entry) : null;
         CommentCid.Clear();

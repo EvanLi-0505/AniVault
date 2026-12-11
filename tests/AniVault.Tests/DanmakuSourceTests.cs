@@ -11,6 +11,108 @@ namespace AniVault.Tests;
 public sealed class DanmakuSourceTests
 {
     [Fact]
+    public void BilibiliCatalogFindsTheSeasonAndRejectsSharedOrAmbiguousEntries()
+    {
+        Assert.Equal(28220978, BilibiliDanmakuCatalog.FindMediaId("轻音少女 第一季", []));
+        Assert.Equal(28220984, BilibiliDanmakuCatalog.FindMediaId("輕音少女 第2季", ["轻音少女"]));
+        Assert.Null(BilibiliDanmakuCatalog.FindMediaId("轻音少女 第三季", ["轻音少女"]));
+        Assert.Null(BilibiliDanmakuCatalog.FindMediaId("86 -不存在的战区- 第二季", []));
+        Assert.Null(BilibiliDanmakuCatalog.FindMediaId("同名作品 第二季", [],
+            [new(11, ["同名作品 第二季"]), new(12, ["同名作品 第二季"])]));
+    }
+
+    [Fact]
+    public async Task BilibiliCidMatchSharesSeasonRequestsAndPersistsAcrossServiceRestarts()
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        var secrets = new SecureSettingsService(settings);
+        var calls = new List<Uri>();
+        var http = new FakeHttpClientFactory()
+            .OnRequest("/media?media_id=28220984", request =>
+            {
+                calls.Add(request.RequestUri!);
+                return """{"code":0,"result":{"media_id":28220984,"season_id":99}}""";
+            })
+            .OnRequest("/season?season_id=99", request =>
+            {
+                calls.Add(request.RequestUri!);
+                return """
+                    {"code":0,"result":{"media_id":28220984,"season_id":99,"episodes":[
+                    {"title":"1","cid":901},{"title":"第２話","cid":902},{"title":"2.5","cid":903},
+                    {"title":"3","cid":904},{"title":"3","cid":905}],"section":[{"episodes":[{"title":"4","cid":906}]}]}}
+                    """;
+            })
+            .OnRequest("/901.xml", request => RecordBilibiliXml(request, calls))
+            .OnRequest("/902.xml", request => RecordBilibiliXml(request, calls))
+            .OnRequest("/950.xml", request => RecordBilibiliXml(request, calls));
+        var catalog = new PlaybackCatalog(http, settings, secrets);
+        var entries = Enumerable.Range(1, 4)
+            .Select(number => new NativePlaybackEntry(new("本集", new("https://example.com/episode"), number), [])).ToArray();
+        var queue = new NativePlaybackQueue("轻音少女 第二季", entries) { LibraryId = 4 };
+
+        using (var source = new DanmakuSource(http, catalog, settings, secrets))
+        {
+            Assert.Null(await source.FetchForEpisodeAsync(queue, entries[0], false, CancellationToken.None));
+            Assert.Empty(calls);
+
+            var requests = Enumerable.Repeat(entries[0], 3).Append(entries[1])
+                .Select(entry => source.FetchForEpisodeAsync(queue, entry, false, CancellationToken.None, PlaybackProvider.Xifan));
+            foreach (var stream in await Task.WhenAll(requests))
+            {
+                await using var xml = Assert.IsAssignableFrom<System.IO.Stream>(stream);
+                Assert.Equal(1, DanmakuTrack.Read(xml, CancellationToken.None).Count);
+            }
+            Assert.Null(await source.FetchForEpisodeAsync(queue, entries[2], false, CancellationToken.None, PlaybackProvider.Girigiri));
+            Assert.Null(await source.FetchForEpisodeAsync(queue, entries[3], false, CancellationToken.None, PlaybackProvider.Girigiri));
+            Assert.Equal(4, calls.Count);
+        }
+
+        using var restarted = new DanmakuSource(http, catalog, new SettingsService(library), secrets);
+        await using var remembered = await restarted.FetchForEpisodeAsync(queue, entries[0], false, CancellationToken.None, PlaybackProvider.Girigiri);
+        Assert.NotNull(remembered);
+        Assert.Equal("/901.xml", calls.Last().AbsolutePath);
+        Assert.Equal(5, calls.Count);
+        await restarted.RememberBilibiliAsync(queue, entries[0], 950, CancellationToken.None);
+        await using var manual = await restarted.FetchForEpisodeAsync(queue, entries[0], false, CancellationToken.None, PlaybackProvider.Girigiri);
+        Assert.NotNull(manual);
+        Assert.Equal("/950.xml", calls.Last().AbsolutePath);
+    }
+
+    [Theory]
+    [InlineData(429, "application/json")]
+    [InlineData(412, "application/json")]
+    [InlineData(200, "application/json")]
+    [InlineData(200, "text/html")]
+    public async Task BilibiliAccessRestrictionStopsOtherAutomaticLookups(int status, string contentType)
+    {
+        using var library = new TestLibrary();
+        var settings = new SettingsService(library);
+        var secrets = new SecureSettingsService(settings);
+        await DanDanCredentials.SaveAsync(secrets, new("sample-app", "sample-secret"));
+        var count = 0;
+        var http = new FakeHttpClientFactory().OnResponse("/pgc/view/web/media", _ =>
+        {
+            count++;
+            return new HttpResponseMessage((HttpStatusCode)status)
+            {
+                Content = new StringContent(contentType == "text/html" ? "<html>Verification</html>" : """{"code":-412}""", null, contentType),
+            };
+        });
+        using var source = new DanmakuSource(http, new PlaybackCatalog(http, settings, secrets), settings, secrets);
+        var entry = new NativePlaybackEntry(new("本集", new("https://example.com/episode"), 1), []);
+        Assert.Null(await source.FetchForEpisodeAsync(new("轻音少女", [entry]), entry, false, CancellationToken.None, PlaybackProvider.Xifan));
+        Assert.Null(await source.FetchForEpisodeAsync(new("轻音少女 第二季", [entry]), entry, false, CancellationToken.None, PlaybackProvider.Girigiri));
+        Assert.Equal(1, count);
+    }
+
+    private static string RecordBilibiliXml(HttpRequestMessage request, List<Uri> calls)
+    {
+        calls.Add(request.RequestUri!);
+        return """<i><d p="1,1,25,16777215">本集弹幕</d></i>""";
+    }
+
+    [Fact]
     public async Task DanDanPlaySignsRequestsCachesTheMatchAndKeepsAuthOffTheRelatedCdn()
     {
         using var library = new TestLibrary();

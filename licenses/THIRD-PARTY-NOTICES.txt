@@ -23,7 +23,7 @@ The corresponding libraries are distributed unmodified and can be replaced
 with compatible builds. LibVLCSharp.dll, LibVLCSharp.WPF.dll and the libvlc/
 directory sit beside AniVault.exe. The LGPL 2.1 text is in LGPL-2.1.txt.
 
-Anime schedule data
+Anime schedule and Bilibili title mapping data
 bangumi-data contributors, https://github.com/bangumi-data/bangumi-data
 License: Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
@@ -32,3 +32,7 @@ AniVault includes a curated snapshot of the upstream feed. It selects recent
 and upcoming titles, preserves the fields needed for display, converts times
 to the system time zone, and estimates schedules from upstream recurrence
 rules. Online refreshes apply the same selection and display rules.
+
+The Bilibili title catalog is adapted from upstream revision
+89ebc8fe3b31c80ecddd78497aaf1b4187c68fd2. It keeps selected
+series titles, aliases and Bilibili media IDs.

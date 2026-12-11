@@ -56,7 +56,12 @@ and are saved in the local library settings.
 The XML reader accepts scrolling, fixed-top and fixed-bottom text, with a 4 MiB input limit and up to
 30,000 comments. Match the episode and cut when supplying a CID or file.
 Opening an online episode can automatically load a track from a known Bilibili link or a remembered CID.
-In **Settings → Danmaku**, you can enter app credentials issued by DanDanPlay to match an episode by its
+With automatic danmaku enabled, Xifan and Girigiri can also match the title and season against a
+bundled [bangumi-data title catalog](https://github.com/bangumi-data/bangumi-data). AniVault checks
+Bilibili season metadata for a unique episode number and remembers confirmed CIDs locally.
+An uncached season uses at most two metadata requests, and the episode list is reused for two hours.
+If a match is unavailable or requests are rate-limited, the manual CID field and XML import are available.
+For other sources, **Settings → Danmaku** accepts optional DanDanPlay credentials to match an episode by its
 title and episode number. Related comments are included when enabled and supplied by DanDanPlay for the
 matched episode. AniVault uses the [DanDanPlay Open Danmaku Network](https://www.dandanplay.com/) with
 locally supplied credentials. Use a Gamer JSON export or compatible XML to load Bahamut danmaku offline.
@@ -218,9 +223,11 @@ HLS 播放列表和分段文件应保留在同一个剧集目录。
 各集仍可单独播放。ZIP 约需再占用一份剧集大小的磁盘空间。
 
 开始在线播放时，可以通过已知的哔哩哔哩剧集链接或记住的 CID 自动加载弹幕。也可以在播放器「弹幕」中导入本集 XML 或巴哈姆特 JSON，或手动输入哔哩哔哩 CID。
+开启自动加载后，稀饭和 girigiri 会先在内置目录核对作品名和季数，再查哔哩哔哩正片集号。确认唯一的 CID 后保存到本地。
+首次匹配同一季最多查询两次哔哩哔哩元数据，集数列表可复用两小时。目录缺失、匹配不唯一或平台限流时，可以继续播放并手动输入 CID 或导入 XML。 [bangumi-data 作品目录](https://github.com/bangumi-data/bangumi-data)
 少、中、多每秒最多显示 2、5、10 条。全部取消抽样，每帧最多绘制 160 条。拖动进度条后，
 弹幕按视频时间重算。支持滚动、顶部和底部普通文字弹幕，单份 XML 上限 4 MiB 和 30,000 条。
-在「设置 → 弹幕」填写弹弹play签发的应用凭证后，可以按标题和集号自动匹配。
+其他片源可在「设置 → 弹幕」填写弹弹play签发的应用凭证，按标题和集号自动匹配。
 关联弹幕以弹弹play对本集返回的数据为准。 [弹弹play开发者文档](https://doc.dandanplay.com/open/)
 
 播放器右上角的信号图标可打开实时速率和「预缓存流畅度优化模式」。实时检测按秒采样，

@@ -143,7 +143,7 @@ public interface IDanmakuSource
 {
     Task<Stream> FetchBilibiliAsync(long cid, CancellationToken ct);
     Task<Stream?> FetchForEpisodeAsync(NativePlaybackQueue queue, NativePlaybackEntry entry, bool includeRelated,
-        CancellationToken ct) => Task.FromResult<Stream?>(null);
+        CancellationToken ct, PlaybackProvider activeProvider = PlaybackProvider.None) => Task.FromResult<Stream?>(null);
     Task RememberBilibiliAsync(NativePlaybackQueue queue, NativePlaybackEntry entry, long cid, CancellationToken ct)
         => Task.CompletedTask;
 }
