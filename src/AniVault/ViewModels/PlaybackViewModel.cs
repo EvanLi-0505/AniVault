@@ -21,6 +21,12 @@ public sealed record PlaybackEpisodeChoice(int? Number, string Title, PlaybackEp
     public override string ToString() => Title;
 }
 
+public sealed record PlaybackSourceChoice(PlaybackSource Source, SourceCardIcon Icon, string? Subtitle = null,
+    bool IsCurrent = false)
+{
+    public string Name => Icon.Name;
+}
+
 public sealed partial class PlaybackViewModel(
     IPlaybackCatalog catalog, IPlaybackLauncher launcher, INativePlaybackLauncher native, ILocalizationService loc,
     IPlaybackCache cache, ISeasonDownloadLauncher downloadLauncher, ILogger<PlaybackViewModel>? logger = null,
@@ -34,6 +40,7 @@ public sealed partial class PlaybackViewModel(
     [ObservableProperty] private bool _hasYouTubeKey;
     [ObservableProperty] private IReadOnlyList<PlaybackSource> _sources = [];
     [ObservableProperty] private IReadOnlyList<PlaybackSource> _sourceOptions = [];
+    [ObservableProperty] private IReadOnlyList<PlaybackSourceChoice> _sourceChoices = [];
     [ObservableProperty] private PlaybackSource? _sourcePreference;
     [ObservableProperty] private PlaybackSource? _selectedSource;
     [ObservableProperty]
@@ -84,15 +91,26 @@ public sealed partial class PlaybackViewModel(
             known.GetValueOrDefault(number) is { Length: > 0 } label
                 ? new PlaybackEpisodeChoice(number, label)
                 : new PlaybackEpisodeChoice(number, loc.Format("Playback.EpisodeFormat", number), ShowNumber: false)).ToArray();
-        Sources = (await catalog.GetSourcesAsync())
-            .Select(source => source.NameKey is { } key ? source with { Name = loc.Text(key) } : source)
-            .OrderByDescending(source => source.IsPreset)
+        var defaultId = await catalog.GetDefaultSourceIdAsync();
+        var choices = (await catalog.GetSourceCardsAsync()).Where(card => card.Enabled)
+            .Select(card =>
+            {
+                var source = card.Source.NameKey is { } key ? card.Source with { Name = loc.Text(key) } : card.Source;
+                var subtitle = loc.Text(PlaybackSourceDescription.Capability(source));
+                if (card.Id == defaultId)
+                {
+                    subtitle += "  ·  " + loc.Text("Playback.Card.Default");
+                }
+                return (card.Id, Choice: new PlaybackSourceChoice(source, SourceCardIcon.For(source.Name, card), subtitle));
+            })
             .ToArray();
+        Sources = choices.Select(item => item.Choice.Source).OrderByDescending(source => source.IsPreset).ToArray();
         HasYouTubeKey = await catalog.HasYouTubeKeyAsync();
         _automatic = new PlaybackSource(loc.Text("Playback.AutoSource"), null, null);
         SourceOptions = [_automatic, .. Sources];
-        SourcePreference = _automatic;
-        SelectSource(BestSource());
+        SourceChoices = [new(_automatic, new(_automatic.Name, null)), .. choices.Select(item => item.Choice)];
+        SourcePreference = choices.FirstOrDefault(item => item.Id == defaultId).Choice?.Source ?? _automatic;
+        SelectSource(SourcePreference == _automatic ? BestSource() : SourcePreference);
         RefreshChoices();
         _mediaId = mediaId;
         await RefreshOfflineAsync();
@@ -262,7 +280,8 @@ public sealed partial class PlaybackViewModel(
     [RelayCommand]
     private async Task LoadPresetEpisodesAsync(CancellationToken ct)
     {
-        var sources = Sources.Where(source => source.IsPreset && source.AutoLoadEpisodes).ToArray();
+        var sources = Sources.Where(source => source.IsPreset && source.AutoLoadEpisodes
+            && (SourcePreference == _automatic || source == SourcePreference)).ToArray();
         if (sources.Length == 0 || !Enabled || string.IsNullOrWhiteSpace(SearchTitle) || IsBusy)
         {
             return;

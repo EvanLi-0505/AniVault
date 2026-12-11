@@ -43,15 +43,17 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = false };
 
     private readonly ISettingsService _settings;
-    private Dictionary<string, string> _strings = new();
-    private Dictionary<string, string> _fallback = new();
+    private Dictionary<string, string> _strings;
+    private readonly Dictionary<string, string> _fallback;
+    private readonly Dictionary<string, string> _chinese;
 
     public LocalizationService(ISettingsService settings)
     {
         _settings = settings;
         _fallback = Load(AppLanguage.English);
-        _strings = _fallback;
-        Current = AppLanguage.English;
+        _chinese = Load(AppLanguage.Chinese);
+        _strings = _chinese;
+        Current = AppLanguage.Chinese;
         Instance = this;
     }
 
@@ -92,8 +94,8 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
 
     public async Task InitializeAsync()
     {
-        var saved = await _settings.GetAsync(SettingKeys.Language, AppLanguage.English.ToString());
-        Apply(Enum.TryParse<AppLanguage>(saved, ignoreCase: true, out var lang) ? lang : AppLanguage.English);
+        var saved = await _settings.GetAsync(SettingKeys.Language);
+        Apply(Enum.TryParse<AppLanguage>(saved, ignoreCase: true, out var lang) && Enum.IsDefined(lang) ? lang : AppLanguage.Chinese);
     }
 
     public async Task SetLanguageAsync(AppLanguage language)
@@ -110,7 +112,7 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
     private void Apply(AppLanguage language)
     {
         Current = language;
-        _strings = language == AppLanguage.English ? _fallback : Load(language);
+        _strings = language == AppLanguage.English ? _fallback : _chinese;
 
         var culture = language == AppLanguage.Chinese ? new CultureInfo("zh-Hans") : CultureInfo.GetCultureInfo("en-US");
         CultureInfo.CurrentUICulture = culture;

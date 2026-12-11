@@ -14,6 +14,19 @@ public sealed partial class PlaybackCatalog
 {
     internal const int MaxCustomSources = 8;
     private const string SourceOrderKey = "playback.sourceOrder";
+    private const string DefaultSourceKey = "playback.defaultSourceId";
+
+    public Task<string?> GetDefaultSourceIdAsync() => settings.GetAsync(DefaultSourceKey);
+
+    public async Task<bool> SetDefaultSourceAsync(string? id)
+    {
+        if (id is not null && !(await GetSourceCardsAsync()).Any(card => card.Id == id && card.Enabled))
+        {
+            return false;
+        }
+        await settings.SetAsync(DefaultSourceKey, id);
+        return true;
+    }
 
     public async Task<IReadOnlyList<PlaybackSourceCard>> GetSourceCardsAsync()
     {

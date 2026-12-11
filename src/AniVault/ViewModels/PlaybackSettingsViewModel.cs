@@ -18,9 +18,20 @@ namespace AniVault.ViewModels;
 public sealed record SourceCardIcon(string Name, ImageSource? Image)
 {
     public string Initial => StringInfo.GetNextTextElement(Name);
+
+    internal static SourceCardIcon For(string name, PlaybackSourceCard card)
+        => new(name, SourceIconImage.Decode(card.IconPng) ?? SourceIconImage.BundledFor(card.BuiltIn?.Id));
 }
 
-public sealed record SourceCardRow(PlaybackSourceCard Card, string Name, string Capability, string State, SourceCardIcon Icon)
+internal static class PlaybackSourceDescription
+{
+    internal static string Capability(PlaybackSource source) => source.IsBrowserOnly ? "Playback.Card.Browser"
+        : source.Provider is PlaybackProvider.Xifan or PlaybackProvider.Girigiri
+            || WebsiteEpisodes.HasDirectLines(source.Provider) || source.UrlTemplate is not null
+                ? "Playback.Card.Native" : "Playback.Card.Episodes";
+}
+
+public sealed record SourceCardRow(PlaybackSourceCard Card, string Name, string Subtitle, SourceCardIcon Icon, bool IsDefault)
 {
     public bool IsBuiltIn => Card.BuiltIn is not null;
 }
@@ -29,6 +40,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     ILocalizationService loc, ILogger<PlaybackSettingsViewModel> logger, ISourceIconDownloadService sourceIcons) : ViewModelBase
 {
     private IReadOnlyList<PlaybackSourceCard> _cards = [];
+    private string? _defaultSourceId;
     private PlaybackSourceCard? _editingCard;
     private string? _editIconPng;
 
@@ -85,6 +97,7 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     public override async Task LoadAsync()
     {
         _cards = await catalog.GetSourceCardsAsync();
+        _defaultSourceId = await catalog.GetDefaultSourceIdAsync();
         RefreshLabels();
         HasYouTubeKey = await catalog.HasYouTubeKeyAsync();
     }
@@ -104,16 +117,14 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
     private SourceCardRow ToRow(PlaybackSourceCard card)
     {
         var source = card.Source;
-        var capability = source.IsBrowserOnly ? "Playback.Card.Browser"
-            : source.Provider is PlaybackProvider.Xifan or PlaybackProvider.Girigiri
-                || WebsiteEpisodes.HasDirectLines(source.Provider) || source.UrlTemplate is not null
-                    ? "Playback.Card.Native" : "Playback.Card.Episodes";
-        var state = card.BuiltIn?.Hidden == true ? "Playback.Card.Hidden"
+        var isDefault = card.Enabled && card.Id == _defaultSourceId;
+        var state = isDefault ? "Playback.Card.Default"
+            : card.BuiltIn?.Hidden == true ? "Playback.Card.Hidden"
             : !card.Enabled ? "Playback.Card.Disabled"
             : source.IsPreset ? "Playback.SourcePreset" : "Playback.Card.Enabled";
         var name = DisplayName(source);
-        var image = SourceIconImage.Decode(card.IconPng) ?? SourceIconImage.BundledFor(card.BuiltIn?.Id);
-        return new(card, name, loc.Text(capability), loc.Text(state), new(name, image));
+        var subtitle = loc.Text(PlaybackSourceDescription.Capability(source)) + "  ·  " + loc.Text(state);
+        return new(card, name, subtitle, SourceCardIcon.For(name, card), isDefault);
     }
 
     private string DisplayName(PlaybackSource source)
@@ -339,6 +350,16 @@ public sealed partial class PlaybackSettingsViewModel(IPlaybackCatalog catalog, 
         return index >= 0 && target >= 0 && target < VisibleCards.Count
             ? MoveAsync(id, VisibleCards[target].Card.Id, after: direction > 0) : Task.CompletedTask;
     }
+
+    [RelayCommand]
+    private Task ToggleDefaultSourceAsync(SourceCardRow row) => UpdateAsync(async () =>
+    {
+        if (!await catalog.SetDefaultSourceAsync(row.IsDefault ? null : row.Card.Id))
+        {
+            return;
+        }
+        await ReloadWithMessageAsync();
+    });
 
     public Task MoveAsync(string id, string targetId, bool after) => UpdateAsync(async () =>
     {

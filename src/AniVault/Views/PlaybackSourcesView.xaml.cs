@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AniVault.ViewModels;
 
@@ -13,6 +14,13 @@ public partial class PlaybackSourcesView : UserControl
     private const string SourceDragFormat = "AniVault.PlaybackSourceCard";
     private Point _dragStart;
     private UIElement? _dragHandle;
+    private DragRow[] _dragRows = [];
+    private int _dragIndex = -1;
+    private int _dropIndex = -1;
+    private double _anchor;
+    private bool _animateDrag;
+
+    private sealed record DragRow(string Id, FrameworkElement Container, double Top, double Height, TranslateTransform Offset);
 
     public PlaybackSourcesView() => InitializeComponent();
 
@@ -30,7 +38,7 @@ public partial class PlaybackSourcesView : UserControl
         _dragStart = e.GetPosition(this);
     }
 
-    private void DragMove(object sender, MouseEventArgs e)
+    private async void DragMove(object sender, MouseEventArgs e)
     {
         if (_dragHandle != sender || e.LeftButton != MouseButtonState.Pressed)
         {
@@ -38,29 +46,104 @@ public partial class PlaybackSourcesView : UserControl
         }
         var travel = e.GetPosition(this) - _dragStart;
         if (Math.Abs(travel.Y) >= SystemParameters.MinimumVerticalDragDistance
-            && sender is FrameworkElement { DataContext: SourceCardRow row } handle)
+            && sender is FrameworkElement { DataContext: SourceCardRow row } handle
+            && DataContext is PlaybackSettingsViewModel model)
         {
             _dragHandle = null;
-            DragDrop.DoDragDrop(handle, new DataObject(SourceDragFormat, row.Card.Id), DragDropEffects.Move);
+            _dragRows = model.VisibleCards.Select(card =>
+                SourceCards.ItemContainerGenerator.ContainerFromItem(card) is FrameworkElement container
+                    ? new DragRow(card.Card.Id, container, container.TranslatePoint(new Point(), SourceCards).Y,
+                        container.ActualHeight, new TranslateTransform()) : null)
+                .OfType<DragRow>().ToArray();
+            _dragIndex = Array.FindIndex(_dragRows, item => item.Id == row.Card.Id);
+            if (_dragIndex < 0)
+            {
+                _dragRows = [];
+                return;
+            }
+
+            _dropIndex = _dragIndex;
+            _anchor = TranslatePoint(_dragStart, SourceCards).Y;
+            _animateDrag = SystemParameters.ClientAreaAnimation;
+            foreach (var item in _dragRows)
+            {
+                item.Container.RenderTransform = item.Offset;
+            }
+            var dragged = _dragRows[_dragIndex].Container;
+            dragged.Opacity = 0.82;
+            Panel.SetZIndex(dragged, 1);
+            try
+            {
+                var result = DragDrop.DoDragDrop(handle, new DataObject(SourceDragFormat, row.Card.Id), DragDropEffects.Move);
+                if (result == DragDropEffects.Move && _dropIndex != _dragIndex)
+                {
+                    await model.MoveAsync(row.Card.Id, _dragRows[_dropIndex].Id, after: _dropIndex > _dragIndex);
+                }
+            }
+            finally
+            {
+                dragged.ClearValue(OpacityProperty);
+                dragged.ClearValue(Panel.ZIndexProperty);
+                foreach (var item in _dragRows)
+                {
+                    item.Container.ClearValue(RenderTransformProperty);
+                }
+                _dragRows = [];
+                _dragIndex = _dropIndex = -1;
+            }
         }
     }
 
     private void SourceDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(SourceDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Effects = DragDropEffects.None;
         e.Handled = true;
-    }
-
-    private async void SourceDrop(object sender, DragEventArgs e)
-    {
-        if (DataContext is PlaybackSettingsViewModel model
-            && sender is Border { DataContext: SourceCardRow row } target
-            && e.Data.GetData(SourceDragFormat) is string id)
+        if (_dragIndex < 0 || !Equals(e.Data.GetData(SourceDragFormat), _dragRows[_dragIndex].Id))
         {
-            e.Handled = true;
-            await model.MoveAsync(id, row.Card.Id, after: e.GetPosition(target).Y >= target.ActualHeight / 2);
+            return;
+        }
+
+        e.Effects = DragDropEffects.Move;
+        var pointer = e.GetPosition(SourceCards).Y;
+        var dragged = _dragRows[_dragIndex];
+        var availableTravel = Math.Max(0, SourceCards.ActualHeight - dragged.Height);
+        dragged.Offset.Y = Math.Clamp(pointer - _anchor, -dragged.Top, availableTravel - dragged.Top);
+        var slot = Array.FindIndex(_dragRows, row => pointer < row.Top + row.Height / 2);
+        slot = slot < 0 ? _dragRows.Length : slot;
+        var destination = slot > _dragIndex ? slot - 1 : slot;
+        if (destination == _dropIndex)
+        {
+            return;
+        }
+
+        _dropIndex = destination;
+        for (var index = 0; index < _dragRows.Length; index++)
+        {
+            if (index == _dragIndex)
+            {
+                continue;
+            }
+            var offset = _dragRows[index].Offset;
+            var next = index > _dragIndex && index <= destination ? -dragged.Height
+                : index < _dragIndex && index >= destination ? dragged.Height : 0;
+            if (next == (double)offset.GetAnimationBaseValue(TranslateTransform.YProperty))
+            {
+                continue;
+            }
+            var previous = offset.Y;
+            offset.Y = next;
+            if (_animateDrag)
+            {
+                offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(previous, next, TimeSpan.FromMilliseconds(145))
+                {
+                    FillBehavior = FillBehavior.Stop,
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+                });
+            }
         }
     }
+
+    private void SourceDrop(object sender, DragEventArgs e) => SourceDragOver(sender, e);
 
     private async void MoveCardUp(object sender, RoutedEventArgs e) => await MoveCardAsync((Button)sender, -1);
 

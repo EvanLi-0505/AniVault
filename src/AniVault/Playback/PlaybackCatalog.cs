@@ -71,6 +71,8 @@ public interface IPlaybackCatalog
     Task<IReadOnlyList<BuiltInPlaybackSource>> GetBuiltInSourcesAsync();
     Task<bool> SaveBuiltInSourceAsync(string id, BuiltInPlaybackOptions options);
     Task<IReadOnlyList<PlaybackSourceCard>> GetSourceCardsAsync();
+    Task<string?> GetDefaultSourceIdAsync();
+    Task<bool> SetDefaultSourceAsync(string? id);
     Task SaveSourceOrderAsync(IReadOnlyList<string> ids);
     Task SetBuiltInHiddenAsync(string id, bool hidden);
     Task<AnimeFlowPreview> PreviewAnimeFlowAsync(CancellationToken ct);

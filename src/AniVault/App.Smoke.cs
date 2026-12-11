@@ -23,7 +23,7 @@ namespace AniVault;
 public partial class App
 {
     /// <summary>
-    /// Visits every sidebar page once (English, then Chinese), exercises the theme swap, opens
+    /// Visits every sidebar page in both languages, exercises the theme swap, opens
     /// a media detail page if one exists, then load-and-closes each modal window in turn.
     /// </summary>
     private async Task RunNavigationSmokeTestAsync(MainWindow shell)
@@ -44,10 +44,10 @@ public partial class App
         _logger!.LogInformation("Smoke: toggled theme.");
         await SmokeSettingsAsync(shell, viewModel);
 
-        // Exercise the runtime language swap: re-visit every page in Chinese, then restore English.
+        // Exercise the runtime language swap, then restore the starting language.
         var loc = _services!.GetRequiredService<LocalizationService>();
         var originalLanguage = loc.Current;
-        await loc.SetLanguageAsync(AppLanguage.Chinese);
+        await loc.SetLanguageAsync(originalLanguage == AppLanguage.Chinese ? AppLanguage.English : AppLanguage.Chinese);
         await Task.Delay(200);
         foreach (var item in viewModel.NavItems.ToList())
         {
@@ -55,7 +55,7 @@ public partial class App
             await Task.Delay(120);
         }
 
-        _logger!.LogInformation("Smoke: visited every page in Chinese.");
+        _logger!.LogInformation("Smoke: visited every page in {Language}.", loc.Current);
         await SmokeSettingsAsync(shell, viewModel);
         viewModel.CloseSettingsCommand.Execute(null);
         await loc.SetLanguageAsync(originalLanguage);
@@ -106,6 +106,11 @@ public partial class App
             });
             await Task.Delay(600);
             _logger!.LogInformation("Smoke: opened detail for media {Id}.", media[0].Id);
+            if (viewModel.CurrentViewModel is MediaDetailViewModel detail && detail.Playback.SourceChoices.Count > 1)
+            {
+                await SmokeShowWindowAsync("Playback source picker", () =>
+                    new PlaybackSourcePickerWindow(detail.Playback.SourceChoices, detail.Playback.SourcePreference) { Owner = shell });
+            }
             var review = await _services!.GetRequiredService<IMediaReviewService>().GetAsync(media[0].Id);
             if (review is not null)
             {

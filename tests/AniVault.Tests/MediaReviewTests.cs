@@ -49,9 +49,9 @@ public class MediaReviewTests
             await reviews.ExportAsync(path, new MediaReview(1, "星火 [新章]", 9, false, true, text));
             var exported = new UTF8Encoding(false, true).GetString(await File.ReadAllBytesAsync(path));
             Assert.StartsWith(heading, exported);
-            Assert.Contains("My rating: 9 / 10", exported);
-            Assert.Contains("Favorite: No", exported);
-            Assert.Contains("Liked: Yes", exported);
+            Assert.Contains("我的评分：9 / 10", exported);
+            Assert.Contains("收藏：否", exported);
+            Assert.Contains("喜欢：是", exported);
             Assert.EndsWith(text, exported);
             Assert.DoesNotContain("Old content", exported);
         }

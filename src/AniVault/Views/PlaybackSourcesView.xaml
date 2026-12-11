@@ -11,45 +11,51 @@
             <Setter Property="Margin" Value="4,0,0,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <DataTemplate x:Key="SourceIcon">
-            <Border Width="38" Height="38" CornerRadius="8" IsHitTestVisible="False"
-                    Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
-                <Grid>
-                    <TextBlock x:Name="Initial" Text="{Binding Initial}" FontSize="17" FontWeight="SemiBold"
-                               Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center"
-                               VerticalAlignment="Center" Visibility="Collapsed" />
-                    <Image Source="{Binding Image}" Margin="4" Stretch="Uniform" />
-                </Grid>
-            </Border>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
-                    <Setter TargetName="Initial" Property="Visibility" Value="Visible" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
+        <Style x:Key="SourceActionsMenu" TargetType="ContextMenu">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
+                                BorderThickness="1" CornerRadius="8" Padding="4">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SourceActionMenuItem" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="MinWidth" Value="130" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Chrome" Padding="12,8" CornerRadius="5" Background="Transparent">
+                            <ContentPresenter ContentSource="Header" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="SourceRow">
-            <Border Style="{StaticResource Card}" Padding="7" Margin="0,0,0,6" AllowDrop="True"
-                    DragOver="SourceDragOver" Drop="SourceDrop">
+            <Border Style="{StaticResource Card}" Padding="7" Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Button Style="{StaticResource Button.Ghost}" BorderThickness="0" Padding="7"
+                    <Button Style="{StaticResource Button.SourceCard}" BorderThickness="0" Padding="7"
                             HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Name}"
+                            Content="{Binding}" ContentTemplate="{StaticResource SourceCardIdentity}"
                             Command="{Binding DataContext.OpenEditorCommand, RelativeSource={RelativeSource AncestorType=views:PlaybackSourcesView}}"
-                            CommandParameter="{Binding}">
-                        <DockPanel>
-                            <ContentControl DockPanel.Dock="Left" Content="{Binding Icon}"
-                                            ContentTemplate="{StaticResource SourceIcon}" Margin="0,0,10,0" Focusable="False" />
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis">
-                                    <Run Text="{Binding Capability, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding State, Mode=OneWay}" />
-                                </TextBlock>
-                            </StackPanel>
-                        </DockPanel>
-                    </Button>
+                            CommandParameter="{Binding}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <Button Content="⧉" Style="{StaticResource CardAction}" Click="CopyClicked"
                                 ToolTip="{loc:Loc Playback.Card.Copy}" AutomationProperties.Name="{loc:Loc Playback.Card.Copy}" />
@@ -57,12 +63,31 @@
                                 ToolTip="{loc:Loc Playback.Card.More}" AutomationProperties.Name="{loc:Loc Playback.Card.More}"
                                 Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=views:PlaybackSourcesView}}">
                             <Button.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="{loc:Loc Playback.Card.Duplicate}"
+                                <ContextMenu Style="{StaticResource SourceActionsMenu}">
+                                    <MenuItem Header="{loc:Loc Playback.Card.Duplicate}" Style="{StaticResource SourceActionMenuItem}"
                                               Command="{Binding PlacementTarget.Tag.DuplicateCardCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                               CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                 </ContextMenu>
                             </Button.ContextMenu>
+                        </Button>
+                        <Button IsEnabled="{Binding Card.Enabled}"
+                                Command="{Binding DataContext.ToggleDefaultSourceCommand, RelativeSource={RelativeSource AncestorType=views:PlaybackSourcesView}}"
+                                CommandParameter="{Binding}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CardAction}">
+                                    <Setter Property="Content" Value="☆" />
+                                    <Setter Property="ToolTip" Value="{loc:Loc Playback.Card.SetDefault}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{loc:Loc Playback.Card.SetDefault}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDefault}" Value="True">
+                                            <Setter Property="Content" Value="★" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+                                            <Setter Property="ToolTip" Value="{loc:Loc Playback.Card.ClearDefault}" />
+                                            <Setter Property="AutomationProperties.Name" Value="{loc:Loc Playback.Card.ClearDefault}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                         </Button>
                         <Button x:Name="MoveUpButton" Content="↑" Style="{StaticResource CardAction}" ToolTip="{loc:Loc Playback.Card.MoveUp}"
                                 AutomationProperties.Name="{loc:Loc Playback.Card.MoveUp}" Click="MoveCardUp" />
@@ -204,7 +229,8 @@
                     </DockPanel>
                 </StackPanel>
             </Expander>
-            <ItemsControl x:Name="SourceCards" ItemsSource="{Binding VisibleCards}" ItemTemplate="{StaticResource SourceRow}" />
+            <ItemsControl x:Name="SourceCards" ItemsSource="{Binding VisibleCards}" ItemTemplate="{StaticResource SourceRow}"
+                          Background="Transparent" AllowDrop="True" PreviewDragOver="SourceDragOver" Drop="SourceDrop" />
             <Expander Header="{loc:Loc Playback.Card.HiddenList}" Foreground="{DynamicResource Brush.TextPrimary}"
                       Visibility="{Binding HasHiddenCards, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
                 <ItemsControl ItemsSource="{Binding HiddenCards}" Margin="0,8,0,0">

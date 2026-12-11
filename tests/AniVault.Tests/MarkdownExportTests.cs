@@ -1,12 +1,19 @@
 using System;
 using System.Collections.Generic;
 using AniVault.Models;
+using AniVault.Services;
 using AniVault.Services.Export.Writers;
 
 namespace AniVault.Tests;
 
-public class MarkdownExportTests
+public class MarkdownExportTests : IDisposable
 {
+    private readonly TestDatabase _database = new();
+
+    public MarkdownExportTests() => _ = new LocalizationService(new SettingsService(_database));
+
+    public void Dispose() => _database.Dispose();
+
     private static Media Anime(string title, WatchStatus status, int episodeCount, int watched, double? rating = null)
     {
         var media = new Media
@@ -41,14 +48,14 @@ public class MarkdownExportTests
 
         var md = writer.Write(media);
 
-        Assert.Contains("# AniVault Library", md);
-        Assert.Contains("## Summary", md);
-        Assert.Contains("## Anime (2)", md);
-        Assert.Contains("## Movies (1)", md);
-        Assert.Contains("### ✓ Completed (1)", md);   // one completed anime
-        Assert.Contains("### ▶ Watching (1)", md);
-        Assert.Contains("- **Frieren** — 2023 Fall  ·  ★9.5 Superb  ·  28 eps", md);
-        Assert.Contains("- **Vinland Saga** — 2023 Fall  ·  8/24 eps", md);
+        Assert.Contains("# AniVault 影视库", md);
+        Assert.Contains("## 统计", md);
+        Assert.Contains("## 番剧 (2)", md);
+        Assert.Contains("## 电影 (1)", md);
+        Assert.Contains("### ✓ 已看完 (1)", md);
+        Assert.Contains("### ▶ 观看中 (1)", md);
+        Assert.Contains("- **Frieren** — 2023 秋  ·  ★9.5 佳作  ·  全 28 集", md);
+        Assert.Contains("- **Vinland Saga** — 2023 秋  ·  8/24 集", md);
         Assert.Contains("- **Your Name** — 2016", md);
     }
 
@@ -74,7 +81,7 @@ public class MarkdownExportTests
         var md = new MarkdownLibraryWriter().Write(new List<Media> { media });
 
         Assert.Contains("  葬送のフリーレン", md);
-        Assert.Contains("  Notes: Best of the year", md);
+        Assert.Contains("  备注：Best of the year", md);
     }
 
     [Fact]
@@ -82,9 +89,9 @@ public class MarkdownExportTests
     {
         var md = new MarkdownLibraryWriter().Write(Array.Empty<Media>());
 
-        Assert.Contains("# AniVault Library", md);
-        Assert.Contains("0 items", md);
-        Assert.DoesNotContain("## Anime", md);
+        Assert.Contains("# AniVault 影视库", md);
+        Assert.Contains("共 0 项", md);
+        Assert.DoesNotContain("## 番剧", md);
     }
 
     [Fact]
@@ -96,9 +103,9 @@ public class MarkdownExportTests
             Anime("Vinland Saga", WatchStatus.Completed, 24, 24, 8),
         });
 
-        Assert.Contains("### ↻ Rewatching (1)", md);
-        Assert.Contains("★10 Masterpiece", md);
-        Assert.Contains("| Rewatching |", md);
+        Assert.Contains("### ↻ 二刷中 (1)", md);
+        Assert.Contains("★10 神作", md);
+        Assert.Contains("| 二刷中 |", md);
         Assert.Contains("|---|---:|---:|---:|---:|---:|---:|---:|", md); // type + total + six statuses
     }
 }

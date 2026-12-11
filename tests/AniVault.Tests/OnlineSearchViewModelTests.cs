@@ -161,13 +161,13 @@ public class OnlineSearchViewModelTests
         await vm.SearchCommand.ExecuteAsync(null);
 
         Assert.Equal(0, vm.SelectedCount);
-        Assert.Equal("Add to Library", vm.AddButtonLabel);
+        Assert.Equal("添加到库", vm.AddButtonLabel);
 
         vm.Results[0].IsSelected = true;
         vm.Results[1].IsSelected = true;
 
         Assert.Equal(2, vm.SelectedCount);
-        Assert.Equal("Add 2 to Library", vm.AddButtonLabel);
+        Assert.Equal("添加 2 个到库", vm.AddButtonLabel);
     }
 
     [Fact]
@@ -295,7 +295,7 @@ public class OnlineSearchViewModelTests
 
         Assert.Single(importer.Imported);
         Assert.Equal("New Show", importer.Imported[0].Title);
-        Assert.Equal("Added 1. Skipped 1 possible duplicate(s). 1 failed.", dialog.LastInfoMessage);
+        Assert.Equal("已添加 1 个。跳过可能重复 1 个。失败 1 个。", dialog.LastInfoMessage);
         Assert.Equal(1, vm.ImportedMediaId);
         Assert.True(closed);
     }
@@ -330,7 +330,7 @@ public class OnlineSearchViewModelTests
         await vm.AddToLibraryCommand.ExecuteAsync(null);
 
         Assert.Empty(importer.Imported);
-        Assert.Equal("Added 0. Skipped 2 possible duplicate(s). 0 failed.", dialog.LastInfoMessage);
+        Assert.Equal("已添加 0 个。跳过可能重复 2 个。失败 0 个。", dialog.LastInfoMessage);
         Assert.False(closed);
     }
 }

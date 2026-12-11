@@ -300,6 +300,43 @@ public sealed class PlaybackCatalogTests
     }
 
     [Fact]
+    public async Task SavedDefaultStartsOnTheSameSourceAfterRenameAndFallsBackWhenDisabled()
+    {
+        using var db = new TestDatabase();
+        var settings = new SettingsService(db);
+        var requests = 0;
+        var factory = new FakeHttpClientFactory().OnRequest("default.example", _ =>
+        {
+            requests++;
+            return """{"episodes":[{"number":1,"title":"Chosen episode","url":"https://default.example/1.mp4"}]}""";
+        });
+        var catalog = new PlaybackCatalog(factory, settings, new SecureSettingsService(settings));
+        var source = new CustomPlaybackSource("Original feed", "https://default.example/?title={title}", Id: "stable-feed");
+        await catalog.SaveCustomSourcesAsync([source]);
+        Assert.True(await catalog.SetDefaultSourceAsync("custom:stable-feed"));
+        await catalog.SaveCustomSourcesAsync([source with { Name = "Renamed feed" }]);
+        await catalog.SaveSourceOrderAsync(["custom:stable-feed", "built-in:Playback.Xifan"]);
+        var reopened = new PlaybackCatalog(factory, settings, new SecureSettingsService(settings));
+        var panel = new PlaybackViewModel(reopened, new FakeLauncher(), new FakeNativeLauncher(),
+            new LocalizationService(settings), new EmptyCache(), new SeasonDownloadLauncher());
+        await panel.LoadAsync("Example");
+        Assert.Equal("Renamed feed", panel.SourcePreference!.Name);
+        Assert.Equal(panel.SourcePreference, panel.SourceChoices[1].Source);
+        Assert.Equal(panel.SourcePreference, panel.SelectedSource);
+        Assert.Equal(0, requests);
+        await panel.FindCommand.ExecuteAsync(null);
+        Assert.Equal("Chosen episode", Assert.Single(panel.Episodes).Title);
+        Assert.Equal(1, requests);
+
+        await reopened.SaveCustomSourcesAsync([source with { Disabled = true }]);
+        Assert.False(await reopened.SetDefaultSourceAsync("custom:stable-feed"));
+        await panel.LoadAsync("Another work");
+        Assert.Equal(panel.SourceOptions[0], panel.SourcePreference);
+        Assert.DoesNotContain(panel.SourceChoices, choice => choice.Source.Name == "Original feed");
+        Assert.True(await reopened.SetDefaultSourceAsync(null));
+    }
+
+    [Fact]
     public async Task Auto_Selects_Available_Source_And_Manual_Switch_Keeps_Episodes_Separate()
     {
         using var db = new TestDatabase();
