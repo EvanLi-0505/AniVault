@@ -22,7 +22,7 @@
 
 ## 中文
 
-> **当前版本 3.0.3**。播放器锁定时仍可用空格播放／暂停、左右键快退／快进 5 秒。锁定按钮只响应鼠标点击。3.0.0 的累计变更见 [中文发布报告](RELEASE_3.0.0.zh-CN.md)、[English release report](RELEASE_3.0.0.en.md) 和 [开发进度](docs/STATUS.md)。
+> **当前版本 3.1.0**。独立设置页新增信源卡片、缓存管理、日志查看和弹幕实时预览。播放器修复进度条点击回弹，并合并快速连点时尚未执行的跳转。3.0.0 的累计变更见 [中文发布报告](RELEASE_3.0.0.zh-CN.md)、[English release report](RELEASE_3.0.0.en.md) 和 [开发进度](docs/STATUS.md)。
 
 ### 主要功能
 
@@ -85,7 +85,7 @@ pwsh build/make-installer.ps1
 
 ## English
 
-> **Current version 3.0.3**. Space plays or pauses, and Left and Right seek five seconds even when the player is locked. The lock button responds only to mouse clicks. For the cumulative 3.0.0 changes, see the [English release report](RELEASE_3.0.0.en.md), [中文发布报告](RELEASE_3.0.0.zh-CN.md), and [development status](docs/STATUS.md).
+> **Current version 3.1.0**. The dedicated settings page adds source cards, cache management, log browsing, and a live danmaku preview. The player honors timeline clicks and merges pending seeks during rapid clicks. For the cumulative 3.0.0 changes, see the [English release report](RELEASE_3.0.0.en.md), [中文发布报告](RELEASE_3.0.0.zh-CN.md), and [development status](docs/STATUS.md).
 
 ### Features
 

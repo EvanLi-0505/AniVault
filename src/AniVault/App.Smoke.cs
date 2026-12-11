@@ -189,15 +189,21 @@ public partial class App
         if (shellViewModel.CurrentViewModel is not SettingsViewModel settings
             || FindVisual<SettingsView>(shell) is not { } settingsView
             || settingsView.FindName("SettingsTabs") is not TabControl tabs
-            || tabs.Items.Count != 6)
+            || tabs.Items.Count != 7)
         {
-            _logger!.LogError("Smoke: settings navigation did not show six pages.");
+            _logger!.LogError("Smoke: settings navigation did not show seven pages.");
             return;
         }
+        var danmakuPreviewVisited = false;
         for (var section = 0; section < tabs.Items.Count; section++)
         {
             tabs.SelectedIndex = section;
             await Task.Delay(60);
+            if (FindVisual<SettingsDanmakuView>(tabs) is { } danmaku
+                && FindVisual<DanmakuOverlay>(danmaku) is { IsVisible: true })
+            {
+                danmakuPreviewVisited = true;
+            }
             if (settingsView.FindName("LogPreview") is TextBox { IsVisible: true } preview)
             {
                 await SmokeLogViewerAsync(settingsView, settings.Logs, preview);
@@ -238,8 +244,16 @@ public partial class App
         {
             _logger!.LogError("Smoke: settings did not load the existing source cards.");
         }
+        if (danmakuPreviewVisited)
+        {
+            _logger!.LogInformation("Smoke: opened the danmaku settings preview.");
+        }
+        else
+        {
+            _logger!.LogError("Smoke: the danmaku settings preview did not display.");
+        }
         await SmokeCompactSettingsAsync(shell, settingsView, tabs);
-        _logger!.LogInformation("Smoke: visited all six settings sections.");
+        _logger!.LogInformation("Smoke: visited all seven settings sections.");
     }
 
     private async Task SmokeCompactSettingsAsync(MainWindow shell, SettingsView view, TabControl tabs)

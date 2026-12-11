@@ -1,8 +1,13 @@
 # Implementation status
 
-**3.0.3 keeps playback shortcuts available while the native player is locked.** The user confirmed 2.11.4 compatibility with an older
-save on 2026-12-04. Live provider validation and extended VLC observation for 2.11.4 remain
-on hold. See `CLAUDE.md` for project constraints.
+## 3.1.0 · Settings and playback
+
+- Adds a dedicated settings page with source cards, theme controls, cache management, download locations, and searchable logs.
+- Source cards support local icons, reordering, editing, and selective import from the AnimeFlow directory. Imported entries open in a browser.
+- Backups preserve per-title offline download folder links. Downloaded videos stay in their existing folders.
+- Danmaku settings include type switches, size, opacity, scrolling speed, display area, and a live preview.
+- Timeline clicks preserve the target position, and rapid clicks merge seeks that have yet to start. Online episode lookup verifies candidates, limits concurrent requests, and stops when a source requires verification.
+- In-app lookup and playback trials for new sources remain deferred.
 
 ## 3.0.3 · Playback shortcuts while locked
 
